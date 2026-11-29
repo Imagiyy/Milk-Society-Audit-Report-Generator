@@ -1,7 +1,6 @@
 package com.mpcs.audit.core.engine
 
 import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
-import com.mpcs.audit.core.model.assumptions.UnionPendingPostingMode
 import com.mpcs.audit.core.model.domain.AuditInput
 import com.mpcs.audit.core.model.domain.BankCategory
 import com.mpcs.audit.core.model.domain.BankEntry
@@ -789,14 +788,11 @@ object PostingRuleTable {
             )
         }
 
-        // 5. Union deductions & additions
+        // 5. Union deductions & additions (D2 invariant: NET_SETTLED_MINUS_PENDING)
         input.unionLines.forEach { ul: UnionLine ->
             val sectionSign = when (ul.section) {
                 UnionSection.LAST_YEAR, UnionSection.CURRENT_YEAR -> +1
-                UnionSection.PENDING -> when (input.year.assumptions.unionPendingSectionPostingMode) {
-                    UnionPendingPostingMode.NET_SETTLED_MINUS_PENDING -> -1
-                    UnionPendingPostingMode.MEMO_ONLY_NO_POSTING -> 0
-                }
+                UnionSection.PENDING -> -1
             }
             val rule = unionRules.getValue(ul.category)
             emitLegs(
@@ -849,6 +845,8 @@ object PostingRuleTable {
         sb.appendLine("# Posting Rules Reference (Auto-Generated from `PostingRuleTable`)")
         sb.appendLine()
         sb.appendLine("All posting rules in Section 7 are declared as structured data in `PostingRuleTable.kt`.")
+        sb.appendLine()
+        sb.appendLine("Union Calculation Section Policy (`D2`): `NET_SETTLED_MINUS_PENDING` is fixed (`LAST_YEAR (+1)`, `CURRENT_YEAR (+1)`, `PENDING (-1)`) so R&C always balances.")
         sb.appendLine()
         sb.appendLine("| Rule ID | Section | Source Category | Target Area | Column | Sign | Head Resolution | Slice |")
         sb.appendLine("|---|---|---|---|---|---|---|---|")

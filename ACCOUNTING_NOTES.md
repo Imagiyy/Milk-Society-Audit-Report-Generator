@@ -106,8 +106,8 @@ Hence **$\text{BS Liabilities} \equiv \text{BS Assets}$** to the paisa.
 ## 3. Questions for Cooperative Accountant Review (Instead of Guessing)
 
 1. **Q1 — Union Pending Section (`D3` / `A3`) Treatment (D2):**
-   - Our default (`NET_SETTLED_MINUS_PENDING`) posts `LastYear (+1) + CurrentYear (+1) - Pending (-1)` into Purchases, Sales, Sch 1, Sch 2, Sch 4, and Sch 5 so that R&C balances and Year $N$ pending deductions/additions flow cleanly into Year $N+1$ `LastYear`.
-   - *Question:* In TN MPCS practice, does `Section 2 (Current-year)` include all 12 months' deductions (including March's pending bill `Section 3`) so that subtracting `Section 3` gives the actual cash-settled deductions for the audit year, OR does `Section 2` already exclude pending deductions?
+   - `NET_SETTLED_MINUS_PENDING` (`LastYear (+1) + CurrentYear (+1) - Pending (-1)`) is the **sole active posting mode** (`MEMO_ONLY_NO_POSTING` was removed because omitting pending deductions/additions unbalances R&C whenever `D3 != A3`).
+   - *Auditor verification note:* Confirm TN MPCS practice that `Section 2 (Current-year)` includes all 12 months' deductions (including March's pending bill `Section 3`) so subtracting `Section 3` yields cash-settled deductions and balances R&C.
 2. **Q2 — Schedule 5 Union `Received (C)` When Check #5 Differs:**
    - Currently `Sch 5 Union Received (C)` uses `Calculated Union Receipt + netDeductions - netAdditions` (`= O/B + UnionSales - Pending`), so `Sch 5` closing due always equals the entered `Pending` due while Check #5 flags any mismatch with Bank.
    - *Question:* Confirm this is desired rather than populating `Sch 5` directly from the Bank entry before Check #5 passes.

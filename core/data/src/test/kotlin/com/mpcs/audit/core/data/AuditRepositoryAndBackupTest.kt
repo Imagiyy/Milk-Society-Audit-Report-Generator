@@ -16,7 +16,6 @@ import com.mpcs.audit.core.data.repo.YearLockedException
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.assumptions.Sch6BaseProfitMode
 import com.mpcs.audit.core.model.assumptions.Sch6PercentRoundingMode
-import com.mpcs.audit.core.model.assumptions.UnionPendingPostingMode
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AuditYearStatus
 import com.mpcs.audit.core.model.domain.DayBookCategory
@@ -156,11 +155,11 @@ class AuditRepositoryAndBackupTest {
         repository.setYearStatus(year.id, AuditYearStatus.DRAFT)
         val updated = repository.updateYearAssumptions(
             year.id,
-            AccountingAssumptions(unionPendingSectionPostingMode = UnionPendingPostingMode.MEMO_ONLY_NO_POSTING),
+            AccountingAssumptions(sch6PercentRoundingMode = Sch6PercentRoundingMode.PUSH_RESIDUAL_WHEN_100_PCT),
         )
         assertEquals(
-            UnionPendingPostingMode.MEMO_ONLY_NO_POSTING,
-            updated.assumptions.unionPendingSectionPostingMode,
+            Sch6PercentRoundingMode.PUSH_RESIDUAL_WHEN_100_PCT,
+            updated.assumptions.sch6PercentRoundingMode,
         )
     }
 

@@ -2,6 +2,8 @@
 
 All posting rules in Section 7 are declared as structured data in `PostingRuleTable.kt`.
 
+Union Calculation Section Policy (`D2`): `NET_SETTLED_MINUS_PENDING` is fixed (`LAST_YEAR (+1)`, `CURRENT_YEAR (+1)`, `PENDING (-1)`) so R&C always balances.
+
 | Rule ID | Section | Source Category | Target Area | Column | Sign | Head Resolution | Slice |
 |---|---|---|---|---|---|---|---|
 | `MILK_PURCHASE` | 7.2 | Milk Purchase (Cow / Buffalo / More heads) | `SCH_4` | `COL_4B_RECEIVED` | +1 | `MILK_PURCHASE_CREDITOR` | 100% |

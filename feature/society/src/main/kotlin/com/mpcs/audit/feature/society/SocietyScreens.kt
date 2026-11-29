@@ -77,7 +77,6 @@ import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
 import com.mpcs.audit.core.model.assumptions.Sch6BaseProfitMode
 import com.mpcs.audit.core.model.assumptions.Sch6PercentRoundingMode
-import com.mpcs.audit.core.model.assumptions.UnionPendingPostingMode
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AuditYear
 import com.mpcs.audit.core.model.domain.AuditYearStatus
@@ -761,6 +760,10 @@ fun YearWorkspaceScreen(
             WorkspaceSection.MILK,
             WorkspaceSection.DAYBOOK,
             WorkspaceSection.BANK,
+            WorkspaceSection.UNION,
+            WorkspaceSection.SCHEDULES,
+            WorkspaceSection.STOCK_MANUAL,
+            WorkspaceSection.CHECKS,
         )
     }
 
@@ -777,8 +780,8 @@ fun YearWorkspaceScreen(
         onNavigateBack = onBack,
         onNavigateSection = { if (it in activeSections) onOpenSection(it) },
         onOpenSettings = onOpenSettings,
-        onBadgeClick = {},
-        onExportClick = {},
+        onBadgeClick = { onOpenSection(WorkspaceSection.CHECKS) },
+        onExportClick = { onOpenSection(WorkspaceSection.CHECKS) },
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -958,19 +961,12 @@ fun SettingsAndAssumptionsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = stringResource(R.string.assumption_union_pending_label), style = MaterialTheme.typography.labelLarge)
-                listOf(
-                    UnionPendingPostingMode.NET_SETTLED_MINUS_PENDING to R.string.assumption_union_net_settled,
-                    UnionPendingPostingMode.MEMO_ONLY_NO_POSTING to R.string.assumption_union_memo_only,
-                ).forEach { (mode, res) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = assumptions.unionPendingSectionPostingMode == mode,
-                            enabled = !locked,
-                            onClick = { viewModel.updateAssumptions(assumptions.copy(unionPendingSectionPostingMode = mode)) },
-                        )
-                        Text(text = stringResource(res))
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.assumption_union_net_settled),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = stringResource(R.string.assumption_sch6_rounding_label), style = MaterialTheme.typography.labelLarge)

@@ -224,6 +224,7 @@ fun PersistentAuditFooter(
                 )
                 Button(
                     onClick = onExportClick,
+                    enabled = checkStatus != CheckStatus.FAIL,
                     modifier = Modifier.defaultMinSize(minHeight = 44.dp),
                 ) {
                     Text(text = stringResource(R.string.export_report))
@@ -267,6 +268,7 @@ fun MoneyAmountField(
     onRawTextChange: (String) -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     isError: Boolean = false,
     supportingText: String? = null,
 ) {
@@ -274,6 +276,7 @@ fun MoneyAmountField(
     OutlinedTextField(
         value = rawText,
         onValueChange = onRawTextChange,
+        enabled = enabled,
         label = { Text(text = label) },
         modifier = modifier.fillMaxWidth(),
         singleLine = true,

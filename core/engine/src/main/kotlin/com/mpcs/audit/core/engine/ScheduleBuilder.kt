@@ -2,7 +2,6 @@ package com.mpcs.audit.core.engine
 
 import com.mpcs.audit.core.model.assumptions.Sch6BaseProfitMode
 import com.mpcs.audit.core.model.assumptions.Sch6PercentRoundingMode
-import com.mpcs.audit.core.model.assumptions.UnionPendingPostingMode
 import com.mpcs.audit.core.model.domain.AuditInput
 import com.mpcs.audit.core.model.domain.BankCategory
 import com.mpcs.audit.core.model.domain.Head
@@ -181,10 +180,8 @@ internal object ScheduleBuilder {
             .filter { it.category == BankCategory.C_UNION_BILL_PAYMENT }
             .fold(Money.ZERO) { acc, bk -> acc + bk.amount }
 
-        val (netSettledDed, netSettledAdd) = when (input.year.assumptions.unionPendingSectionPostingMode) {
-            UnionPendingPostingMode.NET_SETTLED_MINUS_PENDING -> (dLy + dCy - dPd) to (aLy + aCy - aPd)
-            UnionPendingPostingMode.MEMO_ONLY_NO_POSTING -> (dLy + dCy) to (aLy + aCy)
-        }
+        val netSettledDed = dLy + dCy - dPd
+        val netSettledAdd = aLy + aCy - aPd
         val grossUnionDueCleared = calculatedUnionReceipt + netSettledDed - netSettledAdd
         val unionReconciliation = UnionReconciliationResult(
             lastYearOb = unionOb,

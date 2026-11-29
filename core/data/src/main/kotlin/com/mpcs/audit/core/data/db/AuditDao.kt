@@ -242,17 +242,29 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertUnionLines(items: List<UnionLineEntity>)
 
+    @Query("DELETE FROM union_lines WHERE id = :id")
+    suspend fun deleteUnionLineById(id: String)
+
     @Query("SELECT * FROM schedule_inputs WHERE yearId = :yearId")
     suspend fun getScheduleInputs(yearId: String): List<ScheduleInputEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScheduleInputs(items: List<ScheduleInputEntity>)
 
+    @Query("DELETE FROM schedule_inputs WHERE id = :id")
+    suspend fun deleteScheduleInputById(id: String)
+
+    @Query("DELETE FROM schedule_inputs WHERE yearId = :yearId AND schedule = :schedule AND headId = :headId AND column = :column")
+    suspend fun deleteScheduleInputByKey(yearId: String, schedule: String, headId: String, column: String)
+
     @Query("SELECT * FROM schedule6_rows WHERE yearId = :yearId")
     suspend fun getSchedule6Rows(yearId: String): List<Schedule6RowEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSchedule6Rows(items: List<Schedule6RowEntity>)
+
+    @Query("DELETE FROM schedule6_rows WHERE id = :id")
+    suspend fun deleteSchedule6RowById(id: String)
 
     @Query("SELECT * FROM stock_items WHERE yearId = :yearId")
     suspend fun getStockItems(yearId: String): List<StockItemEntity>
@@ -283,6 +295,12 @@ interface AuditYearDataDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertConfirmations(items: List<ValidationConfirmationEntity>)
+
+    @Query("DELETE FROM validation_confirmations WHERE id = :id")
+    suspend fun deleteConfirmationById(id: String)
+
+    @Query("DELETE FROM validation_confirmations WHERE yearId = :yearId AND checkId = :checkId AND targetKey = :targetKey")
+    suspend fun deleteConfirmationByTarget(yearId: String, checkId: String, targetKey: String)
 
     @Query("SELECT * FROM head_mapping_aliases WHERE yearId = :yearId")
     suspend fun getHeadMappingAliases(yearId: String): List<HeadMappingAliasEntity>

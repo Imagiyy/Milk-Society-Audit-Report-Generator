@@ -83,7 +83,26 @@ class MilkViewModelTest {
         val localSaleHeadId = SystemHeadSeeds.deterministicHeadId(societyId, SystemHeadKeys.MILK_SALE_LOCAL)
         val otherDebtorHeadId = SystemHeadSeeds.deterministicHeadId(societyId, SystemHeadKeys.SCH5_MEMBER_ADVANCE)
 
-        // Verify unmapped OTHER sale (DEBTOR_SCH5 without counter-head) is blocked by use-case validation
+        // Verify unmapped OTHER sale (null counterTarget OR DEBTOR_SCH5 without counter-head) is blocked
+        var unmappedNullTargetBlocked = false
+        try {
+            useCases.saveMilkSale(
+                MilkSale(
+                    id = "invalid-other-target",
+                    yearId = yearId,
+                    saleType = MilkSaleType.OTHER,
+                    headId = localSaleHeadId,
+                    customCounterTarget = null,
+                    customCounterHeadId = null,
+                    litres = Litres.of(BigDecimal.valueOf(10)),
+                    amount = Money.ofRupees(500),
+                ),
+            )
+        } catch (_: IllegalArgumentException) {
+            unmappedNullTargetBlocked = true
+        }
+        assertTrue(unmappedNullTargetBlocked)
+
         var unmappedBlocked = false
         try {
             useCases.saveMilkSale(

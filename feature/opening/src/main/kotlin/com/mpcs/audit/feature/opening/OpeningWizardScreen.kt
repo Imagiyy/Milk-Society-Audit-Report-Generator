@@ -51,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -276,7 +277,7 @@ private fun ScalarAndStockOpeningTab(
     val scope = rememberCoroutineScope()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().testTag("scalar_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -288,7 +289,7 @@ private fun ScalarAndStockOpeningTab(
                 ?.toPlainString()
                 ?: ""
             var draftText by rememberSaveable(kind.name, currentVal) { mutableStateOf(currentVal) }
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(modifier = Modifier.fillMaxWidth().testTag("scalar_${kind.name}")) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BilingualLabel(textEn = en, textTa = ta, language = LocalAppLanguage.current)
                     Row(
@@ -298,8 +299,9 @@ private fun ScalarAndStockOpeningTab(
                     ) {
                         MoneyAmountField(
                             rawText = draftText,
-                            onRawTextChange = { draftText = it },
+                            onRawTextChange = { if (!isLocked) draftText = it },
                             label = stringResource(R.string.milk_amount_label),
+                            enabled = !isLocked,
                             modifier = Modifier.weight(1f),
                         )
                         Button(

@@ -78,12 +78,20 @@ class PropertyAccountingTest {
         var lossYearsSeen = 0
         var negativePartiesSeen = 0
         var zeroAmountsSeen = 0
+        var zeroAmountCasesSeen = 0
+        var bankErrorReversalsSeen = 0
+        var sch6MixesSeen = 0
+        var multiFdCasesSeen = 0
+        var openingStockCasesSeen = 0
+        var othersHeadCasesSeen = 0
 
         for (caseIndex in 0 until NUM_CASES) {
+            var caseHadZero = false
             val rng = Random(BASE_SEED + caseIndex)
             fun randPaise(maxRupees: Int, allowZero: Boolean = false): Money {
                 if (allowZero && rng.nextInt(5) == 0) {
                     zeroAmountsSeen++
+                    caseHadZero = true
                     return Money.ZERO
                 }
                 return Money(rng.nextLong(100L, maxRupees * 100L + 1L))
@@ -261,6 +269,18 @@ class PropertyAccountingTest {
             assertEquals(firstRun.bankCb, firstRun.bsAssets.first { it.lineKey == StatementLineKeys.BS_ASSET_CASH_AT_BANK }.currentAmount)
 
             if (firstRun.netLoss.isPositive) lossYearsSeen++
+            if (caseHadZero) zeroAmountCasesSeen++
+            if (input.bankEntries.any { it.category == BankCategory.C_PAYMENT_RETURNED_ERROR && it.amount.isPositive }) {
+                bankErrorReversalsSeen++
+            }
+            if (input.schedule6Rows.any { it.headType == Sch6HeadType.RETAINED } &&
+                input.schedule6Rows.any { it.headType == Sch6HeadType.PAYABLE }
+            ) {
+                sch6MixesSeen++
+            }
+            if (input.fixedDeposits.size >= 2) multiFdCasesSeen++
+            if (input.stockItems.any { it.isOpening && it.value.isPositive }) openingStockCasesSeen++
+            if (input.dayBookEntries.any { it.category == DayBookCategory.P2_OTHER }) othersHeadCasesSeen++
 
             val negRows = (
                 firstRun.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows +
@@ -281,9 +301,21 @@ class PropertyAccountingTest {
             }
         }
 
-        // Verify generator actually hit loss years, negative parties, and zero amounts
+        println(
+            "PropertyAccountingTest ($NUM_CASES cases, seed=$BASE_SEED): " +
+                "lossYears=$lossYearsSeen, negativeParties=$negativePartiesSeen, " +
+                "zeroAmountCases=$zeroAmountCasesSeen (zeroEntries=$zeroAmountsSeen), " +
+                "bankErrorReversals=$bankErrorReversalsSeen, sch6RetainedPayableMixes=$sch6MixesSeen, " +
+                "multiFdCases=$multiFdCasesSeen, openingStockCases=$openingStockCasesSeen, " +
+                "othersHeadCases=$othersHeadCasesSeen",
+        )
         assertTrue(lossYearsSeen > 0, "Generator must produce loss years")
         assertTrue(negativePartiesSeen > 0, "Generator must produce negative debtors/creditors")
         assertTrue(zeroAmountsSeen > 0, "Generator must include zero-amount entries")
+        assertTrue(bankErrorReversalsSeen > 0, "Generator must cover bank error reversals")
+        assertTrue(sch6MixesSeen > 0, "Generator must cover retained+payable Sch 6 mixes")
+        assertTrue(multiFdCasesSeen > 0, "Generator must cover multiple FDs")
+        assertTrue(openingStockCasesSeen > 0, "Generator must cover opening stock")
+        assertTrue(othersHeadCasesSeen > 0, "Generator must cover Others heads")
     }
 }

@@ -174,7 +174,7 @@ class LongestTamilScaleUiTest {
             MilkAuditTheme {
                 CompositionLocalProvider(
                     LocalConfiguration provides tabletConfig,
-                    LocalDensity provides Density(density = baseDensity.density, fontScale = 0.72f),
+                    LocalDensity provides Density(density = baseDensity.density * 0.48f, fontScale = 1.0f),
                     LocalAppLanguage provides AppLanguage.BILINGUAL,
                 ) {
                     AuditWorkspaceScaffold(
@@ -219,6 +219,145 @@ class LongestTamilScaleUiTest {
         assertTrue("Main pane card must sit to the right of the tablet navigation rail: $cardBounds", cardBounds.left > 200f)
         android.os.SystemClock.sleep(200)
         saveScreenshot("12_emulator_tablet_two_pane")
+    }
+
+    @Test
+    fun pixel8_360dp_200percentFontScale_phase3BLabelsAndCheckBanner_noClipping() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val phoneConfig = android.content.res.Configuration(LocalConfiguration.current).apply {
+                screenWidthDp = 360
+                fontScale = 2.0f
+            }
+            MilkAuditTheme {
+                CompositionLocalProvider(
+                    LocalConfiguration provides phoneConfig,
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                    LocalAppLanguage provides AppLanguage.BILINGUAL,
+                ) {
+                    Box(modifier = Modifier.width(360.dp)) {
+                        AuditWorkspaceScaffold(
+                            title = "ஒன்றிய பால் பில் கணக்கீடு மற்றும் சரிபார்ப்பு",
+                            societyCode = "TPD 728",
+                            yearLabel = "2024-25",
+                            isYearLocked = true,
+                            appLanguage = AppLanguage.BILINGUAL,
+                            checkStatus = CheckStatus.PASS,
+                            isRecalculating = false,
+                            activeSection = WorkspaceSection.CHECKS,
+                            onSelectLanguage = {},
+                            onNavigateBack = {},
+                            onNavigateSection = {},
+                            onOpenSettings = {},
+                            onBadgeClick = {},
+                            onExportClick = {},
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ComputedTraceCard(
+                                    titleEn = "Net Current-Year Union Milk Sales Receivable (B)",
+                                    titleTa = "நடப்பு ஆண்டு ஒன்றிய பால் விற்பனை நிகர வரவு (B)",
+                                    formattedAmount = "₹9,87,654.00",
+                                    onClickTrace = {},
+                                )
+                                BilingualLabel(
+                                    textEn = "Co-operative Education Fund (Retained → Sch 7)",
+                                    textTa = "கூட்டுறவு கல்வி நிதி (இருப்பு வைத்தது → அட்டவணை 7)",
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val titleBounds = composeRule.onNodeWithText("ஒன்றிய பால் பில் கணக்கீடு மற்றும் சரிபார்ப்பு")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val amountBounds = composeRule.onNodeWithText("₹9,87,654.00")
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(titleBounds.right <= rootBounds.right + 2f && titleBounds.height > 0f)
+        assertTrue(amountBounds.right <= rootBounds.right + 2f && amountBounds.width > 40f)
+        android.os.SystemClock.sleep(250)
+        saveScreenshot("21_emulator_360dp_200pct_phase3b")
+    }
+
+    @Test
+    fun pixel8_tablet840dp_phase3BTwoPaneShell_rendersUnionAndSchedulesCleanly() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val tabletConfig = android.content.res.Configuration(LocalConfiguration.current).apply {
+                screenWidthDp = 840
+            }
+            MilkAuditTheme {
+                CompositionLocalProvider(
+                    LocalConfiguration provides tabletConfig,
+                    LocalDensity provides Density(density = baseDensity.density * 0.48f, fontScale = 1.0f),
+                    LocalAppLanguage provides AppLanguage.BILINGUAL,
+                ) {
+                    AuditWorkspaceScaffold(
+                        title = "சரிபார்ப்பு மையம்",
+                        societyCode = "TPD 728",
+                        yearLabel = "2024-25",
+                        isYearLocked = false,
+                        appLanguage = AppLanguage.BILINGUAL,
+                        checkStatus = CheckStatus.WARNING,
+                        isRecalculating = false,
+                        activeSection = WorkspaceSection.CHECKS,
+                        onSelectLanguage = {},
+                        onNavigateBack = {},
+                        onNavigateSection = {},
+                        onOpenSettings = {},
+                        onBadgeClick = {},
+                        onExportClick = {},
+                    ) {
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.fillMaxSize().padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ComputedTraceCard(
+                                    titleEn = "Union Receipt (A + B - C)",
+                                    titleTa = "ஒன்றிய பில் வரவு (A + B - C)",
+                                    formattedAmount = "₹4,50,000.00",
+                                    onClickTrace = {},
+                                )
+                                BilingualLabel(
+                                    textEn = "Schedule 6 Divided Profit Limit (≤ Undivided Profit O/B)",
+                                    textTa = "அட்டவணை 6 பிரித்த இலாப வரம்பு",
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ComputedTraceCard(
+                                    titleEn = "Negative Creditor / Debtor Check",
+                                    titleTa = "எதிர்மறை இருப்பு உறுதிப்படுத்தல்",
+                                    formattedAmount = "(₹4,000.00)",
+                                    onClickTrace = {},
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val leftCardBounds = composeRule.onNodeWithText("₹4,50,000.00").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val rightCardBounds = composeRule.onNodeWithText("(₹4,000.00)").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("Left pane sits right of tablet nav rail: $leftCardBounds", leftCardBounds.left > 200f)
+        assertTrue("Right pane sits right of left pane: left=$leftCardBounds right=$rightCardBounds", rightCardBounds.left > leftCardBounds.right - 20f)
+        android.os.SystemClock.sleep(200)
+        saveScreenshot("22_emulator_tablet_phase3b_two_pane")
     }
 }
 

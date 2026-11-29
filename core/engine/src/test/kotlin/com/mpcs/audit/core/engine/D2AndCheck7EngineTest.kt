@@ -1,7 +1,6 @@
 package com.mpcs.audit.core.engine
 
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
-import com.mpcs.audit.core.model.assumptions.UnionPendingPostingMode
 import com.mpcs.audit.core.model.domain.BankCategory
 import com.mpcs.audit.core.model.domain.BankEntry
 import com.mpcs.audit.core.model.domain.BankSide
@@ -31,11 +30,7 @@ class D2AndCheck7EngineTest {
 
     @Test
     fun `D2 mode balances R and C and Balance Sheet to the paisa with last-year, current-year, and pending Union deductions and additions`() {
-        val base = Tpd728GoldenDataset.buildInput(
-            assumptions = AccountingAssumptions(
-                unionPendingSectionPostingMode = UnionPendingPostingMode.NET_SETTLED_MINUS_PENDING,
-            ),
-        )
+        val base = Tpd728GoldenDataset.buildInput()
         // Add odd-paisa custom split and extra pending addition/deduction across all 3 sections
         val extraUnionLines = listOf(
             UnionLine("u-ly-x", base.year.id, UnionSection.LAST_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_DUES_KALAIGNAR_FUND, h(SystemHeadKeys.SCH5_KALAIGNAR_FUND), Money(1_234_57L)),

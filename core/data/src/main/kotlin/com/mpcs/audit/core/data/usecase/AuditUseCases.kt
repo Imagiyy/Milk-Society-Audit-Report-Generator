@@ -3,12 +3,16 @@ package com.mpcs.audit.core.data.usecase
 import androidx.room.withTransaction
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.db.HeadMappingAliasEntity
+import com.mpcs.audit.core.data.db.UnionCalcConfigEntity
 import com.mpcs.audit.core.data.mapper.toDomain
 import com.mpcs.audit.core.data.mapper.toEntity
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.repo.YearLockedException
 import com.mpcs.audit.core.engine.AuditEngine
+import com.mpcs.audit.core.engine.CheckIds
+import com.mpcs.audit.core.engine.PostingRuleTable
 import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
+import com.mpcs.audit.core.model.assumptions.Sch6BaseProfitMode
 import com.mpcs.audit.core.model.bilingual.BilingualText
 import com.mpcs.audit.core.model.bilingual.HeadSearchMatcher
 import com.mpcs.audit.core.model.domain.AuditInput
@@ -32,10 +36,17 @@ import com.mpcs.audit.core.model.domain.PostingTargetArea
 import com.mpcs.audit.core.model.domain.PriorStatementType
 import com.mpcs.audit.core.model.domain.PriorYearStatementLine
 import com.mpcs.audit.core.model.domain.Sch6HeadType
+import com.mpcs.audit.core.model.domain.Schedule6Row
+import com.mpcs.audit.core.model.domain.ScheduleColumn
 import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.ScheduleInput
+import com.mpcs.audit.core.model.domain.ScheduleRowConfig
 import com.mpcs.audit.core.model.domain.StatementLineKeys
 import com.mpcs.audit.core.model.domain.StockItem
 import com.mpcs.audit.core.model.domain.SystemHeadKeys
+import com.mpcs.audit.core.model.domain.UnionLine
+import com.mpcs.audit.core.model.domain.UnionLineCategory
+import com.mpcs.audit.core.model.domain.ValidationConfirmation
 import com.mpcs.audit.core.model.types.Money
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +79,21 @@ data class UnmatchedOldHead(
     val openingKind: OpeningKind,
     val amount: Money,
 )
+
+data class NegativePartyStatus(
+    val headId: String,
+    val schedule: ScheduleId,
+    val labelEn: String,
+    val labelTa: String,
+    val closingBalance: Money,
+    val isConfirmedForCurrentAmount: Boolean,
+    val wasInvalidatedByAmountChange: Boolean,
+)
+
+class Sch6CapExceededException(
+    val excess: Money,
+    val cap: Money,
+) : IllegalArgumentException("Schedule 6 sum B exceeds Undivided Profit O/B (${cap.paise}) by ${excess.paise}")
 
 data class PriorYearImportSummary(
     val matchedCount: Int,
@@ -260,7 +286,14 @@ class AuditWorkspaceUseCases @Inject constructor(
         val cleanTa = BilingualText.normalizeNfc(nameTa).trim()
         require(cleanEn.isNotEmpty() || cleanTa.isNotEmpty()) { "At least one language name is required" }
 
-        val targetSchedules = (listOf(primarySchedule) + extraSchedules).distinct()
+        val autoSch7 = if (primarySchedule == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
+            retainedOrPayable == Sch6HeadType.RETAINED
+        ) {
+            listOf(ScheduleId.SCH_7_RESERVES_FUNDS)
+        } else {
+            emptyList()
+        }
+        val targetSchedules = (listOf(primarySchedule) + extraSchedules + autoSch7).distinct()
         val conceptGroupId = if (targetSchedules.size > 1) UUID.randomUUID().toString() else null
         val existingHeads = headDao.getForSociety(societyId)
 
@@ -570,7 +603,7 @@ class AuditWorkspaceUseCases @Inject constructor(
         requireUnlockedYear(sale.yearId)
         require(sale.headId.isNotBlank()) { "Unmapped milk sale cannot be saved" }
         if (sale.saleType == MilkSaleType.OTHER) {
-            val target = sale.customCounterTarget ?: MilkSaleCounterTarget.CASH_DAYBOOK
+            val target = requireNotNull(sale.customCounterTarget) { "Counter-posting target is required" }
             if (target == MilkSaleCounterTarget.DEBTOR_SCH5 || target == MilkSaleCounterTarget.EXPENSE_SCH2) {
                 require(!sale.customCounterHeadId.isNullOrBlank()) { "Counter-posting head is required" }
             }
@@ -659,6 +692,303 @@ class AuditWorkspaceUseCases @Inject constructor(
         dataDao.deleteFixedDepositById(id)
         return existing
     }
+
+    // ---- Union Calculation Use-Cases (Phase 3B) ----
+
+    suspend fun saveUnionPendingDue(yearId: String, amount: Money) {
+        requireUnlockedYear(yearId)
+        require(amount >= Money.ZERO) { "Pending due cannot be negative" }
+        dataDao.upsertUnionCalcConfig(UnionCalcConfigEntity(yearId = yearId, pendingDuePaise = amount.paise))
+    }
+
+    suspend fun saveUnionLine(line: UnionLine) {
+        requireUnlockedYear(line.yearId)
+        require(line.headId.isNotBlank()) { "Unmapped Union line cannot be saved" }
+        if (line.category == UnionLineCategory.DED_SPLIT_OTHER) {
+            val den = line.splitDenominator ?: 0
+            val num = line.splitNumerator ?: -1
+            require(den > 0 && num in 0..den) { "Split ratio must satisfy 0 <= x <= y and y > 0" }
+            require(!line.memberHeadId.isNullOrBlank() && !line.societyHeadId.isNullOrBlank()) {
+                "Both member (Sch 5) and society (Sch 2) heads are required for x/y split"
+            }
+        }
+        val isOther = line.category == UnionLineCategory.ADD_OTHER ||
+            line.category == UnionLineCategory.DED_DUES_OTHER ||
+            line.category == UnionLineCategory.DED_TRADE_OTHER ||
+            line.category == UnionLineCategory.DED_PURCHASE_OTHER
+        if (isOther) {
+            require(
+                line.customTargetSchedule != null &&
+                    !line.customTargetHeadId.isNullOrBlank() &&
+                    line.customTargetColumn != null,
+            ) {
+                "Custom Union head mapping requires target schedule, head, and column"
+            }
+        }
+        dataDao.upsertUnionLines(listOf(line.toEntity()))
+    }
+
+    suspend fun deleteUnionLine(yearId: String, id: String): UnionLine? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getUnionLines(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteUnionLineById(id)
+        return existing
+    }
+
+    fun describeUnionCategoryPosting(category: UnionLineCategory): List<String> {
+        val rule = PostingRuleTable.unionRules[category] ?: return emptyList()
+        return rule.legs.map { leg ->
+            val target = if (leg.explicitOverride) "Mapped Target" else "${leg.targetArea?.name}${leg.targetColumn?.let { " ($it)" } ?: ""}"
+            val signStr = if (leg.sign >= 0) "+" else "-"
+            "$signStr $target"
+        }
+    }
+
+    fun unionPostingSummary(category: UnionLineCategory): Pair<String, String> {
+        val rule = PostingRuleTable.unionRules[category] ?: return "" to ""
+        return rule.descriptionEn to rule.descriptionTa
+    }
+
+    fun previewUnionSplit(totalAmount: Money, xMemberNum: Int, yDenominator: Int): Pair<Money, Money> {
+        if (yDenominator <= 0 || xMemberNum !in 0..yDenominator) return Money.ZERO to Money.ZERO
+        val memberPaise = java.math.BigDecimal.valueOf(totalAmount.paise)
+            .multiply(java.math.BigDecimal.valueOf(xMemberNum.toLong()))
+            .divide(java.math.BigDecimal.valueOf(yDenominator.toLong()), 0, java.math.RoundingMode.HALF_UP)
+            .longValueExact()
+        val memberShare = Money(memberPaise)
+        val societyShare = totalAmount - memberShare
+        return memberShare to societyShare
+    }
+
+    // ---- Schedules 1–8 & Manual Adjustments Use-Cases (Phase 3B) ----
+
+    suspend fun saveScheduleDueColB(yearId: String, schedule: ScheduleId, headId: String, amount: Money) {
+        requireUnlockedYear(yearId)
+        require(
+            schedule == ScheduleId.SCH_1_TRADING_EXPENSES ||
+                schedule == ScheduleId.SCH_2_EC_EXPENSES ||
+                schedule == ScheduleId.SCH_3_MISC_INCOME,
+        ) { "Only Schedules 1-3 support Col B Year-End Due input" }
+        require(headId.isNotBlank()) { "Schedule head is required" }
+        db.withTransaction {
+            dataDao.deleteScheduleInputByKey(
+                yearId = yearId,
+                schedule = schedule.name,
+                headId = headId,
+                column = ScheduleColumn.COL_B_YEAR_END_DUE.name,
+            )
+            if (!amount.isZero) {
+                dataDao.upsertScheduleInputs(
+                    listOf(
+                        ScheduleInput(
+                            id = UUID.randomUUID().toString(),
+                            yearId = yearId,
+                            schedule = schedule,
+                            headId = headId,
+                            column = ScheduleColumn.COL_B_YEAR_END_DUE,
+                            amount = amount,
+                        ).toEntity(),
+                    ),
+                )
+            }
+        }
+    }
+
+    suspend fun saveScheduleLfNumber(yearId: String, schedule: ScheduleId, headId: String, lfNumber: String) {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getScheduleRowConfigs(yearId)
+            .firstOrNull { it.schedule == schedule.name && it.headId == headId }
+        val entity = ScheduleRowConfig(
+            yearId = yearId,
+            schedule = schedule,
+            headId = headId,
+            lfNumber = BilingualText.normalizeNfc(lfNumber).trim(),
+            displayOrder = existing?.displayOrder ?: 0,
+        ).let {
+            com.mpcs.audit.core.data.db.ScheduleRowConfigEntity(
+                yearId = it.yearId,
+                schedule = it.schedule.name,
+                headId = it.headId,
+                lfNumber = it.lfNumber,
+                displayOrder = it.displayOrder,
+            )
+        }
+        dataDao.upsertScheduleRowConfigs(listOf(entity))
+    }
+
+    suspend fun saveSch6BaseOverride(yearId: String, baseAmount: Money?) {
+        requireUnlockedYear(yearId)
+        val yearEntity = requireNotNull(yearDao.getById(yearId))
+        val domainYear = yearEntity.toDomain()
+        require(domainYear.assumptions.sch6BaseProfitMode == Sch6BaseProfitMode.EDITABLE_DEFAULT_OB) {
+            "Schedule 6 Base Profit is locked to Undivided Profit O/B in Accounting Assumptions"
+        }
+        if (baseAmount != null) {
+            require(baseAmount >= Money.ZERO) { "Schedule 6 Base Profit cannot be negative" }
+        }
+        val baseInput = repository.loadAuditInput(yearId)
+        val candidateInput = baseInput.copy(year = domainYear.copy(sch6BaseOverride = baseAmount))
+        val candidateResult = withContext(computeDispatcher) { AuditEngine.compute(candidateInput) }
+        val undividedOb = baseInput.openingBalances
+            .filter { it.kind == OpeningKind.UNDIVIDED_PROFIT_OB }
+            .fold(Money.ZERO) { acc, ob -> acc + ob.amount }
+        val sch6BTotal = candidateResult.schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE).totalB
+        if (sch6BTotal > undividedOb) {
+            throw Sch6CapExceededException(excess = sch6BTotal - undividedOb, cap = undividedOb)
+        }
+        yearDao.update(
+            yearEntity.copy(
+                sch6BaseOverridePaise = baseAmount?.paise,
+                updatedAtEpochMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun saveSchedule6Row(row: Schedule6Row) {
+        requireUnlockedYear(row.yearId)
+        require(row.headId.isNotBlank()) { "Schedule 6 head is required" }
+        require(row.valueScaled >= 0L) { "Amount or percentage cannot be negative" }
+        val baseInput = repository.loadAuditInput(row.yearId)
+        val mergedRows = baseInput.schedule6Rows.filterNot { it.headId == row.headId || it.id == row.id } + row
+        val candidateResult = withContext(computeDispatcher) {
+            AuditEngine.compute(baseInput.copy(schedule6Rows = mergedRows))
+        }
+        val undividedOb = baseInput.openingBalances
+            .filter { it.kind == OpeningKind.UNDIVIDED_PROFIT_OB }
+            .fold(Money.ZERO) { acc, ob -> acc + ob.amount }
+        val sch6BTotal = candidateResult.schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE).totalB
+        if (sch6BTotal > undividedOb) {
+            throw Sch6CapExceededException(excess = sch6BTotal - undividedOb, cap = undividedOb)
+        }
+        db.withTransaction {
+            if (row.headType == Sch6HeadType.RETAINED) {
+                val sch6Head = baseInput.heads.firstOrNull { it.id == row.headId }
+                val sch7SystemKeys = setOf(
+                    SystemHeadKeys.SCH6_RESERVE_FUND,
+                    SystemHeadKeys.SCH6_BUILDING_FUND,
+                    SystemHeadKeys.SCH6_CATTLE_DEV_FUND,
+                    SystemHeadKeys.SCH6_GENERAL_WELFARE_FUND,
+                )
+                if (sch6Head != null && sch6Head.systemKey !in sch7SystemKeys) {
+                    val hasSch7Match = baseInput.heads.any { h ->
+                        h.schedule == ScheduleId.SCH_7_RESERVES_FUNDS &&
+                            ((sch6Head.conceptGroupId != null && h.conceptGroupId == sch6Head.conceptGroupId) || h.matchKey == sch6Head.matchKey)
+                    }
+                    if (!hasSch7Match) {
+                        val maxOrder = baseInput.heads.filter { it.schedule == ScheduleId.SCH_7_RESERVES_FUNDS }.maxOfOrNull { it.sortOrder } ?: 0
+                        headDao.insert(
+                            Head(
+                                id = UUID.randomUUID().toString(),
+                                societyId = baseInput.society.id,
+                                systemKey = null,
+                                conceptGroupId = sch6Head.conceptGroupId,
+                                nameEn = sch6Head.nameEn,
+                                nameTa = sch6Head.nameTa,
+                                schedule = ScheduleId.SCH_7_RESERVES_FUNDS,
+                                kind = HeadKind.RESERVE_FUND,
+                                isSystem = false,
+                                sortOrder = maxOrder + 1,
+                                retainedOrPayable = null,
+                                matchKey = sch6Head.matchKey,
+                                aliases = sch6Head.aliases,
+                                translationMissing = sch6Head.translationMissing,
+                            ).toEntity(),
+                        )
+                    }
+                }
+            }
+            dataDao.upsertSchedule6Rows(listOf(row.toEntity()))
+        }
+    }
+
+    suspend fun deleteSchedule6Row(yearId: String, id: String): Schedule6Row? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getSchedule6Rows(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteSchedule6RowById(id)
+        return existing
+    }
+
+    suspend fun saveManualAdjustments(adjustments: ManualAdjustments) {
+        requireUnlockedYear(adjustments.yearId)
+        dataDao.upsertManualAdjustments(adjustments.toEntity())
+    }
+
+    // ---- Check Centre Use-Cases (Phase 3B) ----
+
+    fun negativePartyStatuses(input: AuditInput, result: AuditResult): List<NegativePartyStatus> {
+        val confMap = input.confirmations
+            .filter { it.checkId == CheckIds.CHK_9_NEGATIVE_PARTY }
+            .associateBy { it.targetKey }
+        val sch4Rows = result.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows
+            .map { ScheduleId.SCH_4_SUNDRY_CREDITORS to it }
+        val sch5Rows = result.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS).rows
+            .map { ScheduleId.SCH_5_SUNDRY_DEBTORS to it }
+        return (sch4Rows + sch5Rows)
+            .filter { (_, row) -> row.closingOrTotal.isNegative }
+            .map { (sched, row) ->
+                val currentSig = row.closingOrTotal.paise.toString()
+                val existing = confMap[row.headId]
+                val matches = existing != null && existing.snapshotSignature == currentSig
+                NegativePartyStatus(
+                    headId = row.headId,
+                    schedule = sched,
+                    labelEn = row.labelEn,
+                    labelTa = row.labelTa,
+                    closingBalance = row.closingOrTotal,
+                    isConfirmedForCurrentAmount = matches,
+                    wasInvalidatedByAmountChange = existing != null && !matches,
+                )
+            }
+    }
+
+    suspend fun confirmNegativeParty(yearId: String, headId: String, closingBalance: Money) {
+        requireUnlockedYear(yearId)
+        require(closingBalance.isNegative) { "Only negative closing balances require confirmation" }
+        db.withTransaction {
+            dataDao.deleteConfirmationByTarget(yearId, CheckIds.CHK_9_NEGATIVE_PARTY, headId)
+            dataDao.upsertConfirmations(
+                listOf(
+                    ValidationConfirmation(
+                        id = "conf_neg_${yearId}_$headId",
+                        yearId = yearId,
+                        checkId = CheckIds.CHK_9_NEGATIVE_PARTY,
+                        targetKey = headId,
+                        snapshotSignature = closingBalance.paise.toString(),
+                        confirmedAtEpochMs = System.currentTimeMillis(),
+                    ).toEntity(),
+                ),
+            )
+        }
+    }
+
+    suspend fun clearNegativePartyConfirmation(yearId: String, headId: String) {
+        requireUnlockedYear(yearId)
+        dataDao.deleteConfirmationByTarget(yearId, CheckIds.CHK_9_NEGATIVE_PARTY, headId)
+    }
+
+    suspend fun updateHeadBilingualNames(
+        yearId: String,
+        headId: String,
+        nameEn: String,
+        nameTa: String,
+    ) {
+        requireUnlockedYear(yearId)
+        val existing = requireNotNull(headDao.getById(headId)) { "Head $headId not found" }
+        val cleanEn = BilingualText.normalizeNfc(nameEn).trim()
+        val cleanTa = BilingualText.normalizeNfc(nameTa).trim()
+        require(cleanEn.isNotEmpty() || cleanTa.isNotEmpty()) { "At least one name is required" }
+        headDao.update(
+            existing.copy(
+                nameEn = cleanEn,
+                nameTa = cleanTa,
+                matchKey = HeadSearchMatcher.buildCombinedMatchKey(cleanEn, cleanTa),
+                translationMissing = cleanEn.isBlank() || cleanTa.isBlank(),
+            ),
+        )
+    }
+
+    fun missingTranslationHeads(input: AuditInput): List<Head> =
+        input.heads.filter { it.translationMissing || it.nameEn.isBlank() || it.nameTa.isBlank() }
 
     private fun defaultKindForSchedule(schedule: ScheduleId): HeadKind = when (schedule) {
         ScheduleId.SCH_1_TRADING_EXPENSES, ScheduleId.SCH_2_EC_EXPENSES -> HeadKind.EXPENSE
