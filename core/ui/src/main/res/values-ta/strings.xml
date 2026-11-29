@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">பால் உற்பத்தியாளர் கூட்டுறவு சங்கத் தணிக்கை அறிக்கை</string>
+    <string name="lang_tamil">தமிழ் (Tamil)</string>
+    <string name="lang_english">ஆங்கிலம் (English)</string>
+    <string name="lang_bilingual">இருமொழி (தமிழ் + English)</string>
+    <string name="lang_toggle_ta">த</string>
+    <string name="lang_toggle_en">EN</string>
+    <string name="lang_toggle_bi">த+EN</string>
+    <string name="choose_language_title">காட்சி மொழியைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="choose_language_subtitle">மேல் பட்டியிலிருந்து எப்போது வேண்டுமானாலும் தமிழ், ஆங்கிலம் அல்லது இருமொழி முறைக்கு மாற்றலாம்.</string>
+    <string name="continue_label">தொடர்க</string>
+
+    <string name="societies_title">பால் உற்பத்தியாளர் கூட்டுறவு சங்கங்கள்</string>
+    <string name="empty_societies_title">சங்கங்கள் எதுவும் சேர்க்கப்படவில்லை</string>
+    <string name="empty_societies_subtitle">புதிய சங்கத்தைச் சேர்க்க + அழுத்தவும் அல்லது .msar காப்புப் பிரதியை மீட்டெடுக்கவும்.</string>
+    <string name="add_society">சங்கம் சேர்க்க</string>
+    <string name="edit_society">சங்கத்தைத் திருத்து</string>
+    <string name="delete_society">சங்கத்தை நீக்கு</string>
+    <string name="society_code">சங்க எண் (எ.கா. TPD 728)</string>
+    <string name="society_name_en">சங்கத்தின் பெயர் (ஆங்கிலம்)</string>
+    <string name="society_name_ta">சங்கத்தின் பெயர் (தமிழ்)</string>
+
+    <string name="audit_years_title">தணிக்கை ஆண்டுகள்</string>
+    <string name="empty_years_subtitle">புதிய தணிக்கை ஆண்டை உருவாக்கவும் (இயல்புநிலை மார்ச் 31 முடிவு) அல்லது .msar கோப்பிலிருந்து இறக்குமதி செய்யவும்.</string>
+    <string name="add_audit_year">தணிக்கை ஆண்டு சேர்க்க</string>
+    <string name="year_label">தணிக்கை ஆண்டு (எ.கா. 2024-25)</string>
+    <string name="start_date">தொடக்கத் தேதி (YYYY-MM-DD)</string>
+    <string name="end_date">முடிவுத் தேதி (YYYY-MM-DD)</string>
+    <string name="carry_forward_from_prev">முந்தைய ஆண்டிலிருந்து தொடங்கு (%1$s)</string>
+    <string name="manual_opening_mode">தொடக்க இருப்புகளைக் கைமுறையாக உள்ளிடுக</string>
+    <string name="status_draft">வரைவு</string>
+    <string name="status_closed">முடிக்கப்பட்டது</string>
+    <string name="close_year">ஆண்டை முடி</string>
+    <string name="reopen_year">மீண்டும் திற</string>
+    <string name="confirm_reopen_title">முடிக்கப்பட்ட தணிக்கை ஆண்டை மீண்டும் திறக்கவா?</string>
+    <string name="confirm_reopen_body">மீண்டும் திறந்தால் பதிவுகளைத் திருத்தவும் கணக்கியல் அனுமானங்களை மாற்றவும் முடியும்.</string>
+    <string name="open_dashboard">தணிக்கைப் பணியிடத்தைத் திற</string>
+
+    <string name="settings_title">அமைப்புகள் &amp; அனுமானங்கள்</string>
+    <string name="app_language_label">செயலி காட்சி மொழி</string>
+    <string name="report_language_label">அறிக்கை ஏற்றுமதி இயல்பு மொழி</string>
+    <string name="show_tamil_numerals_label">தமிழ் எண்களைக் காட்டு (௦-௯)</string>
+    <string name="currency_style_label">நாணயக் குறியீடு</string>
+    <string name="currency_symbol_option">₹ குறியீடு</string>
+    <string name="currency_text_option">Rs. எழுத்து</string>
+    <string name="negative_style_label">எதிர்மறை எண் வடிவம்</string>
+    <string name="negative_brackets_option">(1,234.00) அடைப்புக்குறி</string>
+    <string name="negative_minus_option">-1,234.00 கழித்தல்</string>
+
+    <string name="assumptions_title">கணக்கியல் அனுமானங்கள்</string>
+    <string name="assumptions_locked_notice">இந்த ஆண்டு முடிக்கப்பட்டது; அனுமானங்கள் பூட்டப்பட்டுள்ளன.</string>
+    <string name="assumption_union_pending_label">ஒன்றிய நிலுவைப் பகுதி பதிவு முறை (D2)</string>
+    <string name="assumption_union_net_settled">நிகர தீர்வு (முந்தைய + நடப்பு - நிலுவை) [பரிந்துரைக்கப்பட்டது]</string>
+    <string name="assumption_union_memo_only">குறிப்பு மட்டும் (நிலுவைப் பகுதியைப் பதிவு செய்யாதே)</string>
+    <string name="assumption_sch6_rounding_label">அட்டவணை 6 சதவீத முழுமையாக்கல் (D4)</string>
+    <string name="assumption_sch6_round_each">ஒவ்வொரு தலைப்பையும் பைசாவிற்கு முழுமையாக்குக (HALF_UP)</string>
+    <string name="assumption_sch6_push_residual">100% ஆகும்போது மீதியை கடைசி தலைப்பில் சேர்க்க</string>
+    <string name="assumption_sch6_base_label">அட்டவணை 6 அடிப்படை இலாபம் (D5)</string>
+    <string name="assumption_sch6_base_editable">திருத்தக்கூடியது (இயல்பு: தொடக்க பிரிக்கப்படாத இலாபம்)</string>
+    <string name="assumption_sch6_base_locked">தொடக்க பிரிக்கப்படாத இலாபத்துடன் பூட்டப்பட்டது</string>
+    <string name="assumption_extra_sale_target_label">கூடுதல் பால் விற்பனை எதிர்ப்பதிவு (G3)</string>
+    <string name="counter_target_cash">ரொக்கம் (நாள் புத்தகம் பகுதி 1)</string>
+    <string name="counter_target_debtor">வரவேண்டிய இனங்கள் (அட்டவணை 5 B)</string>
+    <string name="counter_target_expense">நிருவாகச் செலவு (அட்டவணை 2 A)</string>
+    <string name="counter_target_bank">வங்கி வரவு (Credit)</string>
+    <string name="assumption_cf_extended_bs_label">விரிவாக்கப்பட்ட இருப்புநிலை இனங்களை அடுத்த ஆண்டிற்கு எடுத்துச்செல்</string>
+    <string name="assumption_cf_net_equity_label">எடுத்துச்செல்லும்போது முந்தைய இலாபம் &amp; நட்டத்தை நிகரப்படுத்துக</string>
+
+    <string name="glossary_review_title">சொற்களஞ்சியம் &amp; தமிழ் சரிபார்ப்பு</string>
+    <string name="glossary_unreviewed_count">%1$d சொற்கள் தணிக்கையாளர் சரிபார்ப்புக்கு நிலுவையில் உள்ளன</string>
+    <string name="needs_auditor_review">தணிக்கையாளர் சரிபார்ப்பு தேவை</string>
+    <string name="reviewed_label">சரிபார்க்கப்பட்டது</string>
+
+    <string name="backup_export_msar">.msar காப்புப் பிரதியை ஏற்றுமதி செய்க</string>
+    <string name="backup_restore_msar">.msar காப்புப் பிரதியை இறக்குமதி செய்க</string>
+    <string name="backup_success">காப்புப் பிரதி வெற்றிகரமாக சேமிக்கப்பட்டது.</string>
+    <string name="restore_success">தணிக்கை ஆண்டு வெற்றிகரமாக மீட்டெடுக்கப்பட்டது.</string>
+    <string name="backup_failed">காப்பு/மீட்டெடுப்பு தோல்வி: %1$s</string>
+
+    <string name="save">சேமி</string>
+    <string name="cancel">ரத்து</string>
+    <string name="delete">நீக்கு</string>
+    <string name="undo">மீட்டமை</string>
+    <string name="confirm">உறுதிசெய்</string>
+    <string name="deleted_society_msg">%1$s சங்கம் நீக்கப்பட்டது</string>
+    <string name="deleted_year_msg">%1$s ஆண்டு நீக்கப்பட்டது</string>
+
+    <string name="error_required_field">இந்தப் புலம் அவசியம்</string>
+    <string name="error_duplicate_code">இந்தச் சங்க எண் ஏற்கனவே உள்ளது</string>
+    <string name="error_duplicate_year">இந்தச் சங்கத்திற்கு இந்தத் தணிக்கை ஆண்டு ஏற்கனவே உள்ளது</string>
+    <string name="error_invalid_date">தேதியை YYYY-MM-DD வடிவில் உள்ளிடுக</string>
+
+    <string name="recalculating">மீண்டும் கணக்கிடுகிறது…</string>
+    <string name="badge_all_pass">சரிபார்ப்புகள் தேர்ச்சி</string>
+    <string name="badge_warnings">எச்சரிக்கைகள்</string>
+    <string name="badge_blocked">சரிபார்ப்புகள் தோல்வி</string>
+    <string name="export_report">ஏற்றுமதி</string>
+    <string name="phase1_workspace_notice">தணிக்கை ஆண்டின் பணியிடம் தயார். தரவு உள்ளீட்டுப் பக்கங்கள் (தொடக்கம், பால், நாள் புத்தகம், வங்கி, ஒன்றியம், அட்டவணைகள், அறிக்கைகள், சரிபார்ப்பு) கட்டம் 2–5 இல் செயல்படும்.</string>
+</resources>

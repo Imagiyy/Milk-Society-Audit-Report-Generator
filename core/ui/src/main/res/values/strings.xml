@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Milk Society Audit Report</string>
+    <string name="lang_tamil">Tamil (தமிழ்)</string>
+    <string name="lang_english">English</string>
+    <string name="lang_bilingual">Bilingual (தமிழ் + English)</string>
+    <string name="lang_toggle_ta">த</string>
+    <string name="lang_toggle_en">EN</string>
+    <string name="lang_toggle_bi">த+EN</string>
+    <string name="choose_language_title">Choose Display Language</string>
+    <string name="choose_language_subtitle">You can switch between Tamil, English, and Bilingual at any time from the top bar.</string>
+    <string name="continue_label">Continue</string>
+
+    <string name="societies_title">Milk Cooperative Societies</string>
+    <string name="empty_societies_title">No Societies Added Yet</string>
+    <string name="empty_societies_subtitle">Tap + to create a primary milk producers cooperative society or restore an .msar audit backup.</string>
+    <string name="add_society">Add Society</string>
+    <string name="edit_society">Edit Society</string>
+    <string name="delete_society">Delete Society</string>
+    <string name="society_code">Society Code (e.g. TPD 728)</string>
+    <string name="society_name_en">Society Name (English)</string>
+    <string name="society_name_ta">Society Name (Tamil)</string>
+
+    <string name="audit_years_title">Audit Years</string>
+    <string name="empty_years_subtitle">Create an audit year (default ending 31 March) or import from a .msar file.</string>
+    <string name="add_audit_year">Add Audit Year</string>
+    <string name="year_label">Audit Year (e.g. 2024-25)</string>
+    <string name="start_date">Start Date (YYYY-MM-DD)</string>
+    <string name="end_date">End Date (YYYY-MM-DD)</string>
+    <string name="carry_forward_from_prev">Start from previous year (%1$s)</string>
+    <string name="manual_opening_mode">Enter opening balances manually</string>
+    <string name="status_draft">Draft</string>
+    <string name="status_closed">Closed</string>
+    <string name="close_year">Close Year</string>
+    <string name="reopen_year">Reopen Year</string>
+    <string name="confirm_reopen_title">Reopen Closed Audit Year?</string>
+    <string name="confirm_reopen_body">Reopening allows editing entries and unlocks accounting assumptions for this year.</string>
+    <string name="open_dashboard">Open Audit Workspace</string>
+
+    <string name="settings_title">Settings &amp; Assumptions</string>
+    <string name="app_language_label">App Display Language</string>
+    <string name="report_language_label">Default Report Export Language</string>
+    <string name="show_tamil_numerals_label">Display Tamil numerals (௦-௯)</string>
+    <string name="currency_style_label">Currency Prefix</string>
+    <string name="currency_symbol_option">₹ Symbol</string>
+    <string name="currency_text_option">Rs. Text</string>
+    <string name="negative_style_label">Negative Number Style</string>
+    <string name="negative_brackets_option">(1,234.00) Brackets</string>
+    <string name="negative_minus_option">-1,234.00 Minus</string>
+
+    <string name="assumptions_title">Accounting Assumptions</string>
+    <string name="assumptions_locked_notice">This year is closed; assumptions are locked.</string>
+    <string name="assumption_union_pending_label">Union Pending Section Posting (D2)</string>
+    <string name="assumption_union_net_settled">Net Settled (Last + Current - Pending) [Recommended]</string>
+    <string name="assumption_union_memo_only">Memo Only (Exclude Pending from Postings)</string>
+    <string name="assumption_sch6_rounding_label">Schedule 6 % Rounding (D4)</string>
+    <string name="assumption_sch6_round_each">Round each head to paise (HALF_UP)</string>
+    <string name="assumption_sch6_push_residual">Push rounding residual to last head at 100%</string>
+    <string name="assumption_sch6_base_label">Schedule 6 Base Profit (D5)</string>
+    <string name="assumption_sch6_base_editable">Editable (defaults to Undivided Profit O/B)</string>
+    <string name="assumption_sch6_base_locked">Locked to Undivided Profit O/B</string>
+    <string name="assumption_extra_sale_target_label">Extra Milk Sale Counter-Posting (G3)</string>
+    <string name="counter_target_cash">Cash (Day Book Part 1)</string>
+    <string name="counter_target_debtor">Sundry Debtors (Schedule 5 Paid B)</string>
+    <string name="counter_target_expense">E&amp;C Expense (Schedule 2 A)</string>
+    <string name="counter_target_bank">Bank Deposit (Credit)</string>
+    <string name="assumption_cf_extended_bs_label">Carry forward extended BS items (Provisions / Loss)</string>
+    <string name="assumption_cf_net_equity_label">Net prior Undivided Profit &amp; Loss on carry-forward</string>
+
+    <string name="glossary_review_title">Glossary &amp; Tamil Review</string>
+    <string name="glossary_unreviewed_count">%1$d terms pending auditor review</string>
+    <string name="needs_auditor_review">Needs auditor review</string>
+    <string name="reviewed_label">Approved</string>
+
+    <string name="backup_export_msar">Export .msar Backup</string>
+    <string name="backup_restore_msar">Import .msar Backup</string>
+    <string name="backup_success">Backup saved successfully.</string>
+    <string name="restore_success">Audit year restored successfully.</string>
+    <string name="backup_failed">Backup/Restore failed: %1$s</string>
+
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="undo">Undo</string>
+    <string name="confirm">Confirm</string>
+    <string name="deleted_society_msg">Deleted society %1$s</string>
+    <string name="deleted_year_msg">Deleted year %1$s</string>
+
+    <string name="error_required_field">This field is required</string>
+    <string name="error_duplicate_code">Society code already exists</string>
+    <string name="error_duplicate_year">Audit year already exists for this society</string>
+    <string name="error_invalid_date">Enter date as YYYY-MM-DD</string>
+
+    <string name="recalculating">Recalculating…</string>
+    <string name="badge_all_pass">Checks Pass</string>
+    <string name="badge_warnings">Warnings</string>
+    <string name="badge_blocked">Checks Failed</string>
+    <string name="export_report">Export</string>
+    <string name="phase1_workspace_notice">Audit year workspace ready. Data-entry modules (Opening, Milk, Day Book, Bank, Union, Schedules, Statements, Checks, Report) activate in Phases 2–5.</string>
+</resources>

@@ -1,0 +1,294 @@
+package com.mpcs.audit.feature.society
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.repo.DeletedSocietySnapshot
+import com.mpcs.audit.core.data.repo.DuplicateAuditYearException
+import com.mpcs.audit.core.data.repo.DuplicateSocietyCodeException
+import com.mpcs.audit.core.data.repo.YearLockedException
+import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
+import com.mpcs.audit.core.model.bilingual.AppLanguage
+import com.mpcs.audit.core.model.domain.AppSettings
+import com.mpcs.audit.core.model.domain.AuditYear
+import com.mpcs.audit.core.model.domain.AuditYearStatus
+import com.mpcs.audit.core.model.domain.Society
+import com.mpcs.audit.core.ui.locale.AppLocaleManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.InputStream
+import java.io.OutputStream
+import java.time.LocalDate
+import javax.inject.Inject
+
+sealed interface SocietyUiEvent {
+    data class ShowMessage(val message: String) : SocietyUiEvent
+    data class SocietyDeleted(val societyCode: String) : SocietyUiEvent
+    data class BackupResult(val success: Boolean, val detail: String? = null) : SocietyUiEvent
+    data class ImportedYear(val societyId: String, val yearLabel: String) : SocietyUiEvent
+}
+
+@HiltViewModel
+class SocietyListViewModel @Inject constructor(
+    private val repository: AuditRepository,
+    private val backupManager: MsarBackupManager,
+) : ViewModel() {
+
+    private val defaultLang = AppLocaleManager.defaultLanguageFromSystem()
+    private var lastDeletedSnapshot: DeletedSocietySnapshot? = null
+
+    private val _events = MutableSharedFlow<SocietyUiEvent>()
+    val events = _events.asSharedFlow()
+
+    val societies: StateFlow<List<Society>> = repository.observeSocieties()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val settings: StateFlow<AppSettings> = repository.observeSettings(defaultLang)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings(appLanguage = defaultLang))
+
+    init {
+        viewModelScope.launch {
+            repository.getOrCreateSettings(defaultLang)
+        }
+    }
+
+    fun selectLanguage(language: AppLanguage, markOnboarded: Boolean = false) {
+        viewModelScope.launch {
+            repository.updateSettings {
+                it.copy(
+                    appLanguage = language,
+                    hasCompletedLanguageOnboarding = it.hasCompletedLanguageOnboarding || markOnboarded,
+                )
+            }
+            AppLocaleManager.applyAppLanguage(language)
+        }
+    }
+
+    suspend fun saveSociety(
+        editingId: String?,
+        code: String,
+        nameEn: String,
+        nameTa: String,
+    ): SocietyFormError? {
+        if (code.isBlank() || (nameEn.isBlank() && nameTa.isBlank())) {
+            return SocietyFormError.REQUIRED
+        }
+        return try {
+            if (editingId == null) {
+                repository.createSociety(code, nameEn, nameTa)
+            } else {
+                repository.updateSociety(editingId, code, nameEn, nameTa)
+            }
+            null
+        } catch (_: DuplicateSocietyCodeException) {
+            SocietyFormError.DUPLICATE_CODE
+        }
+    }
+
+    fun deleteSociety(societyId: String) {
+        viewModelScope.launch {
+            val snap = repository.deleteSociety(societyId)
+            if (snap != null) {
+                lastDeletedSnapshot = snap
+                _events.emit(SocietyUiEvent.SocietyDeleted(snap.society.code))
+            }
+        }
+    }
+
+    fun undoDeleteSociety() {
+        val snap = lastDeletedSnapshot ?: return
+        lastDeletedSnapshot = null
+        viewModelScope.launch {
+            repository.restoreSociety(snap)
+        }
+    }
+
+    fun importMsar(streamProvider: () -> InputStream?) {
+        viewModelScope.launch {
+            runCatching {
+                streamProvider()?.use { input ->
+                    backupManager.importYearFromMsar(input)
+                } ?: error("Cannot open file")
+            }.onSuccess { imported ->
+                _events.emit(SocietyUiEvent.ImportedYear(imported.societyId, imported.label))
+            }.onFailure { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+            }
+        }
+    }
+}
+
+enum class SocietyFormError {
+    REQUIRED,
+    DUPLICATE_CODE,
+}
+
+enum class YearFormError {
+    REQUIRED,
+    DUPLICATE_YEAR,
+    INVALID_DATE,
+}
+
+data class YearListState(
+    val society: Society? = null,
+    val years: List<AuditYear> = emptyList(),
+)
+
+@HiltViewModel
+class YearListViewModel @Inject constructor(
+    private val repository: AuditRepository,
+    private val backupManager: MsarBackupManager,
+) : ViewModel() {
+
+    private val activeSocietyId = MutableStateFlow<String?>(null)
+    private val activeSociety = MutableStateFlow<Society?>(null)
+
+    private val _events = MutableSharedFlow<SocietyUiEvent>()
+    val events = _events.asSharedFlow()
+
+    val state: StateFlow<YearListState> = combine(
+        activeSociety,
+        activeSocietyId,
+    ) { soc, id -> soc to id }.let { pairFlow ->
+        MutableStateFlow(YearListState()).also { out ->
+            viewModelScope.launch {
+                pairFlow.collect { (soc, id) ->
+                    if (id == null) {
+                        out.value = YearListState()
+                    } else {
+                        repository.observeYearsForSociety(id).collect { years ->
+                            out.value = YearListState(society = soc, years = years)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun bindSociety(societyId: String) {
+        if (activeSocietyId.value == societyId) return
+        activeSocietyId.value = societyId
+        viewModelScope.launch {
+            activeSociety.value = repository.getSociety(societyId)
+        }
+    }
+
+    fun defaultYearSuggestion(): Triple<String, String, String> {
+        val today = LocalDate.now()
+        val fyStartYear = if (today.monthValue >= 4) today.year else today.year - 1
+        val nextShort = ((fyStartYear + 1) % 100).toString().padStart(2, '0')
+        return Triple(
+            "$fyStartYear-$nextShort",
+            "$fyStartYear-04-01",
+            "${fyStartYear + 1}-03-31",
+        )
+    }
+
+    suspend fun createYear(
+        societyId: String,
+        label: String,
+        startDateIso: String,
+        endDateIso: String,
+        carriedForwardFromYearId: String?,
+    ): YearFormError? {
+        if (label.isBlank()) return YearFormError.REQUIRED
+        val parsedOk = runCatching {
+            val s = LocalDate.parse(startDateIso.trim())
+            val e = LocalDate.parse(endDateIso.trim())
+            require(!e.isBefore(s))
+        }.isSuccess
+        if (!parsedOk) return YearFormError.INVALID_DATE
+
+        return try {
+            repository.createAuditYear(
+                societyId = societyId,
+                label = label,
+                startDateIso = startDateIso,
+                endDateIso = endDateIso,
+                carriedForwardFromYearId = carriedForwardFromYearId,
+            )
+            null
+        } catch (_: DuplicateAuditYearException) {
+            YearFormError.DUPLICATE_YEAR
+        }
+    }
+
+    fun setYearStatus(yearId: String, status: AuditYearStatus) {
+        viewModelScope.launch {
+            repository.setYearStatus(yearId, status)
+        }
+    }
+
+    fun exportYearMsar(yearId: String, streamProvider: () -> OutputStream?) {
+        viewModelScope.launch {
+            runCatching {
+                streamProvider()?.use { out ->
+                    backupManager.exportYearToMsar(yearId, out)
+                } ?: error("Cannot write file")
+            }.onSuccess {
+                _events.emit(SocietyUiEvent.BackupResult(true))
+            }.onFailure { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+            }
+        }
+    }
+}
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val repository: AuditRepository,
+) : ViewModel() {
+
+    private val defaultLang = AppLocaleManager.defaultLanguageFromSystem()
+    private val boundYearId = MutableStateFlow<String?>(null)
+
+    val settings: StateFlow<AppSettings> = repository.observeSettings(defaultLang)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings(appLanguage = defaultLang))
+
+    val activeYear: StateFlow<AuditYear?> = MutableStateFlow<AuditYear?>(null).also { out ->
+        viewModelScope.launch {
+            boundYearId.collect { id ->
+                if (id == null) {
+                    out.value = null
+                } else {
+                    repository.observeYear(id).collect { out.value = it }
+                }
+            }
+        }
+    }
+
+    fun bindYear(yearId: String?) {
+        boundYearId.value = yearId
+    }
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        viewModelScope.launch {
+            val updated = repository.updateSettings(transform)
+            AppLocaleManager.applyAppLanguage(updated.appLanguage)
+        }
+    }
+
+    fun updateAssumptions(assumptions: AccountingAssumptions) {
+        val yearId = boundYearId.value
+        viewModelScope.launch {
+            if (yearId == null) {
+                repository.updateSettings { it.copy(defaultAssumptions = assumptions) }
+            } else {
+                try {
+                    repository.updateYearAssumptions(yearId, assumptions)
+                } catch (_: YearLockedException) {
+                    // Closed years remain locked
+                }
+            }
+        }
+    }
+}
+

@@ -1,0 +1,206 @@
+key,category,text_en,text_ta,reviewed
+# Statements & Major Sections (Section 3A.2)
+stmt_receipts_and_charges,statement,"Receipts and Charges","வரவு செலவு கணக்கு",true
+stmt_trading_account,statement,"Trading Account","வியாபாரக் கணக்கு",true
+stmt_profit_and_loss,statement,"Profit and Loss Account","இலாப நட்டக் கணக்கு",true
+stmt_balance_sheet,statement,"Balance Sheet","இருப்புநிலைக் குறிப்பு",true
+stmt_union_calc,statement,"Union Calculation Sheet","ஒன்றிய கணக்கீட்டுத் தாள்",false
+stmt_schedules,statement,"Schedules 1 to 8","அட்டவணைகள் 1 முதல் 8",false
+sec_receipts,section,"Receipts","வரவுகள்",false
+sec_charges,section,"Charges","செலவுகள்",false
+sec_expenditure,section,"Expenditure","செலவினம்",false
+sec_income,section,"Income","வருமானம்",false
+sec_liabilities,section,"Liabilities","பொறுப்புகள்",false
+sec_assets,section,"Assets","சொத்துக்கள்",false
+sec_sundry_creditors,section,"Sundry Creditors","கொடுபட வேண்டிய இனங்கள்",true
+sec_sundry_debtors,section,"Sundry Debtors","வரவேண்டிய இனங்கள்",true
+sec_adjustment_entries,section,"Adjustment entries","சரிக்கட்டல் கணக்கு",true
+sec_amount_received_from_bank,section,"Amount received from Bank","திரும்ப பெறப்பட்ட முதலீடுகள்",true
+sec_amount_deposited_in_bank,section,"Amount deposited in Bank","செலுத்தப்பட்ட முதலீடுகள்",true
+sec_misc_income,section,"Miscellaneous Income","பல்வகை வருமானம்",false
+sec_sales,section,"Sales","விற்பனை",false
+sec_purchases,section,"Purchases","கொள்முதல்",false
+sec_trade_expenses,section,"Trade Expenses","வியாபாரச் செலவுகள்",false
+sec_ec_expenses,section,"Establishment & Contingent Expenses","நிருவாக மற்றும் சில்லறைச் செலவுகள்",false
+
+# Schedule Titles
+sch_1_title,schedule,"Schedule 1 – Trading Expenses","அட்டவணை 1 – வியாபாரச் செலவுகள்",false
+sch_2_title,schedule,"Schedule 2 – E&C Expenses","அட்டவணை 2 – நிருவாக மற்றும் சில்லறைச் செலவுகள்",false
+sch_3_title,schedule,"Schedule 3 – Miscellaneous Income","அட்டவணை 3 – பல்வகை வருமானம்",false
+sch_4_title,schedule,"Schedule 4 – Sundry Creditors","அட்டவணை 4 – கொடுபட வேண்டிய இனங்கள்",false
+sch_5_title,schedule,"Schedule 5 – Sundry Debtors","அட்டவணை 5 – வரவேண்டிய இனங்கள்",false
+sch_6_title,schedule,"Schedule 6 – Net Profit Share","அட்டவணை 6 – நிகர இலாபப் பகிர்வு",false
+sch_7_title,schedule,"Schedule 7 – Reserves and Funds","அட்டவணை 7 – காப்பு நிதிகள்",false
+sch_8_title,schedule,"Schedule 8 – Fixed Deposits","அட்டவணை 8 – நிரந்தர வைப்புத் தொகைகள்",false
+
+# Column Headings & Common Report Tokens
+col_sl_no,column,"Sl No","வ. எண்",false
+col_lf_no,column,"LF No","பேரேட்டு எண்",false
+col_particulars,column,"Particulars","விவரம்",false
+col_current_year,column,"Current Year","நடப்பு ஆண்டு",false
+col_last_year,column,"Last Year","முந்தைய ஆண்டு",false
+col_sch123_a,column,"Current-year (A)","நடப்பு ஆண்டு (A)",false
+col_sch123_b,column,"Current-year due (B)","நடப்பு ஆண்டு நிலுவை (B)",false
+col_a_plus_b,column,"(A)+(B)","(A)+(B)",false
+col_sch123_c,column,"Last-year due (C)","முந்தைய ஆண்டு நிலுவை (C)",false
+col_sch123_total,column,"Current-year total","நடப்பு ஆண்டு மொத்தம்",false
+col_sch4_a,column,"Last-year due (A)","முந்தைய ஆண்டு நிலுவை (A)",false
+col_sch4_b,column,"Current-year received (B)","நடப்பு ஆண்டு வரவு (B)",false
+col_sch4_c,column,"Current-year paid (C)","நடப்பு ஆண்டு செலுத்தியது (C)",false
+col_sch4_closing,column,"Current-year due","நடப்பு ஆண்டு நிலுவை",false
+col_sch5_a,column,"Last-year due (A)","முந்தைய ஆண்டு நிலுவை (A)",false
+col_sch5_b,column,"Current-year paid (B)","நடப்பு ஆண்டு கொடுத்தது (B)",false
+col_sch5_c,column,"Current-year received (C)","நடப்பு ஆண்டு வரவு (C)",false
+col_sch5_closing,column,"Current-year due","நடப்பு ஆண்டு நிலுவை",false
+col_sch6_a,column,"Last-year payable O/B (A)","முந்தைய ஆண்டு கொடுக்க வேண்டியது (A)",false
+col_sch6_b,column,"Current-year divided profit (B)","நடப்பு ஆண்டு பிரித்த இலாபம் (B)",false
+col_sch6_c,column,"Paid this year (C)","நடப்பு ஆண்டு செலுத்தியது (C)",false
+col_sch6_closing,column,"Closing payable","இறுதி கொடுக்க வேண்டியது",false
+col_sch7_a,column,"O/B (A)","தொடக்க இருப்பு (A)",false
+col_sch7_b,column,"Transfer from profit (B)","இலாபத்தில் இருந்து மாற்றம் (B)",false
+col_sch7_c,column,"Utilised (C)","பயன்படுத்தியது (C)",false
+col_sch7_closing,column,"C/B","இறுதி இருப்பு",false
+col_sch8_ob,column,"O/B","தொடக்க இருப்பு",false
+col_sch8_placed,column,"Placed during the year","நடப்பு ஆண்டு செலுத்தியது",false
+col_sch8_matured,column,"Matured/withdrawn","முதிர்வு / திரும்பப் பெற்றது",false
+col_sch8_cb,column,"C/B","இறுதி இருப்பு",false
+lbl_total,common,"Total","மொத்தம்",false
+lbl_opening_balance,common,"Opening Balance","தொடக்க இருப்பு",false
+lbl_closing_balance,common,"Closing Balance","இறுதி இருப்பு",false
+lbl_year_ended,common,"Year ended","ஆண்டு முடிவு",false
+lbl_page_x_of_y,common,"Page %1$d of %2$d","பக்கம் %1$d / %2$d",false
+lbl_litres_unit,common,"Ltrs","லி.",false
+lbl_others_add_manually,common,"Others – add manually","மற்றவை – கைமுறையாக சேர்க்க",false
+lbl_draft_watermark,common,"DRAFT – NOT FOR SUBMISSION","வரைவு – சமர்ப்பிப்பதற்கல்ல",false
+
+# Schedule 6 System Heads (Section 3A.2 & Section 8)
+head_reserve_fund,head_sch6,"Reserve Fund","காப்புநிதி",true
+head_coop_rd_fund,head_sch6,"Co-operative Research and Development Fund","கூட்டுறவு ஆராய்ச்சி மற்றும் வளர்ச்சி நிதி",true
+head_coop_education_fund,head_sch6,"Co-operative Education Fund","கூட்டுறவு கல்வி நிதி",true
+head_building_fund,head_sch6,"Building Fund","கட்டிட நிதி",true
+head_cattle_dev_fund,head_sch6,"Cattle Development Fund","கால்நடை மேம்பாட்டு நிதி",true
+head_general_welfare_fund,head_sch6,"General Welfare Fund","பொதுநல நிதி",true
+head_employees_bonus,head_sch6,"Employees' Bonus","ஊழியர்கள் மிகை ஊதியம்",true
+head_members_dividend,head_sch6,"Dividend on Members' Shares","உறுப்பினர் பங்கு ஈவுத்தொகை",true
+head_members_bonus,head_sch6,"Members' Bonus","உறுப்பினர் மிகை ஊதியம்",true
+
+# Milk Purchase & Sale Heads (Section 7.2 & 7.3)
+head_cow_milk_purchase,head_milk,"Cow milk purchase","பசும்பால் கொள்முதல்",false
+head_buffalo_milk_purchase,head_milk,"Buffalo milk purchase","எருமைப்பால் கொள்முதல்",false
+head_local_milk_sale,head_milk,"Local milk sales","உள்ளூர் பால் விற்பனை",false
+head_union_cow_milk_sale,head_milk,"Union cow milk sales","ஒன்றிய பசும்பால் விற்பனை",false
+head_union_buffalo_milk_sale,head_milk,"Union buffalo milk sales","ஒன்றிய எருமைப்பால் விற்பனை",false
+head_free_milk_employees,head_sch2,"Free milk to employees","ஊழியர்களுக்கு இலவசப் பால்",false
+
+# Day Book Part 1 & Schedule 3 Misc Income Heads
+head_share_capital,head_bs,"Share Capital","பங்கு மூலதனம்",false
+head_paisa_varavu,head_sch3,"Paisa varavu","பைசா வரவு",false
+head_admission_fees,head_sch3,"Admission fees","சேர்க்கை கட்டணம்",false
+head_bank_interest,head_sch3,"Bank interest / Misc income","வங்கி வட்டி / பல்வகை வருமானம்",false
+head_fd_interest,head_sch3,"Fixed deposit interest","நிரந்தர வைப்பு வட்டி",false
+
+# Schedule 1 Trade Expenses Heads (7.4.2a & 7.5.1b)
+head_can_welding,head_sch1,"Can welding","பால் கேன் வெல்டிங்",false
+head_cleaning_materials,head_sch1,"Dr / Cleaning materials","சுத்தப்படுத்தும் பொருட்கள்",false
+head_flag_day,head_sch1,"Flag day","கொடி நாள்",false
+head_ln2,head_sch1,"LN2 (Liquid Nitrogen)","திரவ நைட்ரஜன் (LN2)",false
+head_mpcs_incentive,head_sch1,"MPCS incentive","சங்க ஊக்கத்தொகை",false
+
+# Schedule 2 E&C Expenses Heads (7.4.2b & 7.5.1d & 7.6)
+head_salary,head_sch2,"Salary","சம்பளம்",false
+head_bicycle_allowance,head_sch2,"Bicycle allowance","மிதிவண்டி படி",false
+head_leave_salary,head_sch2,"Leave salary","விடுப்புச் சம்பளம்",false
+head_travelling_allowance,head_sch2,"Travelling allowance","பயணப்படி",false
+head_daily_wage_worker,head_sch2,"Daily wage worker","தினக்கூலி பணியாளர்",false
+head_society_rent,head_sch2,"Society rent","சங்க வாடகை",false
+head_typing_print,head_sch2,"Typing / Printing","தட்டச்சு / அச்சு",false
+head_stationery,head_sch2,"Stationery","எழுதுபொருட்கள்",false
+head_books_and_forms,head_sch2,"Books and forms","புத்தகங்கள் மற்றும் படிவங்கள்",false
+head_eb_bill,head_sch2,"EB bill","மின் கட்டணம்",false
+head_pooja_expenses,head_sch2,"Pooja expenses","பூஜை செலவுகள்",false
+head_staff_uniform,head_sch2,"Staff uniform","பணியாளர் சீருடை",false
+head_epf_charges,head_sch2,"EPF charges","வருங்கால வைப்பு நிதி கட்டணம்",false
+head_pongal_parisu,head_sch2,"Pongal parisu","பொங்கல் பரிசு",true
+head_deepavali_karunai,head_sch2,"Deepavali karunai thogai","தீபாவளி கருணைத் தொகை",true
+head_audit_fees,head_sch2,"Audit fees","தணிக்கை கட்டணம்",false
+head_xerox,head_sch2,"Xerox","நகல் செலவு",false
+head_bank_commission,head_sch2,"Bank commission","வங்கி கமிஷன்",false
+head_anna_fund_society,head_sch2,"Anna Fund – society share","அண்ணா நிதி – சங்கப் பங்கு",false
+head_ex_gratia_society,head_sch2,"Ex gratia – society share","கருணைத் தொகை – சங்கப் பங்கு",false
+
+# Schedule 4 Sundry Creditors Heads (7.4 & 7.5 & 8)
+head_milk_purchase_payable,head_sch4,"Milk purchase payable","பால் கொள்முதல் கொடுக்க வேண்டியது",false
+head_bmc_honorarium,head_sch4,"BMC honorarium","BMC மதிப்பூதியம்",false
+head_cred_secretary_advance,head_sch4,"Secretary advance (Creditor)","செயலாளர் முன்பணம் (கொடுபட)",false
+head_excess,head_sch4,"Excess","மிகை வரவு",false
+head_epf_member_deduction,head_sch4,"EPF member deduction","EPF உறுப்பினர் பிடித்தம்",false
+head_fbf_member_deduction,head_sch4,"FBF member deduction","FBF உறுப்பினர் பிடித்தம்",false
+head_vccb_loan,head_sch4,"VCCB loan","மத்திய கூட்டுறவு வங்கி கடன்",false
+head_omission,head_sch4,"Omission","விடுபட்ட இனம்",false
+head_fbf_payable,head_sch4,"FBF","குடும்ப நல நிதி (FBF)",false
+head_epf_payable,head_sch4,"EPF","வருங்கால வைப்பு நிதி (EPF)",false
+
+# Schedule 5 Sundry Debtors Heads (7.4 & 7.5 & 8)
+head_union_milk_sales,head_sch5,"Union milk sales","ஒன்றிய பால் விற்பனை",false
+head_cattle_feed,head_sch5,"Cattle feed","கால்நடைத் தீவனம்",false
+head_by_products,head_sch5,"By-products","உப பொருட்கள்",false
+head_mineral_mixture,head_sch5,"Mineral mixture","தாது உப்புக் கலவை",false
+head_semen,head_sch5,"Frozen semen straw","உறைவிந்து குச்சி",false
+head_anna_insurance,head_sch5,"Anna insurance","அண்ணா காப்பீடு",false
+head_milk_deficit,head_sch5,"Milk deficit collection","பால் பற்றாக்குறை வசூல்",false
+head_member_advance,head_sch5,"Member advance","உறுப்பினர் முன்பணம்",false
+head_staff_festival_advance,head_sch5,"Staff festival advance","பணியாளர் பண்டிகை முன்பணம்",false
+head_debt_secretary_advance,head_sch5,"Secretary advance (Debtor)","செயலாளர் முன்பணம் (வரவேண்டிய)",false
+head_tds_q,head_sch5,"TDS Q","TDS Q பிடித்தம்",false
+head_nlm_insurance,head_sch5,"NLM insurance","NLM காப்பீடு",false
+head_kalaignar_fund,head_sch5,"Kalaignar fund","கலைஞர் நிதி",false
+head_anna_fund_member,head_sch5,"Anna Fund – member share","அண்ணா நிதி – உறுப்பினர் பங்கு",false
+head_ex_gratia_member,head_sch5,"Ex gratia – member share","கருணைத் தொகை – உறுப்பினர் பங்கு",false
+
+# Day Book & Statement Specific Lines
+line_disbursement_of_milk,line,"Disbursement of milk","பால் பட்டுவாடா",false
+line_cash_withdrawn_bank,line,"Cash withdrawn from Bank","வங்கியிலிருந்து எடுத்த ரொக்கம்",false
+line_cash_deposited_bank,line,"Cash deposited in Bank","வங்கியில் செலுத்திய ரொக்கம்",false
+line_union_bill_payment_received,line,"Union bill payment received","ஒன்றிய பால் பில் வரவு",false
+line_payment_returned_error,line,"Payment returned due to error","பிழையால் திரும்பிய தொகை",false
+line_fixed_assets_purchased,line,"Fixed assets purchased","நிரந்தர சொத்துக்கள் வாங்கியது",false
+line_fixed_deposit_received,line,"Fixed Deposit received","நிரந்தர வைப்புத் தொகை திரும்பப் பெற்றது",false
+line_fixed_deposit_paid,line,"Fixed Deposit paid","நிரந்தர வைப்புத் தொகை செலுத்தியது",false
+line_divided_share,line,"Divided Share","பிரித்த இலாபப் பங்கு",false
+line_divided_profit_paid,line,"Divided profit paid","பிரித்த இலாபம் செலுத்தியது",false
+line_funds_utilised,line,"Funds utilised","பயன்படுத்திய நிதிகள்",false
+line_opening_stock,line,"Opening Stock","தொடக்க இருப்பு சரக்கு",false
+line_closing_stock,line,"Closing Stock","இறுதி இருப்பு சரக்கு",false
+line_gross_profit_cd,line,"Gross Profit c/d","மொத்த இலாபம் கீழ் எடுத்துச் செல்லப்பட்டது",false
+line_gross_loss_cd,line,"Gross Loss c/d","மொத்த நட்டம் கீழ் எடுத்துச் செல்லப்பட்டது",false
+line_gross_profit_bd,line,"Gross Profit b/d","மொத்த இலாபம் கீழ் கொண்டு வரப்பட்டது",false
+line_gross_loss_bd,line,"Gross Loss b/d","மொத்த நட்டம் கீழ் கொண்டு வரப்பட்டது",false
+line_depreciation_fixed_assets,line,"Depreciation on fixed assets","நிரந்தர சொத்துக்கள் தேய்மானம்",false
+line_other_provisions,line,"Other provisions","பிற ஒதுக்கீடுகள்",false
+line_net_profit_cd,line,"Net Profit c/d","நிகர இலாபம் கீழ் எடுத்துச் செல்லப்பட்டது",false
+line_net_loss_cd,line,"Net Loss c/d","நிகர நட்டம் கீழ் எடுத்துச் செல்லப்பட்டது",false
+line_outstanding_expenses,line,"Outstanding expenses","கொடுபட வேண்டிய செலவுகள்",false
+line_provisions,line,"Provisions","ஒதுக்கீடுகள்",false
+line_undivided_profit_earlier,line,"Undivided Profit of earlier years","முந்தைய ஆண்டுகளின் பிரிக்கப்படாத இலாபம்",false
+line_net_profit_year,line,"Net Profit of the year","நடப்பு ஆண்டு நிகர இலாபம்",false
+line_other_liabilities,line,"Other liabilities","பிற பொறுப்புகள்",false
+line_cash_in_hand,line,"Cash in hand","கைரொக்கம்",false
+line_cash_at_bank,line,"Cash at bank","வங்கி ரொக்கம்",false
+line_income_receivable,line,"Income receivable","வரவேண்டிய வருமானம்",false
+line_fixed_assets_net,line,"Fixed Assets (net)","நிரந்தர சொத்துக்கள் (நிகர)",false
+line_net_loss_accumulated,line,"Net Loss / Accumulated Loss","நிகர நட்டம் / திரண்ட நட்டம்",false
+
+# Validation Check Titles & Messages (Section 12 & 3A.8)
+chk_rc_balance_title,check,"R&C Balance Check","வரவு செலவு கணக்கு சமநிலை சரிபார்ப்பு",false
+chk_rc_balance_fail,check,"Receipts total differs from Charges total by %1$s. Fix: %2$s › %3$s.","வரவு மொத்தம் செலவு மொத்தத்திலிருந்து %1$s வேறுபடுகிறது. சரிசெய்க: %2$s › %3$s.",false
+chk_trading_pl_title,check,"Trading & P&L Balance Check","வியாபார மற்றும் இலாப நட்டக் கணக்கு சமநிலை",false
+chk_cash_cb_title,check,"Cash Closing Balance Agreement","கைரொக்க இறுதி இருப்பு ஒத்திசைவு",false
+chk_bank_cb_title,check,"Bank Closing Balance Agreement","வங்கி இறுதி இருப்பு ஒத்திசைவு",false
+chk_union_diff_title,check,"Union Receipt Cross-Check","ஒன்றிய பில் வரவு ஒப்பீடு",false
+chk_bs_balance_title,check,"Balance Sheet Agreement","இருப்புநிலைக் குறிப்பு சமநிலை",false
+chk_opening_agree_title,check,"Opening Balance Sheet Agreement","தொடக்க இருப்பு சமநிலை",false
+chk_sch6_limit_title,check,"Schedule 6 Undivided Profit Limit","அட்டவணை 6 பிரிக்கப்படாத இலாப வரம்பு",false
+chk_negative_party_title,check,"Negative Debtor / Creditor Confirmation","எதிர்மறை வரவேண்டிய / கொடுபட வேண்டிய உறுதிப்படுத்தல்",false
+chk_unmapped_entry_title,check,"Unmapped Head or Entry Check","வகைப்படுத்தப்படாத தலைப்பு / பதிவு சரிபார்ப்பு",false
+chk_missing_translation_warn,check,"Complete Translations Checklist (Warning)","தமிழ் / ஆங்கில மொழிபெயர்ப்பு நிறைவு பட்டியல் (எச்சரிக்கை)",false
+
