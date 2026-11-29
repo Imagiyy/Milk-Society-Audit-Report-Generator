@@ -87,7 +87,6 @@ interface HeadDao {
     @Query("DELETE FROM heads WHERE id = :headId")
     suspend fun deleteById(headId: String)
 
-    // Dependency checks before deleting a head
     @Query("SELECT COUNT(*) FROM opening_balances WHERE headId = :headId")
     suspend fun countOpeningDeps(headId: String): Int
 
@@ -121,6 +120,53 @@ interface HeadDao {
 
 @Dao
 interface AuditYearDataDao {
+    // Observe flows for live recomputation
+    @Query("SELECT * FROM schedule_row_configs WHERE yearId = :yearId")
+    fun observeScheduleRowConfigs(yearId: String): Flow<List<ScheduleRowConfigEntity>>
+
+    @Query("SELECT * FROM opening_balances WHERE yearId = :yearId")
+    fun observeOpeningBalances(yearId: String): Flow<List<OpeningBalanceEntity>>
+
+    @Query("SELECT * FROM prior_year_statement_lines WHERE yearId = :yearId ORDER BY statementType ASC, sortOrder ASC")
+    fun observePriorYearStatements(yearId: String): Flow<List<PriorYearStatementLineEntity>>
+
+    @Query("SELECT * FROM milk_purchases WHERE yearId = :yearId")
+    fun observeMilkPurchases(yearId: String): Flow<List<MilkPurchaseEntity>>
+
+    @Query("SELECT * FROM milk_sales WHERE yearId = :yearId")
+    fun observeMilkSales(yearId: String): Flow<List<MilkSaleEntity>>
+
+    @Query("SELECT * FROM day_book_entries WHERE yearId = :yearId")
+    fun observeDayBookEntries(yearId: String): Flow<List<DayBookEntryEntity>>
+
+    @Query("SELECT * FROM bank_entries WHERE yearId = :yearId")
+    fun observeBankEntries(yearId: String): Flow<List<BankEntryEntity>>
+
+    @Query("SELECT * FROM union_calc_configs WHERE yearId = :yearId")
+    fun observeUnionCalcConfig(yearId: String): Flow<UnionCalcConfigEntity?>
+
+    @Query("SELECT * FROM union_lines WHERE yearId = :yearId")
+    fun observeUnionLines(yearId: String): Flow<List<UnionLineEntity>>
+
+    @Query("SELECT * FROM schedule_inputs WHERE yearId = :yearId")
+    fun observeScheduleInputs(yearId: String): Flow<List<ScheduleInputEntity>>
+
+    @Query("SELECT * FROM schedule6_rows WHERE yearId = :yearId")
+    fun observeSchedule6Rows(yearId: String): Flow<List<Schedule6RowEntity>>
+
+    @Query("SELECT * FROM stock_items WHERE yearId = :yearId")
+    fun observeStockItems(yearId: String): Flow<List<StockItemEntity>>
+
+    @Query("SELECT * FROM fixed_deposits WHERE yearId = :yearId")
+    fun observeFixedDeposits(yearId: String): Flow<List<FixedDepositEntity>>
+
+    @Query("SELECT * FROM manual_adjustments WHERE yearId = :yearId")
+    fun observeManualAdjustments(yearId: String): Flow<ManualAdjustmentsEntity?>
+
+    @Query("SELECT * FROM validation_confirmations WHERE yearId = :yearId")
+    fun observeConfirmations(yearId: String): Flow<List<ValidationConfirmationEntity>>
+
+    // Direct queries & mutations
     @Query("SELECT * FROM schedule_row_configs WHERE yearId = :yearId")
     suspend fun getScheduleRowConfigs(yearId: String): List<ScheduleRowConfigEntity>
 
@@ -133,11 +179,20 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertOpeningBalances(items: List<OpeningBalanceEntity>)
 
+    @Query("DELETE FROM opening_balances WHERE id = :id")
+    suspend fun deleteOpeningBalanceById(id: String)
+
+    @Query("DELETE FROM opening_balances WHERE yearId = :yearId AND kind = :kind AND (headId IS :headId)")
+    suspend fun deleteOpeningBalanceByKey(yearId: String, kind: String, headId: String?)
+
     @Query("SELECT * FROM prior_year_statement_lines WHERE yearId = :yearId ORDER BY statementType ASC, sortOrder ASC")
     suspend fun getPriorYearStatements(yearId: String): List<PriorYearStatementLineEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPriorYearStatements(items: List<PriorYearStatementLineEntity>)
+
+    @Query("DELETE FROM prior_year_statement_lines WHERE id = :id")
+    suspend fun deletePriorStatementById(id: String)
 
     @Query("SELECT * FROM milk_purchases WHERE yearId = :yearId")
     suspend fun getMilkPurchases(yearId: String): List<MilkPurchaseEntity>
@@ -145,11 +200,17 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMilkPurchases(items: List<MilkPurchaseEntity>)
 
+    @Query("DELETE FROM milk_purchases WHERE id = :id")
+    suspend fun deleteMilkPurchaseById(id: String)
+
     @Query("SELECT * FROM milk_sales WHERE yearId = :yearId")
     suspend fun getMilkSales(yearId: String): List<MilkSaleEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMilkSales(items: List<MilkSaleEntity>)
+
+    @Query("DELETE FROM milk_sales WHERE id = :id")
+    suspend fun deleteMilkSaleById(id: String)
 
     @Query("SELECT * FROM day_book_entries WHERE yearId = :yearId")
     suspend fun getDayBookEntries(yearId: String): List<DayBookEntryEntity>
@@ -157,11 +218,17 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertDayBookEntries(items: List<DayBookEntryEntity>)
 
+    @Query("DELETE FROM day_book_entries WHERE id = :id")
+    suspend fun deleteDayBookEntryById(id: String)
+
     @Query("SELECT * FROM bank_entries WHERE yearId = :yearId")
     suspend fun getBankEntries(yearId: String): List<BankEntryEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBankEntries(items: List<BankEntryEntity>)
+
+    @Query("DELETE FROM bank_entries WHERE id = :id")
+    suspend fun deleteBankEntryById(id: String)
 
     @Query("SELECT * FROM union_calc_configs WHERE yearId = :yearId")
     suspend fun getUnionCalcConfig(yearId: String): UnionCalcConfigEntity?
@@ -193,11 +260,17 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertStockItems(items: List<StockItemEntity>)
 
+    @Query("DELETE FROM stock_items WHERE id = :id")
+    suspend fun deleteStockItemById(id: String)
+
     @Query("SELECT * FROM fixed_deposits WHERE yearId = :yearId")
     suspend fun getFixedDeposits(yearId: String): List<FixedDepositEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertFixedDeposits(items: List<FixedDepositEntity>)
+
+    @Query("DELETE FROM fixed_deposits WHERE id = :id")
+    suspend fun deleteFixedDepositById(id: String)
 
     @Query("SELECT * FROM manual_adjustments WHERE yearId = :yearId")
     suspend fun getManualAdjustments(yearId: String): ManualAdjustmentsEntity?
@@ -217,4 +290,3 @@ interface AuditYearDataDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertHeadMappingAliases(items: List<HeadMappingAliasEntity>)
 }
-

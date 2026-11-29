@@ -75,6 +75,103 @@
     <string name="open_source_licenses_summary">Noto Sans Tamil &amp; Noto Sans — SIL Open Font License 1.1</string>
     <string name="close">Close</string>
 
+    <!-- Workspace Sections (Phase 3A) -->
+    <string name="sec_opening_data">Opening Data</string>
+    <string name="sec_milk_data">Milk Purchase &amp; Sales</string>
+    <string name="sec_daybook">Day Book (Cash)</string>
+    <string name="sec_bank">Bank Account</string>
+    <string name="sec_union_calc">Union Calculation</string>
+    <string name="sec_schedules">Schedules 1–8</string>
+    <string name="sec_stock_manual">Stock &amp; Manual Items</string>
+    <string name="sec_statements">Financial Statements</string>
+    <string name="sec_checks">Check Centre</string>
+    <string name="sec_report">Report &amp; Export</string>
+    <string name="locked_year_banner">Year is Closed — Editing is locked unless reopened.</string>
+    <string name="phase3b_pending_notice">Available in Phase 3B / Phase 4 / Phase 5.</string>
+
+    <!-- Head Search, Manual Head, & Posting Trace -->
+    <string name="select_head_label">Select Head</string>
+    <string name="search_heads_hint">Search in Tamil, English, or Tanglish (e.g. kaapu)…</string>
+    <string name="add_manual_head_title">Add Head Manually</string>
+    <string name="head_name_en">Head Name (English)</string>
+    <string name="head_name_ta">Head Name (Tamil)</string>
+    <string name="target_schedules_label">Applies to Schedule(s)</string>
+    <string name="suggest_tamil_translit">Suggest Transliteration</string>
+    <string name="missing_translation_hint">Leaving one language blank flags a non-blocking translation warning in Checks.</string>
+    <string name="how_calculated_title">How Calculated (Posting Trace)</string>
+    <string name="no_posting_traces">No posting lines contributed to this cell.</string>
+    <string name="tap_for_trace_hint">Tap to view posting trace</string>
+    <string name="mapping_required_error">Select a head and mapping target before saving.</string>
+    <string name="amount_invalid_error">Enter a valid numeric amount (0.00).</string>
+    <string name="litres_invalid_error">Enter valid non-negative litres (0.00).</string>
+
+    <!-- Opening Wizard -->
+    <string name="opening_tab_scalars">Balances</string>
+    <string name="opening_tab_schedules">Schedule Dues</string>
+    <string name="opening_tab_prior">Prior Year</string>
+    <string name="opening_tab_map_old">Map Old Heads</string>
+    <string name="opening_assets_total">Opening Assets</string>
+    <string name="opening_liabilities_total">Opening Liabilities</string>
+    <string name="opening_imbalance_warning">Opening Liabilities differ from Assets by %1$s</string>
+    <string name="opening_balanced_ok">Opening Assets equal Opening Liabilities</string>
+    <string name="import_from_prev_year">Import from Previous Year (%1$s)</string>
+    <string name="import_result_msg">Imported opening data: %1$d matched, %2$d need mapping.</string>
+    <string name="unmatched_old_heads_empty">All old heads matched current heads.</string>
+    <string name="map_to_existing_head">Map to Existing Head</string>
+    <string name="create_as_new_head">Add as New Bilingual Head</string>
+    <string name="opening_stock_section">Opening Stock Items</string>
+    <string name="opening_fd_section">Opening Fixed Deposits</string>
+    <string name="add_opening_stock">Add Opening Stock</string>
+    <string name="add_opening_fd">Add Opening FD</string>
+    <string name="stock_qty_label">Quantity</string>
+    <string name="stock_rate_label">Rate (₹)</string>
+    <string name="fd_bank_name">Bank Name</string>
+    <string name="fd_number">FD Number</string>
+    <string name="add_due_entry">Add Opening Due Row</string>
+    <string name="prior_statement_lines">Comparative Prior-Year Lines</string>
+    <string name="add_prior_line">Add Comparative Line</string>
+
+    <!-- Milk Purchase & Sales -->
+    <string name="milk_tab_purchases">Milk Purchases</string>
+    <string name="milk_tab_sales">Milk Sales</string>
+    <string name="add_milk_purchase">Add Milk Purchase</string>
+    <string name="add_milk_sale">Add Milk Sale</string>
+    <string name="milk_litres_label">Litres (L)</string>
+    <string name="milk_amount_label">Amount (₹)</string>
+    <string name="milk_sale_type_label">Sale Type</string>
+    <string name="sale_type_local">Local Sale (Auto Cash Receipt)</string>
+    <string name="sale_type_union_cow">Union Sale – Cow</string>
+    <string name="sale_type_union_buffalo">Union Sale – Buffalo</string>
+    <string name="sale_type_staff_free">Free Milk to Employees</string>
+    <string name="sale_type_other">Other Milk Sale</string>
+    <string name="total_milk_purchases">Total Milk Purchases</string>
+    <string name="total_milk_sales">Total Milk Sales</string>
+    <string name="total_union_milk_sales">Union Milk Sales (→ Sch 5)</string>
+
+    <!-- Day Book -->
+    <string name="daybook_part1_receipts">Part 1 – Receipts</string>
+    <string name="daybook_part2_payments">Part 2 – Payments</string>
+    <string name="add_daybook_receipt">Add Receipt</string>
+    <string name="add_daybook_payment">Add Payment</string>
+    <string name="daybook_category_label">Category</string>
+    <string name="daybook_note_label">Note (Optional)</string>
+    <string name="locked_auto_badge">Locked Auto</string>
+    <string name="target_schedule_label">Target Schedule</string>
+    <string name="target_column_label">Target Column</string>
+    <string name="deleted_entry_msg">Entry deleted</string>
+
+    <!-- Bank -->
+    <string name="bank_tab_debits">Debit (Withdrawn / Charges)</string>
+    <string name="bank_tab_credits">Credit (Deposited / Receipts)</string>
+    <string name="add_bank_debit">Add Bank Debit</string>
+    <string name="add_bank_credit">Add Bank Credit</string>
+    <string name="bank_union_crosscheck_title">Union Bill Payment Cross-Check</string>
+    <string name="bank_union_calculated">Calculated Union Receipt (A+B-C)</string>
+    <string name="bank_union_entered">Bank Entered Receipt</string>
+    <string name="bank_union_diff">Difference</string>
+    <string name="bank_ob_label">Bank O/B</string>
+    <string name="bank_cb_label">Bank C/B</string>
+
     <string name="backup_export_msar">Export .msar Backup</string>
     <string name="backup_restore_msar">Import .msar Backup</string>
     <string name="backup_success">Backup saved successfully.</string>

@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -64,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,10 +87,12 @@ import com.mpcs.audit.core.model.format.CurrencyStyle
 import com.mpcs.audit.core.model.format.NegativeStyle
 import com.mpcs.audit.core.model.glossary.GeneratedGlossary
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.PersistentAuditFooter
 import com.mpcs.audit.core.ui.components.TamilSafeTextField
 import com.mpcs.audit.core.ui.components.TopBarLanguageToggle
+import com.mpcs.audit.core.ui.components.WorkspaceSection
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
 import com.mpcs.audit.core.ui.theme.AuditPalette
 import kotlinx.coroutines.launch
@@ -153,24 +158,48 @@ fun SocietyListScreen(
         )
     }
 
+    val isCompactPhone = LocalConfiguration.current.screenWidthDp < 600
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(R.string.societies_title)) },
-                actions = {
-                    TopBarLanguageToggle(
-                        current = settings.appLanguage,
-                        onSelect = { viewModel.selectLanguage(it) },
-                    )
-                    IconButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
-                        Icon(Icons.Default.FileUpload, contentDescription = stringResource(R.string.backup_restore_msar))
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.societies_title),
+                            maxLines = 2,
+                        )
+                    },
+                    actions = {
+                        if (!isCompactPhone) {
+                            TopBarLanguageToggle(
+                                current = settings.appLanguage,
+                                onSelect = { viewModel.selectLanguage(it) },
+                            )
+                        }
+                        IconButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
+                            Icon(Icons.Default.FileUpload, contentDescription = stringResource(R.string.backup_restore_msar))
+                        }
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
+                        }
+                    },
+                )
+                if (isCompactPhone) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TopBarLanguageToggle(
+                            current = settings.appLanguage,
+                            onSelect = { viewModel.selectLanguage(it) },
+                        )
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
-                    }
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
             FloatingActionButton(
@@ -369,7 +398,7 @@ private fun SocietyFormDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun YearListScreen(
     societyId: String,
@@ -415,32 +444,48 @@ fun YearListScreen(
         }
     }
 
+    val isCompactPhone = LocalConfiguration.current.screenWidthDp < 600
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
-                    }
-                },
-                title = {
-                    Column {
-                        Text(text = state.society?.code ?: stringResource(R.string.audit_years_title))
-                        state.society?.let {
-                            BilingualLabel(
-                                textEn = it.nameEn,
-                                textTa = it.nameTa,
-                                language = appLanguage,
-                                primaryStyle = MaterialTheme.typography.bodySmall,
-                            )
+            Column {
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
                         }
+                    },
+                    title = {
+                        Column {
+                            Text(text = state.society?.code ?: stringResource(R.string.audit_years_title))
+                            state.society?.let {
+                                BilingualLabel(
+                                    textEn = it.nameEn,
+                                    textTa = it.nameTa,
+                                    language = appLanguage,
+                                    primaryStyle = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!isCompactPhone) {
+                            TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
+                        }
+                    },
+                )
+                if (isCompactPhone) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
                     }
-                },
-                actions = {
-                    TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
-                },
-            )
+                }
+            }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showAddDialog = true }) {
@@ -473,13 +518,13 @@ fun YearListScreen(
             ) {
                 items(state.years, key = { it.id }) { year ->
                     Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenYearWorkspace(year.id, year.label) },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenYearWorkspace(year.id, year.label) },
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
@@ -505,7 +550,14 @@ fun YearListScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(onClick = { onOpenYearWorkspace(year.id, year.label) }) {
+                                    Text(text = stringResource(R.string.open_dashboard))
+                                }
                                 OutlinedButton(onClick = {
                                     val socCode = state.society?.code?.replace(" ", "_") ?: "society"
                                     pendingExportYearId = year.id
@@ -682,78 +734,85 @@ private fun AddYearDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YearWorkspaceScreen(
+    yearId: String,
     societyCode: String,
     yearLabel: String,
     appLanguage: AppLanguage,
     onSelectLanguage: (AppLanguage) -> Unit,
     onBack: () -> Unit,
+    onOpenSection: (WorkspaceSection) -> Unit,
     onOpenSettings: () -> Unit,
+    viewModel: YearWorkspaceViewModel = hiltViewModel(),
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
-                    }
-                },
-                title = {
-                    @Suppress("HardcodedText")
-                    Text(text = "$societyCode · $yearLabel")
-                },
-                actions = {
-                    TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            PersistentAuditFooter(
-                societyCode = societyCode,
-                yearLabel = yearLabel,
-                checkStatus = CheckStatus.WARNING,
-                isRecalculating = false,
-                onBadgeClick = {},
-                onExportClick = {},
-            )
-        },
-    ) { padding ->
-        val sections = listOf(
-            R.string.glossary_stmt_receipts_and_charges,
-            R.string.glossary_stmt_trading_account,
-            R.string.glossary_stmt_profit_and_loss,
-            R.string.glossary_stmt_balance_sheet,
-            R.string.glossary_stmt_schedules,
-            R.string.glossary_stmt_union_calc,
+    LaunchedEffect(yearId) { viewModel.bindYear(yearId) }
+    val liveState by viewModel.liveState.collectAsStateWithLifecycle()
+    val result = liveState?.result
+    val checkStatus = when {
+        result == null -> CheckStatus.WARNING
+        result.checkReport.hasBlockingFailures -> CheckStatus.FAIL
+        result.checkReport.hasWarnings -> CheckStatus.WARNING
+        else -> CheckStatus.PASS
+    }
+    val activeSections = remember {
+        setOf(
+            WorkspaceSection.OPENING,
+            WorkspaceSection.MILK,
+            WorkspaceSection.DAYBOOK,
+            WorkspaceSection.BANK,
         )
+    }
+
+    AuditWorkspaceScaffold(
+        title = "$societyCode · $yearLabel",
+        societyCode = societyCode,
+        yearLabel = yearLabel,
+        isYearLocked = liveState?.input?.year?.isLocked == true,
+        appLanguage = appLanguage,
+        checkStatus = checkStatus,
+        isRecalculating = liveState?.isRecalculating == true,
+        activeSection = null,
+        onSelectLanguage = onSelectLanguage,
+        onNavigateBack = onBack,
+        onNavigateSection = { if (it in activeSections) onOpenSection(it) },
+        onOpenSettings = onOpenSettings,
+        onBadgeClick = {},
+        onExportClick = {},
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.phase1_workspace_notice),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-            items(sections) { titleRes ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(titleRes),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(16.dp),
-                    )
+            items(WorkspaceSection.entries, key = { it.name }) { section ->
+                val enabled = section in activeSections
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = enabled) { onOpenSection(section) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (enabled) {
+                            MaterialTheme.colorScheme.surface
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        },
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(section.titleRes),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (!enabled) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.phase3b_pending_notice),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

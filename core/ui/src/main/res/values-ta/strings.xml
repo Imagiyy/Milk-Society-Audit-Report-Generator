@@ -75,6 +75,103 @@
     <string name="open_source_licenses_summary">Noto Sans Tamil &amp; Noto Sans — SIL Open Font License 1.1</string>
     <string name="close">மூடு</string>
 
+    <!-- Workspace Sections (Phase 3A) -->
+    <string name="sec_opening_data">தொடக்கத் தரவு</string>
+    <string name="sec_milk_data">பால் கொள்முதல் &amp; விற்பனை</string>
+    <string name="sec_daybook">நாள் புத்தகம் (ரொக்கம்)</string>
+    <string name="sec_bank">வங்கிக் கணக்கு</string>
+    <string name="sec_union_calc">ஒன்றிய கணக்கீடு</string>
+    <string name="sec_schedules">அட்டவணைகள் 1–8</string>
+    <string name="sec_stock_manual">சரக்கு &amp; கைமுறை இனங்கள்</string>
+    <string name="sec_statements">நிதி அறிக்கைகள்</string>
+    <string name="sec_checks">சரிபார்ப்பு மையம்</string>
+    <string name="sec_report">அறிக்கை &amp; ஏற்றுமதி</string>
+    <string name="locked_year_banner">இந்த ஆண்டு முடிக்கப்பட்டது — மீண்டும் திறக்கும் வரை திருத்த முடியாது.</string>
+    <string name="phase3b_pending_notice">கட்டம் 3B / கட்டம் 4 / கட்டம் 5 இல் செயல்படும்.</string>
+
+    <!-- Head Search, Manual Head, & Posting Trace -->
+    <string name="select_head_label">தலைப்பைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="search_heads_hint">தமிழ், ஆங்கிலம் அல்லது தங்கிலீஷில் தேடுக (எ.கா. kaapu)…</string>
+    <string name="add_manual_head_title">தலைப்பை கைமுறையாக சேர்க்க</string>
+    <string name="head_name_en">தலைப்பு பெயர் (ஆங்கிலம்)</string>
+    <string name="head_name_ta">தலைப்பு பெயர் (தமிழ்)</string>
+    <string name="target_schedules_label">பொருந்தும் அட்டவணை(கள்)</string>
+    <string name="suggest_tamil_translit">எழுத்துப்பெயர்ப்பு பரிந்துரை</string>
+    <string name="missing_translation_hint">ஒரு மொழியை மட்டும் உள்ளிட்டால் சரிபார்ப்பில் மொழிபெயர்ப்பு எச்சரிக்கை காட்டப்படும்.</string>
+    <string name="how_calculated_title">எவ்வாறு கணக்கிடப்பட்டது (பதிவுச் சுவடு)</string>
+    <string name="no_posting_traces">இந்தக் கட்டத்திற்கு பதிவுச் சுவடுகள் இல்லை.</string>
+    <string name="tap_for_trace_hint">பதிவுச் சுவட்டைக் காண தட்டவும்</string>
+    <string name="mapping_required_error">சேமிப்பதற்கு முன் தலைப்பு மற்றும் இலக்கைத் தேர்ந்தெடுக்கவும்.</string>
+    <string name="amount_invalid_error">சரியான தொகையை உள்ளிடுக (0.00).</string>
+    <string name="litres_invalid_error">சரியான லிட்டர் அளவை உள்ளிடுக (0.00).</string>
+
+    <!-- Opening Wizard -->
+    <string name="opening_tab_scalars">இருப்புகள்</string>
+    <string name="opening_tab_schedules">அட்டவணை நிலுவை</string>
+    <string name="opening_tab_prior">முந்தைய ஆண்டு</string>
+    <string name="opening_tab_map_old">பழைய தலைப்புகள்</string>
+    <string name="opening_assets_total">தொடக்கச் சொத்துக்கள்</string>
+    <string name="opening_liabilities_total">தொடக்கப் பொறுப்புகள்</string>
+    <string name="opening_imbalance_warning">தொடக்கப் பொறுப்புகள் சொத்துக்களிலிருந்து %1$s வேறுபடுகின்றன</string>
+    <string name="opening_balanced_ok">தொடக்கச் சொத்துக்களும் பொறுப்புகளும் சமமாக உள்ளன</string>
+    <string name="import_from_prev_year">முந்தைய ஆண்டிலிருந்து இறக்குமதி செய்க (%1$s)</string>
+    <string name="import_result_msg">இறக்குமதி முடிவு: %1$d பொருந்தின, %2$d தலைப்புகள் இணைக்கப்பட வேண்டும்.</string>
+    <string name="unmatched_old_heads_empty">அனைத்து பழைய தலைப்புகளும் நடப்பு தலைப்புகளுடன் பொருந்தின.</string>
+    <string name="map_to_existing_head">தற்போதைய தலைப்புடன் இணை</string>
+    <string name="create_as_new_head">புதிய இருமொழி தலைப்பாக சேர்க்க</string>
+    <string name="opening_stock_section">தொடக்க சரக்கு இனங்கள்</string>
+    <string name="opening_fd_section">தொடக்க நிரந்தர வைப்புகள்</string>
+    <string name="add_opening_stock">தொடக்க சரக்கு சேர்க்க</string>
+    <string name="add_opening_fd">தொடக்க FD சேர்க்க</string>
+    <string name="stock_qty_label">அளவு</string>
+    <string name="stock_rate_label">விலை (₹)</string>
+    <string name="fd_bank_name">வங்கியின் பெயர்</string>
+    <string name="fd_number">FD எண்</string>
+    <string name="add_due_entry">தொடக்க நிலுவை சேர்க்க</string>
+    <string name="prior_statement_lines">முந்தைய ஆண்டு ஒப்பீட்டு வரிகள்</string>
+    <string name="add_prior_line">ஒப்பீட்டு வரி சேர்க்க</string>
+
+    <!-- Milk Purchase & Sales -->
+    <string name="milk_tab_purchases">பால் கொள்முதல்</string>
+    <string name="milk_tab_sales">பால் விற்பனை</string>
+    <string name="add_milk_purchase">பால் கொள்முதல் சேர்க்க</string>
+    <string name="add_milk_sale">பால் விற்பனை சேர்க்க</string>
+    <string name="milk_litres_label">லிட்டர் (லி.)</string>
+    <string name="milk_amount_label">தொகை (₹)</string>
+    <string name="milk_sale_type_label">விற்பனை வகை</string>
+    <string name="sale_type_local">உள்ளூர் விற்பனை (தானியங்கி ரொக்க வரவு)</string>
+    <string name="sale_type_union_cow">ஒன்றிய விற்பனை – பசு</string>
+    <string name="sale_type_union_buffalo">ஒன்றிய விற்பனை – எருமை</string>
+    <string name="sale_type_staff_free">ஊழியர்களுக்கு இலவசப் பால்</string>
+    <string name="sale_type_other">பிற பால் விற்பனை</string>
+    <string name="total_milk_purchases">மொத்த பால் கொள்முதல்</string>
+    <string name="total_milk_sales">மொத்த பால் விற்பனை</string>
+    <string name="total_union_milk_sales">ஒன்றிய பால் விற்பனை (→ அட்டவணை 5)</string>
+
+    <!-- Day Book -->
+    <string name="daybook_part1_receipts">பகுதி 1 – வரவுகள்</string>
+    <string name="daybook_part2_payments">பகுதி 2 – செலவுகள்</string>
+    <string name="add_daybook_receipt">வரவு சேர்க்க</string>
+    <string name="add_daybook_payment">செலவு சேர்க்க</string>
+    <string name="daybook_category_label">பிரிவு</string>
+    <string name="daybook_note_label">குறிப்பு (விருப்பம்)</string>
+    <string name="locked_auto_badge">பூட்டப்பட்ட தானியங்கி</string>
+    <string name="target_schedule_label">இலக்கு அட்டவணை</string>
+    <string name="target_column_label">இலக்கு நெடுவரிசை</string>
+    <string name="deleted_entry_msg">பதிவு நீக்கப்பட்டது</string>
+
+    <!-- Bank -->
+    <string name="bank_tab_debits">பற்று (எடுத்தது / கட்டணம்)</string>
+    <string name="bank_tab_credits">வரவு (செலுத்தியது / வரவு)</string>
+    <string name="add_bank_debit">வங்கிப் பற்று சேர்க்க</string>
+    <string name="add_bank_credit">வங்கி வரவு சேர்க்க</string>
+    <string name="bank_union_crosscheck_title">ஒன்றிய பில் வரவு ஒப்பீடு</string>
+    <string name="bank_union_calculated">கணக்கிட்ட ஒன்றிய வரவு (A+B-C)</string>
+    <string name="bank_union_entered">வங்கியில் பதிந்த வரவு</string>
+    <string name="bank_union_diff">வேறுபாடு</string>
+    <string name="bank_ob_label">வங்கி தொடக்க இருப்பு</string>
+    <string name="bank_cb_label">வங்கி இறுதி இருப்பு</string>
+
     <string name="backup_export_msar">.msar காப்புப் பிரதியை ஏற்றுமதி செய்க</string>
     <string name="backup_restore_msar">.msar காப்புப் பிரதியை இறக்குமதி செய்க</string>
     <string name="backup_success">காப்புப் பிரதி வெற்றிகரமாக சேமிக்கப்பட்டது.</string>

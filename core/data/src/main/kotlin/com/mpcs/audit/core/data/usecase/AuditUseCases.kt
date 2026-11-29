@@ -1,0 +1,712 @@
+package com.mpcs.audit.core.data.usecase
+
+import androidx.room.withTransaction
+import com.mpcs.audit.core.data.db.AuditDatabase
+import com.mpcs.audit.core.data.db.HeadMappingAliasEntity
+import com.mpcs.audit.core.data.mapper.toDomain
+import com.mpcs.audit.core.data.mapper.toEntity
+import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.repo.YearLockedException
+import com.mpcs.audit.core.engine.AuditEngine
+import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
+import com.mpcs.audit.core.model.bilingual.BilingualText
+import com.mpcs.audit.core.model.bilingual.HeadSearchMatcher
+import com.mpcs.audit.core.model.domain.AuditInput
+import com.mpcs.audit.core.model.domain.AuditResult
+import com.mpcs.audit.core.model.domain.AuditYear
+import com.mpcs.audit.core.model.domain.BankCategory
+import com.mpcs.audit.core.model.domain.BankEntry
+import com.mpcs.audit.core.model.domain.DayBookCategory
+import com.mpcs.audit.core.model.domain.DayBookEntry
+import com.mpcs.audit.core.model.domain.FixedDeposit
+import com.mpcs.audit.core.model.domain.Head
+import com.mpcs.audit.core.model.domain.HeadKind
+import com.mpcs.audit.core.model.domain.ManualAdjustments
+import com.mpcs.audit.core.model.domain.MilkPurchase
+import com.mpcs.audit.core.model.domain.MilkSale
+import com.mpcs.audit.core.model.domain.MilkSaleType
+import com.mpcs.audit.core.model.domain.OpeningBalance
+import com.mpcs.audit.core.model.domain.OpeningKind
+import com.mpcs.audit.core.model.domain.PostingLine
+import com.mpcs.audit.core.model.domain.PostingTargetArea
+import com.mpcs.audit.core.model.domain.PriorStatementType
+import com.mpcs.audit.core.model.domain.PriorYearStatementLine
+import com.mpcs.audit.core.model.domain.Sch6HeadType
+import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.StatementLineKeys
+import com.mpcs.audit.core.model.domain.StockItem
+import com.mpcs.audit.core.model.domain.SystemHeadKeys
+import com.mpcs.audit.core.model.types.Money
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class LiveAuditState(
+    val input: AuditInput,
+    val result: AuditResult,
+    val isRecalculating: Boolean,
+)
+
+data class UnmatchedOldHead(
+    val sourceMatchKey: String,
+    val labelEn: String,
+    val labelTa: String,
+    val targetSchedule: ScheduleId,
+    val openingKind: OpeningKind,
+    val amount: Money,
+)
+
+data class PriorYearImportSummary(
+    val matchedCount: Int,
+    val unmatchedOldHeads: List<UnmatchedOldHead>,
+)
+
+data class AutoDayBookRow(
+    val id: String,
+    val sourceScreenLabelEn: String,
+    val sourceScreenLabelTa: String,
+    val headNameEn: String,
+    val headNameTa: String,
+    val amount: Money,
+    val tracePostingLineIds: List<String>,
+)
+
+/**
+ * Use-case layer mediating all UI interactions with [AuditEngine] and [AuditDatabase].
+ * Feature modules depend strictly on these use-cases and never invoke [AuditEngine] directly.
+ */
+@Singleton
+class AuditWorkspaceUseCases @Inject constructor(
+    private val db: AuditDatabase,
+    private val repository: AuditRepository,
+) {
+    private val yearDao = db.auditYearDao()
+    private val societyDao = db.societyDao()
+    private val headDao = db.headDao()
+    private val dataDao = db.auditYearDataDao()
+
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
+
+    fun observeHeads(societyId: String): Flow<List<Head>> =
+        headDao.observeForSociety(societyId).map { list -> list.map { it.toDomain() } }
+
+    /**
+     * Observes all database tables for [yearId], debounces updates (150ms), and recomputes
+     * [AuditEngine.compute] strictly off the main thread on [computeDispatcher].
+     */
+    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    fun observeLiveAudit(yearId: String, debounceMs: Long = 150L): Flow<LiveAuditState> {
+        val rawInputFlow = observeRawAuditInput(yearId)
+        var lastResult: AuditResult? = null
+        return rawInputFlow
+            .debounce(debounceMs)
+            .distinctUntilChanged()
+            .flatMapLatest { input ->
+                flow {
+                    lastResult?.let { prev ->
+                        emit(LiveAuditState(input = input, result = prev, isRecalculating = true))
+                    }
+                    val computed = withContext(computeDispatcher) {
+                        AuditEngine.compute(input)
+                    }
+                    lastResult = computed
+                    emit(LiveAuditState(input = input, result = computed, isRecalculating = false))
+                }
+            }
+            .flowOn(computeDispatcher)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeRawAuditInput(yearId: String): Flow<AuditInput> =
+        yearDao.observeById(yearId).flatMapLatest { yearEntity ->
+            val year = requireNotNull(yearEntity?.toDomain()) { "AuditYear $yearId not found" }
+            val societyFlow = societyDao.observeAll().map { list ->
+                requireNotNull(list.firstOrNull { it.id == year.societyId }?.toDomain()) {
+                    "Society ${year.societyId} not found"
+                }
+            }
+            val headsFlow = headDao.observeForSociety(year.societyId).map { l -> l.map { it.toDomain() } }
+
+            val partA = combine(
+                societyFlow,
+                headsFlow,
+                dataDao.observeScheduleRowConfigs(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeOpeningBalances(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observePriorYearStatements(yearId).map { l -> l.map { it.toDomain() } },
+            ) { soc, heads, configs, openings, priors ->
+                PartA(soc, heads, configs, openings, priors)
+            }
+
+            val partB = combine(
+                dataDao.observeMilkPurchases(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeMilkSales(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeDayBookEntries(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeBankEntries(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeUnionCalcConfig(yearId).map { Money(it?.pendingDuePaise ?: 0L) },
+            ) { mps, mss, dbs, bks, pend ->
+                PartB(mps, mss, dbs, bks, pend)
+            }
+
+            val partC = combine(
+                dataDao.observeUnionLines(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeScheduleInputs(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeSchedule6Rows(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeStockItems(yearId).map { l -> l.map { it.toDomain() } },
+                dataDao.observeFixedDeposits(yearId).map { l -> l.map { it.toDomain() } },
+            ) { uls, sis, s6, stocks, fds ->
+                PartC(uls, sis, s6, stocks, fds)
+            }
+
+            combine(
+                partA,
+                partB,
+                partC,
+                dataDao.observeManualAdjustments(yearId).map { it?.toDomain() ?: ManualAdjustments(yearId) },
+                dataDao.observeConfirmations(yearId).map { l -> l.map { it.toDomain() } },
+            ) { a, b, c, adj, confs ->
+                AuditInput(
+                    society = a.society,
+                    year = year,
+                    heads = a.heads,
+                    scheduleRowConfigs = a.configs,
+                    openingBalances = a.openings,
+                    priorYearStatements = a.priors,
+                    milkPurchases = b.mps,
+                    milkSales = b.mss,
+                    dayBookEntries = b.dbs,
+                    bankEntries = b.bks,
+                    unionPendingDue = b.unionPending,
+                    unionLines = c.uls,
+                    scheduleInputs = c.sis,
+                    schedule6Rows = c.s6,
+                    stockItems = c.stocks,
+                    fixedDeposits = c.fds,
+                    manualAdjustments = adj,
+                    confirmations = confs,
+                )
+            }
+        }
+
+    fun extractAutoDayBookRows(input: AuditInput, result: AuditResult, isReceipt: Boolean): List<AutoDayBookRow> {
+        val targetArea = if (isReceipt) PostingTargetArea.DAYBOOK_RECEIPT else PostingTargetArea.DAYBOOK_PAYMENT
+        val manualIds = input.dayBookEntries.map { it.id }.toSet()
+        val headsById = input.heads.associateBy { it.id }
+
+        return result.postingLines
+            .filter { it.targetArea == targetArea && it.sourceEntryId !in manualIds }
+            .map { line ->
+                val head = line.headId?.let { headsById[it] }
+                val (srcEn, srcTa) = when {
+                    line.ruleId.startsWith("MILK_SALE") -> "Auto from Milk Sales" to "பால் விற்பனையிலிருந்து தானியங்கி"
+                    line.ruleId.startsWith("BANK_") -> "Auto from Bank" to "வங்கியிலிருந்து தானியங்கி"
+                    line.ruleId.startsWith("SCH8_") -> "Auto from Schedule 8 (FD)" to "அட்டவணை 8-லிருந்து தானியங்கி"
+                    else -> "Auto" to "தானியங்கி"
+                }
+                val (hEn, hTa) = when {
+                    line.ruleId == "BANK_D_CASH_WITHDRAWN" -> "Cash withdrawn from Bank" to "வங்கியிலிருந்து எடுத்த ரொக்கம்"
+                    line.ruleId == "BANK_C_CASH_DEPOSIT" -> "Cash deposited in Bank" to "வங்கியில் செலுத்திய ரொக்கம்"
+                    line.ruleId == "SCH8_FD_MATURED" -> "Fixed Deposit matured" to "நிரந்தர வைப்பு முதிர்வு"
+                    line.ruleId == "SCH8_FD_PLACED" -> "Fixed Deposit placed" to "நிரந்தர வைப்பு செலுத்தியது"
+                    else -> (head?.nameEn ?: line.sourceDescriptionEn) to (head?.nameTa ?: line.sourceDescriptionTa)
+                }
+                AutoDayBookRow(
+                    id = line.id,
+                    sourceScreenLabelEn = srcEn,
+                    sourceScreenLabelTa = srcTa,
+                    headNameEn = hEn,
+                    headNameTa = hTa,
+                    amount = line.signedAmount,
+                    tracePostingLineIds = listOf(line.id),
+                )
+            }
+    }
+
+    fun resolveTraces(traceIds: List<String>, result: AuditResult): List<PostingLine> {
+        if (traceIds.isEmpty()) return emptyList()
+        val idSet = traceIds.toSet()
+        return result.postingLines.filter { it.id in idSet }
+    }
+
+    private suspend fun requireUnlockedYear(yearId: String) {
+        val year = requireNotNull(yearDao.getById(yearId)?.toDomain()) { "Year $yearId not found" }
+        if (year.isLocked) throw YearLockedException(year.label)
+    }
+
+    // ---- Manual Head Creation ("Others – add manually", Section 3 & 3A.3) ----
+
+    suspend fun createManualHead(
+        societyId: String,
+        nameEn: String,
+        nameTa: String,
+        primarySchedule: ScheduleId,
+        extraSchedules: List<ScheduleId> = emptyList(),
+        retainedOrPayable: Sch6HeadType? = null,
+        aliases: List<String> = emptyList(),
+    ): Head {
+        val cleanEn = BilingualText.normalizeNfc(nameEn).trim()
+        val cleanTa = BilingualText.normalizeNfc(nameTa).trim()
+        require(cleanEn.isNotEmpty() || cleanTa.isNotEmpty()) { "At least one language name is required" }
+
+        val targetSchedules = (listOf(primarySchedule) + extraSchedules).distinct()
+        val conceptGroupId = if (targetSchedules.size > 1) UUID.randomUUID().toString() else null
+        val existingHeads = headDao.getForSociety(societyId)
+
+        val createdHeads = targetSchedules.map { schedule ->
+            val maxOrder = existingHeads.filter { it.schedule == schedule.name }.maxOfOrNull { it.sortOrder } ?: 0
+            Head(
+                id = UUID.randomUUID().toString(),
+                societyId = societyId,
+                systemKey = null,
+                conceptGroupId = conceptGroupId,
+                nameEn = cleanEn,
+                nameTa = cleanTa,
+                schedule = schedule,
+                kind = defaultKindForSchedule(schedule),
+                isSystem = false,
+                sortOrder = maxOrder + 1,
+                retainedOrPayable = if (schedule == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                    retainedOrPayable ?: Sch6HeadType.PAYABLE
+                } else null,
+                matchKey = HeadSearchMatcher.buildCombinedMatchKey(cleanEn, cleanTa),
+                aliases = aliases,
+                translationMissing = cleanEn.isBlank() || cleanTa.isBlank(),
+            )
+        }
+        db.withTransaction {
+            createdHeads.forEach { headDao.insert(it.toEntity()) }
+        }
+        return createdHeads.first()
+    }
+
+    suspend fun deleteHeadSafely(headId: String) = repository.deleteHeadSafely(headId)
+
+    // ---- Opening Wizard Use-Cases ----
+
+    suspend fun saveScalarOpeningBalance(yearId: String, kind: OpeningKind, amount: Money) {
+        requireUnlockedYear(yearId)
+        require(kind !in scheduleOpeningKinds) { "$kind requires a headId" }
+        db.withTransaction {
+            dataDao.deleteOpeningBalanceByKey(yearId, kind.name, null)
+            if (!amount.isZero) {
+                dataDao.upsertOpeningBalances(
+                    listOf(OpeningBalance(UUID.randomUUID().toString(), yearId, kind, null, amount).toEntity()),
+                )
+            }
+        }
+    }
+
+    suspend fun upsertHeadOpeningBalance(id: String?, yearId: String, kind: OpeningKind, headId: String, amount: Money) {
+        requireUnlockedYear(yearId)
+        require(headId.isNotBlank()) { "Mapping headId is required" }
+        require(kind in scheduleOpeningKinds) { "$kind does not take a headId" }
+        val row = OpeningBalance(id ?: UUID.randomUUID().toString(), yearId, kind, headId, amount)
+        db.withTransaction {
+            if (id != null) {
+                dataDao.upsertOpeningBalances(listOf(row.toEntity()))
+            } else {
+                dataDao.deleteOpeningBalanceByKey(yearId, kind.name, headId)
+                dataDao.upsertOpeningBalances(listOf(row.toEntity()))
+            }
+        }
+    }
+
+    suspend fun deleteOpeningBalance(yearId: String, id: String): OpeningBalance? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getOpeningBalances(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteOpeningBalanceById(id)
+        return existing
+    }
+
+    suspend fun restoreOpeningBalance(item: OpeningBalance) {
+        requireUnlockedYear(item.yearId)
+        dataDao.upsertOpeningBalances(listOf(item.toEntity()))
+    }
+
+    suspend fun savePriorStatementLine(line: PriorYearStatementLine) {
+        requireUnlockedYear(line.yearId)
+        dataDao.upsertPriorYearStatements(listOf(line.toEntity()))
+    }
+
+    suspend fun deletePriorStatementLine(yearId: String, id: String) {
+        requireUnlockedYear(yearId)
+        dataDao.deletePriorStatementById(id)
+    }
+
+    /**
+     * Imports closing Balance Sheet & comparative statements from a prior [AuditYear] into [targetYearId].
+     * Matches heads via normalized bilingual keys + saved aliases; returns unmatched heads for manual mapping.
+     */
+    suspend fun importFromPreviousYear(targetYearId: String, sourceYearId: String): PriorYearImportSummary {
+        requireUnlockedYear(targetYearId)
+        val sourceInput = repository.loadAuditInput(sourceYearId)
+        val sourceResult = withContext(computeDispatcher) { AuditEngine.compute(sourceInput) }
+        val targetYear = requireNotNull(yearDao.getById(targetYearId)?.toDomain())
+        val targetHeads = headDao.getForSociety(targetYear.societyId).map { it.toDomain() }
+        val aliases = dataDao.getHeadMappingAliases(targetYearId).associateBy { it.sourceMatchKey }
+
+        fun findMatchingHead(schedule: ScheduleId, labelEn: String, labelTa: String): Head? {
+            val combinedKey = HeadSearchMatcher.buildCombinedMatchKey(labelEn, labelTa)
+            val enKey = HeadSearchMatcher.normalizeMatchKey(labelEn)
+            val taKey = HeadSearchMatcher.normalizeMatchKey(labelTa)
+            aliases[combinedKey]?.let { alias ->
+                targetHeads.firstOrNull { it.id == alias.mappedHeadId }?.let { return it }
+            }
+            return targetHeads.filter { it.schedule == schedule }.firstOrNull { h ->
+                h.matchKey == combinedKey ||
+                    (enKey.isNotEmpty() && HeadSearchMatcher.normalizeMatchKey(h.nameEn) == enKey) ||
+                    (taKey.isNotEmpty() && HeadSearchMatcher.normalizeMatchKey(h.nameTa) == taKey) ||
+                    h.aliases.any {
+                        val ak = HeadSearchMatcher.normalizeMatchKey(it)
+                        ak == enKey || ak == taKey
+                    }
+            }
+        }
+
+        val openingsToSave = mutableListOf<OpeningBalance>()
+        val unmatched = mutableListOf<UnmatchedOldHead>()
+        var matched = 0
+
+        fun mapAndAddOpening(schedule: ScheduleId, kind: OpeningKind, labelEn: String, labelTa: String, amount: Money) {
+            if (amount.isZero) return
+            val head = findMatchingHead(schedule, labelEn, labelTa)
+            if (head != null) {
+                matched++
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, kind, head.id, amount))
+            } else {
+                unmatched.add(
+                    UnmatchedOldHead(
+                        sourceMatchKey = HeadSearchMatcher.buildCombinedMatchKey(labelEn, labelTa),
+                        labelEn = labelEn,
+                        labelTa = labelTa,
+                        targetSchedule = schedule,
+                        openingKind = kind,
+                        amount = amount,
+                    ),
+                )
+            }
+        }
+
+        // Scalars
+        openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.CASH_OB, null, sourceResult.dayBookCashCb))
+        openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.BANK_OB, null, sourceResult.bankCb))
+        val scCb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_SHARE_CAPITAL }?.currentAmount ?: Money.ZERO
+        val faCb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET }?.currentAmount ?: Money.ZERO
+        openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.SHARE_CAPITAL_OB, null, scCb))
+        openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.FIXED_ASSETS_OB, null, faCb))
+
+        // Equity with netPriorProfitAndLossOnCarryForward option
+        val upEarlier = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER }?.currentAmount ?: Money.ZERO
+        val netProf = sourceResult.netProfit
+        val accLoss = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS }?.currentAmount ?: Money.ZERO
+        val netLoss = sourceResult.netLoss
+        if (targetYear.assumptions.netPriorProfitAndLossOnCarryForward) {
+            val netEq = (upEarlier + netProf) - (accLoss + netLoss)
+            if (netEq >= Money.ZERO) {
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.UNDIVIDED_PROFIT_OB, null, netEq))
+            } else {
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.ACCUMULATED_LOSS_OB, null, -netEq))
+            }
+        } else {
+            if (!(upEarlier + netProf).isZero) {
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.UNDIVIDED_PROFIT_OB, null, upEarlier + netProf))
+            }
+            if (!(accLoss + netLoss).isZero) {
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.ACCUMULATED_LOSS_OB, null, accLoss + netLoss))
+            }
+        }
+
+        if (targetYear.assumptions.carryForwardExtendedBsItems) {
+            val provCb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_PROVISIONS }?.currentAmount ?: Money.ZERO
+            val othLiabCb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_OTHER_LIABILITIES }?.currentAmount ?: Money.ZERO
+            if (!provCb.isZero) openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.PROVISIONS_OB, null, provCb))
+            if (!othLiabCb.isZero) openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.OTHER_LIABILITIES_OB, null, othLiabCb))
+        }
+
+        // Schedule head-wise opening dues
+        sourceResult.schedules.getValue(ScheduleId.SCH_1_TRADING_EXPENSES).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_1_TRADING_EXPENSES, OpeningKind.SCH1_LAST_YEAR_DUE_C, it.labelEn, it.labelTa, it.colB)
+        }
+        sourceResult.schedules.getValue(ScheduleId.SCH_2_EC_EXPENSES).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_2_EC_EXPENSES, OpeningKind.SCH2_LAST_YEAR_DUE_C, it.labelEn, it.labelTa, it.colB)
+        }
+        sourceResult.schedules.getValue(ScheduleId.SCH_3_MISC_INCOME).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_3_MISC_INCOME, OpeningKind.SCH3_LAST_YEAR_DUE_C, it.labelEn, it.labelTa, it.colB)
+        }
+        sourceResult.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_4_SUNDRY_CREDITORS, OpeningKind.SCH4_CREDITOR_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+        }
+        sourceResult.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_5_SUNDRY_DEBTORS, OpeningKind.SCH5_DEBTOR_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+        }
+        sourceResult.schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE).rows
+            .filter { it.sch6HeadType == Sch6HeadType.PAYABLE }
+            .forEach {
+                mapAndAddOpening(ScheduleId.SCH_6_NET_PROFIT_SHARE, OpeningKind.SCH6_PAYABLE_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+            }
+        sourceResult.schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_7_RESERVES_FUNDS, OpeningKind.SCH7_RESERVE_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+        }
+
+        // Comparative prior statement lines
+        val priorLines = buildList {
+            sourceResult.rcReceipts.forEachIndexed { i, l ->
+                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.RC_RECEIPTS, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+            }
+            sourceResult.rcCharges.forEachIndexed { i, l ->
+                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.RC_CHARGES, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+            }
+            sourceResult.bsLiabilities.forEachIndexed { i, l ->
+                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.BS_LIABILITIES, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+            }
+            sourceResult.bsAssets.forEachIndexed { i, l ->
+                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.BS_ASSETS, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+            }
+        }
+
+        // Carry forward Closing Stock -> Opening Stock, and active Fixed Deposits C/B -> O/B
+        val importedOpeningStocks = sourceInput.stockItems
+            .filter { !it.isOpening && !it.value.isZero }
+            .map { st ->
+                val matchedHead = findMatchingHead(ScheduleId.SCH_5_SUNDRY_DEBTORS, st.nameEn, st.nameTa)
+                    ?: targetHeads.first { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }
+                st.copy(
+                    id = UUID.randomUUID().toString(),
+                    yearId = targetYearId,
+                    headId = matchedHead.id,
+                    isOpening = true,
+                ).toEntity()
+            }
+        val fdDefaultHead = targetHeads.firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }
+            ?: targetHeads.first { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS }
+        val importedOpeningFds = sourceInput.fixedDeposits
+            .mapNotNull { fd ->
+                val cb = fd.ob + fd.placed - fd.matured
+                if (cb.isZero) null else fd.copy(
+                    id = UUID.randomUUID().toString(),
+                    yearId = targetYearId,
+                    headId = fdDefaultHead.id,
+                    ob = cb,
+                    placed = Money.ZERO,
+                    matured = Money.ZERO,
+                ).toEntity()
+            }
+
+        db.withTransaction {
+            dataDao.getOpeningBalances(targetYearId).forEach { dataDao.deleteOpeningBalanceById(it.id) }
+            dataDao.upsertOpeningBalances(openingsToSave.filter { !it.amount.isZero }.map { it.toEntity() })
+            dataDao.getPriorYearStatements(targetYearId).forEach { dataDao.deletePriorStatementById(it.id) }
+            dataDao.upsertPriorYearStatements(priorLines)
+            dataDao.getStockItems(targetYearId).filter { it.isOpening }.forEach { dataDao.deleteStockItemById(it.id) }
+            dataDao.upsertStockItems(importedOpeningStocks)
+            dataDao.getFixedDeposits(targetYearId).forEach { dataDao.deleteFixedDepositById(it.id) }
+            dataDao.upsertFixedDeposits(importedOpeningFds)
+        }
+
+        return PriorYearImportSummary(matchedCount = matched, unmatchedOldHeads = unmatched)
+    }
+
+    suspend fun resolveUnmatchedOldHead(
+        yearId: String,
+        unmatched: UnmatchedOldHead,
+        mappedHeadId: String,
+    ) {
+        requireUnlockedYear(yearId)
+        db.withTransaction {
+            dataDao.upsertHeadMappingAliases(
+                listOf(
+                    HeadMappingAliasEntity(
+                        id = UUID.randomUUID().toString(),
+                        yearId = yearId,
+                        sourceMatchKey = unmatched.sourceMatchKey,
+                        mappedHeadId = mappedHeadId,
+                    ),
+                ),
+            )
+            dataDao.upsertOpeningBalances(
+                listOf(
+                    OpeningBalance(
+                        id = UUID.randomUUID().toString(),
+                        yearId = yearId,
+                        kind = unmatched.openingKind,
+                        headId = mappedHeadId,
+                        amount = unmatched.amount,
+                    ).toEntity(),
+                ),
+            )
+        }
+    }
+
+    // ---- Milk Purchase & Sale Use-Cases ----
+
+    suspend fun saveMilkPurchase(purchase: MilkPurchase) {
+        requireUnlockedYear(purchase.yearId)
+        require(purchase.headId.isNotBlank() && purchase.targetCreditorHeadId.isNotBlank()) {
+            "Unmapped milk purchase cannot be saved"
+        }
+        dataDao.upsertMilkPurchases(listOf(purchase.toEntity()))
+    }
+
+    suspend fun deleteMilkPurchase(yearId: String, id: String): MilkPurchase? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getMilkPurchases(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteMilkPurchaseById(id)
+        return existing
+    }
+
+    suspend fun saveMilkSale(sale: MilkSale) {
+        requireUnlockedYear(sale.yearId)
+        require(sale.headId.isNotBlank()) { "Unmapped milk sale cannot be saved" }
+        if (sale.saleType == MilkSaleType.OTHER) {
+            val target = sale.customCounterTarget ?: MilkSaleCounterTarget.CASH_DAYBOOK
+            if (target == MilkSaleCounterTarget.DEBTOR_SCH5 || target == MilkSaleCounterTarget.EXPENSE_SCH2) {
+                require(!sale.customCounterHeadId.isNullOrBlank()) { "Counter-posting head is required" }
+            }
+        }
+        dataDao.upsertMilkSales(listOf(sale.toEntity()))
+    }
+
+    suspend fun deleteMilkSale(yearId: String, id: String): MilkSale? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getMilkSales(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteMilkSaleById(id)
+        return existing
+    }
+
+    // ---- Day Book Use-Cases ----
+
+    suspend fun saveDayBookEntry(entry: DayBookEntry) {
+        requireUnlockedYear(entry.yearId)
+        require(entry.headId.isNotBlank()) { "Unmapped Day Book entry cannot be saved" }
+        val isOther = entry.category == DayBookCategory.R1_OTHER || entry.category == DayBookCategory.P2_OTHER
+        if (isOther) {
+            require(entry.customTargetSchedule != null && entry.customTargetColumn != null) {
+                "Others Day Book entry requires explicit target schedule and column"
+            }
+        }
+        dataDao.upsertDayBookEntries(listOf(entry.toEntity()))
+    }
+
+    suspend fun deleteDayBookEntry(yearId: String, id: String): DayBookEntry? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getDayBookEntries(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteDayBookEntryById(id)
+        return existing
+    }
+
+    // ---- Bank Use-Cases ----
+
+    suspend fun saveBankEntry(entry: BankEntry) {
+        requireUnlockedYear(entry.yearId)
+        require(entry.headId.isNotBlank()) { "Unmapped Bank entry cannot be saved" }
+        val needsExplicit = entry.category == BankCategory.D_OTHER ||
+            entry.category == BankCategory.C_OTHER ||
+            entry.category == BankCategory.C_PAYMENT_RETURNED_ERROR
+        if (needsExplicit) {
+            require(entry.customTargetSchedule != null && entry.customTargetColumn != null) {
+                "Others/Reversal Bank entry requires explicit target schedule and column"
+            }
+        }
+        dataDao.upsertBankEntries(listOf(entry.toEntity()))
+    }
+
+    suspend fun deleteBankEntry(yearId: String, id: String): BankEntry? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getBankEntries(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteBankEntryById(id)
+        return existing
+    }
+
+    // ---- Opening Stock & Opening FD helpers ----
+
+    fun observeYearsForSociety(societyId: String): Flow<List<AuditYear>> =
+        yearDao.observeForSociety(societyId).map { l -> l.map { it.toDomain() } }
+
+    suspend fun saveStockItem(item: StockItem) {
+        requireUnlockedYear(item.yearId)
+        require(item.headId.isNotBlank()) { "Stock headId required" }
+        dataDao.upsertStockItems(listOf(item.toEntity()))
+    }
+
+    suspend fun deleteStockItem(yearId: String, id: String): StockItem? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getStockItems(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteStockItemById(id)
+        return existing
+    }
+
+    suspend fun saveFixedDeposit(fd: FixedDeposit) {
+        requireUnlockedYear(fd.yearId)
+        require(fd.headId.isNotBlank()) { "FD headId required" }
+        dataDao.upsertFixedDeposits(listOf(fd.toEntity()))
+    }
+
+    suspend fun deleteFixedDeposit(yearId: String, id: String): FixedDeposit? {
+        requireUnlockedYear(yearId)
+        val existing = dataDao.getFixedDeposits(yearId).firstOrNull { it.id == id }?.toDomain() ?: return null
+        dataDao.deleteFixedDepositById(id)
+        return existing
+    }
+
+    private fun defaultKindForSchedule(schedule: ScheduleId): HeadKind = when (schedule) {
+        ScheduleId.SCH_1_TRADING_EXPENSES, ScheduleId.SCH_2_EC_EXPENSES -> HeadKind.EXPENSE
+        ScheduleId.SCH_3_MISC_INCOME -> HeadKind.INCOME
+        ScheduleId.SCH_4_SUNDRY_CREDITORS -> HeadKind.CREDITOR
+        ScheduleId.SCH_5_SUNDRY_DEBTORS -> HeadKind.DEBTOR
+        ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
+        ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
+        ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+        ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
+        ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
+        ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
+        ScheduleId.STOCK_ITEM -> HeadKind.STOCK
+    }
+
+    companion object {
+        private val scheduleOpeningKinds = setOf(
+            OpeningKind.SCH1_LAST_YEAR_DUE_C,
+            OpeningKind.SCH2_LAST_YEAR_DUE_C,
+            OpeningKind.SCH3_LAST_YEAR_DUE_C,
+            OpeningKind.SCH4_CREDITOR_OB,
+            OpeningKind.SCH5_DEBTOR_OB,
+            OpeningKind.SCH6_PAYABLE_OB,
+            OpeningKind.SCH7_RESERVE_OB,
+        )
+    }
+
+    private data class PartA(
+        val society: com.mpcs.audit.core.model.domain.Society,
+        val heads: List<Head>,
+        val configs: List<com.mpcs.audit.core.model.domain.ScheduleRowConfig>,
+        val openings: List<OpeningBalance>,
+        val priors: List<PriorYearStatementLine>,
+    )
+
+    private data class PartB(
+        val mps: List<MilkPurchase>,
+        val mss: List<MilkSale>,
+        val dbs: List<DayBookEntry>,
+        val bks: List<BankEntry>,
+        val unionPending: Money,
+    )
+
+    private data class PartC(
+        val uls: List<com.mpcs.audit.core.model.domain.UnionLine>,
+        val sis: List<com.mpcs.audit.core.model.domain.ScheduleInput>,
+        val s6: List<com.mpcs.audit.core.model.domain.Schedule6Row>,
+        val stocks: List<com.mpcs.audit.core.model.domain.StockItem>,
+        val fds: List<com.mpcs.audit.core.model.domain.FixedDeposit>,
+    )
+}

@@ -7,10 +7,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -173,6 +176,7 @@ fun LiveCheckStatusBadge(
  * Persistent bottom footer showing Society code, year label, recalculation indicator,
  * check badge, and Export action (Section 6).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PersistentAuditFooter(
     societyCode: String,
@@ -188,18 +192,19 @@ fun PersistentAuditFooter(
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
     ) {
-        Column {
+        Column(modifier = Modifier.navigationBarsPadding()) {
             if (isRecalculating) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f, fill = true).defaultMinSize(minWidth = 88.dp)) {
                     @Suppress("HardcodedText")
                     Text(
                         text = "$societyCode · $yearLabel",
@@ -217,7 +222,6 @@ fun PersistentAuditFooter(
                     status = checkStatus,
                     onClick = onBadgeClick,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onExportClick,
                     modifier = Modifier.defaultMinSize(minHeight = 44.dp),

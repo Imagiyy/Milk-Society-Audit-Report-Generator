@@ -8,6 +8,8 @@ import com.mpcs.audit.core.data.repo.DeletedSocietySnapshot
 import com.mpcs.audit.core.data.repo.DuplicateAuditYearException
 import com.mpcs.audit.core.data.repo.DuplicateSocietyCodeException
 import com.mpcs.audit.core.data.repo.YearLockedException
+import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
+import com.mpcs.audit.core.data.usecase.LiveAuditState
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AppSettings
@@ -16,12 +18,15 @@ import com.mpcs.audit.core.model.domain.AuditYearStatus
 import com.mpcs.audit.core.model.domain.Society
 import com.mpcs.audit.core.ui.locale.AppLocaleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.InputStream
@@ -289,6 +294,24 @@ class SettingsViewModel @Inject constructor(
                 }
             }
         }
+    }
+}
+
+@HiltViewModel
+class YearWorkspaceViewModel @Inject constructor(
+    private val useCases: AuditWorkspaceUseCases,
+) : ViewModel() {
+
+    private val yearIdFlow = MutableStateFlow<String?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val liveState: StateFlow<LiveAuditState?> = yearIdFlow
+        .filterNotNull()
+        .flatMapLatest { useCases.observeLiveAudit(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    fun bindYear(yearId: String) {
+        if (yearIdFlow.value != yearId) yearIdFlow.value = yearId
     }
 }
 
