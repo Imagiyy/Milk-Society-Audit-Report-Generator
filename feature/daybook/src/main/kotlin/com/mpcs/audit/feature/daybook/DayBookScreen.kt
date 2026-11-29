@@ -68,6 +68,7 @@ import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.ComputedTraceCard
@@ -147,7 +148,10 @@ fun DayBookScreen(
         onExportClick = onExportClick,
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null || result == null) return@AuditWorkspaceScaffold
+        if (input == null || result == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.DAYBOOK)
+            return@AuditWorkspaceScaffold
+        }
         val isLocked = input.year.isLocked
         val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
 
@@ -179,13 +183,13 @@ fun DayBookScreen(
                                 viewModel.tracesForIds(auto.tracePostingLineIds),
                             )
                         },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.EmeraldTint),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = AuditPalette.StatusPassGreen)
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 BilingualLabel(textEn = auto.sourceScreenLabelEn, textTa = auto.sourceScreenLabelTa, primaryStyle = MaterialTheme.typography.labelMedium)
@@ -253,13 +257,13 @@ fun DayBookScreen(
                                 viewModel.tracesForIds(auto.tracePostingLineIds),
                             )
                         },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.AmberTint),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = AuditPalette.StatusWarnAmber)
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 BilingualLabel(textEn = auto.sourceScreenLabelEn, textTa = auto.sourceScreenLabelTa, primaryStyle = MaterialTheme.typography.labelMedium)
@@ -305,6 +309,7 @@ fun DayBookScreen(
                 titleEn = "Cash C/B = O/B (${IndianNumberFormatter.formatMoney(result.dayBookCashOb)}) + Part 1 (${IndianNumberFormatter.formatMoney(result.dayBookReceiptsTotal)}) - Part 2 (${IndianNumberFormatter.formatMoney(result.dayBookPaymentsTotal)})",
                 titleTa = "ரொக்க இறுதி இருப்பு = தொடக்கம் + பகுதி 1 - பகுதி 2",
                 formattedAmount = IndianNumberFormatter.formatMoney(result.dayBookCashCb),
+                accentColor = AuditPalette.StatusPassGreen,
                 onClickTrace = {
                     val lines = result.postingLines.filter {
                         it.targetArea == PostingTargetArea.DAYBOOK_RECEIPT || it.targetArea == PostingTargetArea.DAYBOOK_PAYMENT

@@ -31,6 +31,7 @@ import com.mpcs.audit.core.data.security.AppLockSessionState
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.SourceScreen
 import com.mpcs.audit.core.ui.R as UiR
+import com.mpcs.audit.core.ui.components.AuditBrandLoadingScreen
 import com.mpcs.audit.core.ui.components.WorkspaceSection
 import com.mpcs.audit.core.ui.locale.AppLocaleManager
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
@@ -214,7 +215,7 @@ class MainActivity : AppCompatActivity() {
 
                 CompositionLocalProvider(LocalAppLanguage provides settings.appLanguage) {
                     if (!isLockReady) {
-                        Surface(modifier = Modifier.fillMaxSize()) {}
+                        AuditBrandLoadingScreen()
                     } else if (isAppLocked && settings.appLockEnabled && hasPin) {
                         LockGateScreen(
                             biometricAvailable = settings.biometricEnabled && isBiometricSupported(),

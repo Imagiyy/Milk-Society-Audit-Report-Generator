@@ -68,6 +68,7 @@ import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
 import com.mpcs.audit.core.ui.components.AddManualHeadDialog
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.HeadPickerField
@@ -152,7 +153,10 @@ fun OpeningWizardScreen(
         onExportClick = onExportClick,
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null) return@AuditWorkspaceScaffold
+        if (input == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.OPENING)
+            return@AuditWorkspaceScaffold
+        }
 
         val isLocked = input.year.isLocked
         val openingAssets = computeOpeningAssetsTotal(input)

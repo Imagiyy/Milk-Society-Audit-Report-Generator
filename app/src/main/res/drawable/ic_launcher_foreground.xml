@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Shadow under ledger sheet -->
+    <path
+        android:fillColor="#40041426"
+        android:pathData="M29,29C29,26.8 30.8,25 33,25H64C66.2,25 68,26.8 68,29V77C68,79.2 66.2,81 64,81H33C30.8,81 29,79.2 29,77Z" />
+
+    <!-- Main statutory audit ledger sheet -->
+    <path
+        android:fillColor="#FFFFFBF2"
+        android:pathData="M27,27C27,24.8 28.8,23 31,23H62C64.2,23 66,24.8 66,27V75C66,77.2 64.2,79 62,79H31C28.8,79 27,77.2 27,75Z" />
+
+    <!-- Deep sapphire ledger top header bar -->
+    <path
+        android:fillColor="#FF0D3B66"
+        android:pathData="M27,27C27,24.8 28.8,23 31,23H62C64.2,23 66,24.8 66,27V34H27Z" />
+
+    <!-- Golden accent ribbon along header bottom -->
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M27,34H66V36.5H27Z" />
+
+    <!-- Crisp R&C statement table ruled rows -->
+    <path
+        android:fillColor="#FF0E4D8B"
+        android:pathData="M32,41H52V43.5H32Z" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M32,48H49V50.5H32Z" />
+    <path
+        android:fillColor="#FF0E4D8B"
+        android:pathData="M32,55H50V57.5H32Z" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M32,62H47V64.5H32Z" />
+    <path
+        android:fillColor="#FF0F766E"
+        android:pathData="M32,69H48V72H32Z" />
+
+    <!-- Co-operative stainless dairy milk can silhouette (front right) -->
+    <path
+        android:fillColor="#40041426"
+        android:pathData="M56,43H77L80,50V78C80,80.2 78.2,82 76,82H57C54.8,82 53,80.2 53,78V50Z" />
+
+    <!-- Can body (clean dairy cream & sky sheen) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,41H75L78,48V76C78,78.2 76.2,80 74,80H55C52.8,80 51,78.2 51,76V48Z"
+        android:strokeColor="#FF0A2E4D"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.2" />
+
+    <!-- Sky-blue vertical gloss highlight on milk can -->
+    <path
+        android:fillColor="#FFE0F2FE"
+        android:pathData="M65,48H75V76C75,77.2 74,78 72.8,78H65Z" />
+
+    <!-- Can collar & lid in warm dairy gold -->
+    <path
+        android:fillColor="#FFF59E0B"
+        android:pathData="M55,36C55,34.8 56,34 57.2,34H71.8C73,34 74,34.8 74,36V41H55Z"
+        android:strokeColor="#FF0A2E4D"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2" />
+
+    <!-- Top handle arch -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M58,34C58,30.2 61,28 64.5,28C68,28 71,30.2 71,34"
+        android:strokeColor="#FFFDE68A"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.5" />
+
+    <!-- Luminous milk drop emblem centered inside can -->
+    <path
+        android:fillColor="#FF0EA5E9"
+        android:pathData="M64.5,51C64.5,51 58.5,58.5 58.5,62.8C58.5,66.2 61.2,69 64.5,69C67.8,69 70.5,66.2 70.5,62.8C70.5,58.5 64.5,51 64.5,51Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M62.8,61.5C62.2,63 62.6,64.8 63.7,65.7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+
+    <!-- Verified green audit check seal at bottom right -->
+    <path
+        android:fillColor="#FF15803D"
+        android:pathData="M71,63A11,11 0 1,1 70.9,63Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.2" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M66.2,74.2L69.5,77.5L76,70.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.5" />
+</vector>
+

@@ -38,4 +38,5 @@ include(":feature:schedules")
 include(":feature:statements")
 include(":feature:checks")
 include(":feature:report")
+include(":desktop-poc")
 

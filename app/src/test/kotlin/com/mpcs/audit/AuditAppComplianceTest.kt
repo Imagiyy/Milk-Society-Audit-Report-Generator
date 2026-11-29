@@ -45,6 +45,18 @@ class AuditAppComplianceTest {
             "android:allowBackup must remain false for financial audit data privacy",
             (context.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP) != 0,
         )
+        assertTrue(
+            "Application must declare a custom launcher icon instead of Android default",
+            context.applicationInfo.icon != 0,
+        )
+        val launcherDrawable = context.resources.getDrawable(context.applicationInfo.icon, context.theme)
+        assertTrue("Custom launcher icon drawable must load cleanly", launcherDrawable != null)
+        val launchBgId = context.resources.getIdentifier("launch_window_background", "drawable", context.packageName)
+        assertTrue("Branded launch window background drawable must exist", launchBgId != 0)
+        assertTrue(
+            "Branded launch window background must load cleanly",
+            context.resources.getDrawable(launchBgId, context.theme) != null,
+        )
     }
 
     @Test

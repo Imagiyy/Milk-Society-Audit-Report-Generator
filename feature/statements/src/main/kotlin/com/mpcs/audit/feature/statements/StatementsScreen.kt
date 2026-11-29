@@ -49,6 +49,7 @@ import com.mpcs.audit.core.model.domain.StatementLineResult
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.PostingTraceSheet
@@ -118,9 +119,7 @@ fun StatementsScreen(
         onExportClick = onExportClick,
     ) {
         if (state == null || result == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = stringResource(R.string.recalculating))
-            }
+            AuditSectionLoadingContent(section = WorkspaceSection.STATEMENTS)
             return@AuditWorkspaceScaffold
         }
 
@@ -489,6 +488,7 @@ private fun StatementSideCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Section banner + Dark-Blue repeating table column header matching PDF export styling (#0D3B66)
@@ -536,7 +536,7 @@ private fun StatementSideCard(
             }
 
             lines.forEachIndexed { idx, line ->
-                val stripeColor = if (idx % 2 == 1) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f) else Color.Transparent
+                val stripeColor = if (idx % 2 == 1) AuditPalette.SkyTint.copy(alpha = 0.42f) else Color.Transparent
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

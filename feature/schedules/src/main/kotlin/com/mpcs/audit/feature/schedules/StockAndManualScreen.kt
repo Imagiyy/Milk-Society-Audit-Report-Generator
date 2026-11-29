@@ -64,6 +64,7 @@ import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Litres
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.ComputedTraceCard
@@ -167,7 +168,10 @@ fun StockAndManualScreen(
         onExportClick = onExportClick,
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null || result == null) return@AuditWorkspaceScaffold
+        if (input == null || result == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.STOCK_MANUAL)
+            return@AuditWorkspaceScaffold
+        }
         val isLocked = input.year.isLocked
 
         val stockListPane: @Composable (Boolean, Modifier) -> Unit = { isOpening, mod ->

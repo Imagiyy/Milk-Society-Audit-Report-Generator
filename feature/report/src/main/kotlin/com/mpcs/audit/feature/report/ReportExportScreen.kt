@@ -60,6 +60,7 @@ import com.mpcs.audit.core.export.scheduleNumber
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.WorkspaceSection
 import com.mpcs.audit.core.ui.theme.AuditPalette
@@ -163,9 +164,7 @@ fun ReportExportScreen(
         snackbarHostState = snackbarHostState,
     ) {
         if (state == null || result == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = stringResource(R.string.recalculating))
-            }
+            AuditSectionLoadingContent(section = WorkspaceSection.REPORT)
             return@AuditWorkspaceScaffold
         }
 

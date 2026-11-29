@@ -16,9 +16,13 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.CheckStatus
+import com.mpcs.audit.core.ui.components.AppHowItWorksDialog
+import com.mpcs.audit.core.ui.components.AuditBrandLoadingScreen
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.ScreenHelpTopic
 import com.mpcs.audit.core.ui.components.WorkspaceSection
+import com.mpcs.audit.core.ui.components.visualStyle
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
 import com.mpcs.audit.core.ui.theme.AuditPalette
 import com.mpcs.audit.core.ui.theme.MilkAuditTheme
@@ -70,6 +74,28 @@ class AccessibilityComplianceTest {
             "StatusPassGreen on CardSurface" to (AuditPalette.StatusPassGreen to AuditPalette.CardSurface),
             "StatusWarnAmber on CardSurface" to (AuditPalette.StatusWarnAmber to AuditPalette.CardSurface),
             "StatusFailRed on CardSurface" to (AuditPalette.StatusFailRed to AuditPalette.CardSurface),
+            "White on HeroGradientStart" to (Color.White to AuditPalette.HeroGradientStart),
+            "White on HeroGradientMid" to (Color.White to AuditPalette.HeroGradientMid),
+            "White on HeroGradientEnd" to (Color.White to AuditPalette.HeroGradientEnd),
+            "White on SkyAccent" to (Color.White to AuditPalette.SkyAccent),
+            "White on IndigoAccent" to (Color.White to AuditPalette.IndigoAccent),
+            "White on PlumAccent" to (Color.White to AuditPalette.PlumAccent),
+            "TextPrimary on SkyTint" to (AuditPalette.TextPrimary to AuditPalette.SkyTint),
+            "TextPrimary on IndigoTint" to (AuditPalette.TextPrimary to AuditPalette.IndigoTint),
+            "TextPrimary on PlumTint" to (AuditPalette.TextPrimary to AuditPalette.PlumTint),
+            "TextPrimary on EmeraldTint" to (AuditPalette.TextPrimary to AuditPalette.EmeraldTint),
+            "TextPrimary on AmberTint" to (AuditPalette.TextPrimary to AuditPalette.AmberTint),
+            "TextPrimary on TealTint" to (AuditPalette.TextPrimary to AuditPalette.TealTint),
+            "TextPrimary on RoseTint" to (AuditPalette.TextPrimary to AuditPalette.RoseTint),
+            "TextPrimary on WarmCreamSurface" to (AuditPalette.TextPrimary to AuditPalette.WarmCreamSurface),
+            "TextPrimary on GoldHighlight" to (AuditPalette.TextPrimary to AuditPalette.GoldHighlight),
+            "SkyAccent on SkyTint" to (AuditPalette.SkyAccent to AuditPalette.SkyTint),
+            "IndigoAccent on IndigoTint" to (AuditPalette.IndigoAccent to AuditPalette.IndigoTint),
+            "PlumAccent on PlumTint" to (AuditPalette.PlumAccent to AuditPalette.PlumTint),
+            "StatusPassGreen on EmeraldTint" to (AuditPalette.StatusPassGreen to AuditPalette.EmeraldTint),
+            "StatusWarnAmber on AmberTint" to (AuditPalette.StatusWarnAmber to AuditPalette.AmberTint),
+            "SecondaryTeal on TealTint" to (AuditPalette.SecondaryTeal to AuditPalette.TealTint),
+            "StatusFailRed on RoseTint" to (AuditPalette.StatusFailRed to AuditPalette.RoseTint),
         )
         pairs.forEach { (name, pair) ->
             val ratio = contrastRatio(pair.first, pair.second)
@@ -182,6 +208,59 @@ class AccessibilityComplianceTest {
         composeRule.onNodeWithContentDescription(helpDescEn).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.help_title_checks)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ta-rIN-w360dp-h800dp")
+    fun `branded loading screens section styles and 4-step walkthrough render cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        val styles = WorkspaceSection.entries.map { it.visualStyle() }
+        assertTrue(styles.map { it.stepNumber } == (1..WorkspaceSection.entries.size).toList())
+        styles.forEach { style ->
+            assertTrue(context.getString(style.shortLabelRes).isNotBlank())
+            assertTrue(context.getString(style.pointerRes).isNotBlank())
+            assertTrue(context.getString(style.phaseRes).isNotBlank())
+        }
+
+        var tourDismissed = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.BILINGUAL) {
+                MilkAuditTheme {
+                    AuditBrandLoadingScreen()
+                    if (!tourDismissed) {
+                        AppHowItWorksDialog(onDismiss = { tourDismissed = true })
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText(context.getString(R.string.loading_preparing_workspace)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.how_it_works_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tour_page_1_title)).assertIsDisplayed()
+        repeat(3) {
+            composeRule.onNodeWithText(context.getString(R.string.tour_next_btn)).performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tour_page_4_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tour_done_btn)).performClick()
+        composeRule.waitForIdle()
+        assertTrue(tourDismissed)
+    }
+
+    @Test
+    @Config(qualifiers = "en-rIN-w360dp-h800dp")
+    fun `section loading content displays localized calculation banner`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalAppLanguage provides AppLanguage.EN) {
+                MilkAuditTheme {
+                    AuditSectionLoadingContent(section = WorkspaceSection.MILK)
+                }
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.sec_milk_data)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.loading_section_data)).assertIsDisplayed()
     }
 }
 

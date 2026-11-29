@@ -77,6 +77,7 @@ import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.BasisPoints
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.HeadPickerField
@@ -203,7 +204,10 @@ fun SchedulesScreen(
         onExportClick = onExportClick,
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null || result == null) return@AuditWorkspaceScaffold
+        if (input == null || result == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.SCHEDULES)
+            return@AuditWorkspaceScaffold
+        }
         val isLocked = input.year.isLocked
         val activeSchedule = SCHEDULE_LIST[selectedScheduleTab.coerceIn(0, SCHEDULE_LIST.lastIndex)]
         val scheduleResult = result.schedules.getValue(activeSchedule)

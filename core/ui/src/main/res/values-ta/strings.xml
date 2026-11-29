@@ -510,4 +510,77 @@
     <string name="help_title_settings">அமைப்புகள் &amp; பாதுகாப்பு வழிகாட்டி</string>
     <string name="help_enter_settings">செயலி/அறிக்கை மொழி, தமிழ் எண்கள், நாணய நடை, கணக்கியல் அனுமானங்கள், செயலி PIN/பயோமெட்ரிக்/FLAG_SECURE மற்றும் சுழற்சி காப்புப்பிரதிகளை நிர்வகிக்கவும்.</string>
     <string name="help_posts_settings">மாற்றங்கள் உடனே அமலாகும்; செயலி PIN PBKDF2 + Android Keystore மூலம் பாதுகாக்கப்படுகிறது.</string>
+
+    <!-- அடையாள ஏற்றுதல் திரை, முதல் முறை வழிகாட்டி & பக்க வழிகாட்டுதல்கள் -->
+    <string name="loading_preparing_workspace">இணையமில்லா தணிக்கை ஏடு &amp; பாதுகாப்புப் பெட்டகம் தயாராகிறது…</string>
+    <string name="loading_offline_vault_badge">100% இணையமில்லா · Keystore பாதுகாப்பு</string>
+    <string name="loading_section_data">அட்டவணைகள் &amp; தணிக்கைக் கணக்குகள் கணக்கிடப்படுகின்றன…</string>
+
+    <string name="how_it_works_btn">செயலி எப்படி செயல்படுகிறது</string>
+    <string name="how_it_works_title">பால் சங்கத் தணிக்கை செயலி வழிகாட்டி</string>
+    <string name="how_it_works_subtitle">ஒவ்வொரு சங்கத் தணிக்கை ஆண்டிற்கும் இந்த 4 எளிய படிகளைப் பின்பற்றவும்</string>
+    <string name="onboarding_quick_overview_title">சுருக்கமான 4-படி செயல்முறை</string>
+    <string name="onboarding_workflow_chip_1">1. சங்கம்</string>
+    <string name="onboarding_workflow_chip_2">2. தணிக்கை ஆண்டு</string>
+    <string name="onboarding_workflow_chip_3">3. ஏடுகள் 1–7</string>
+    <string name="onboarding_workflow_chip_4">4. சரிபார்ப்பு &amp; PDF</string>
+    <string name="tour_prev_btn">முந்தைய</string>
+    <string name="tour_next_btn">அடுத்து</string>
+    <string name="tour_done_btn">புரிந்தது, தொடங்கலாம்</string>
+    <string name="tour_step_indicator">படி %1$d / %2$d</string>
+
+    <string name="tour_page_1_title">1. சங்கத்தை உருவாக்கவும் அல்லது மீட்டெடுக்கவும்</string>
+    <string name="tour_page_1_body">முகப்புத் திரையில் கீழ்-வலது + பொத்தானைத் தட்டிப் பால் கூட்டுறவு சங்கத்தை (குறியீடு + தமிழ், ஆங்கிலப் பெயர்) சேர்க்கவும், அல்லது மேல்-வலது பதிவேற்றம் மூலம் .msar காப்புப்பிரதியை ஏற்றவும்.</string>
+    <string name="tour_page_1_pointer">வழிகாட்டி: முதலில் சங்கத்தை உருவாக்கி, அதனுள் ஆண்டுதோறும் தணிக்கைகளைச் சேர்க்கவும்.</string>
+    <string name="tour_page_2_title">2. தணிக்கை ஆண்டைத் தேர்வுசெய்யவும்</string>
+    <string name="tour_page_2_body">ஒவ்வொரு சங்கத்திலும் ஆண்டுக்கு ஒரு அட்டை இருக்கும் (ஏப்ரல் 1 – மார்ச் 31). தொடர்ச்சியான ஆண்டிற்கு முந்தைய ஆண்டிலிருந்து Carry Forward தேர்வு செய்தால் தொடக்க இருப்புகள் தானாக நிரம்பும்.</string>
+    <string name="tour_page_2_pointer">வழிகாட்டி: தரவை உள்ளிட திறந்த ஆண்டில் ‘பணியிட முகப்பு’ பொத்தானைத் தட்டவும்.</string>
+    <string name="tour_page_3_title">3. படிகள் 1 முதல் 7 வரை வரிசையாக உள்ளிடவும்</string>
+    <string name="tour_page_3_body">தொடக்கத் தரவு → பால் → நாள் புத்தகம் → வங்கி → ஒன்றியக் கணக்கு → அட்டவணைகள் 1–8 → சரக்கு &amp; கையால் சேர்ப்பவை என வரிசையாக நிரப்பவும். அறிக்கைகள் உடனே புதுப்பிக்கப்படும்.</string>
+    <string name="tour_page_3_pointer">வழிகாட்டி: மேல் உள்ள வண்ணப் படிப் பட்டையை அல்லது ‘அடுத்து’ பொத்தானைப் பயன்படுத்தித் திரும்பிச் செல்லாமல் எளிதாக நகரலாம்!</string>
+    <string name="tour_page_4_title">4. அறிக்கை பார்வை, சரிபார்ப்பு &amp; ஏற்றுமதி</string>
+    <string name="tour_page_4_body">படி 8-இல் வரவு செலவு, வியாபாரம், இலாப நட்டம் &amp; இருப்புநிலையைப் பார்க்கவும்; படி 9-இல் சிவப்புத் தடைகளைத் தீர்த்து கீழ்ப்பட்டை பச்சையானதும் படி 10-இல் PDF &amp; Excel (.xlsx) எடுக்கவும்.</string>
+    <string name="tour_page_4_pointer">வழிகாட்டி: எந்தத் தொகையையும் தட்டினால் அது எங்கிருந்து கணக்கிடப்பட்டது (Posting Trace) எனக் காணலாம்!</string>
+
+    <string name="empty_societies_pointer">இங்கே தொடங்கவும்: கீழ்-வலது + பொத்தானைத் தட்டி புதிய சங்கத்தைச் சேர்க்கவும், அல்லது மேல் உள்ள பதிவேற்றம் மூலம் .msar கோப்பை ஏற்றவும்.</string>
+    <string name="empty_years_pointer">புதிய தணிக்கை ஆண்டை (எ.கா. 2024-25) சேர்க்கக் கீழ்-வலது + பொத்தானைத் தட்டவும்.</string>
+    <string name="home_open_years_hint">ஆண்டுகளைப் பார்க்கத் தட்டவும் →</string>
+    <string name="dashboard_banner_title">தணிக்கை பயணம் — படிகள் 1 முதல் 10 வரை வரிசையாகச் செல்லவும்</string>
+    <string name="dashboard_banner_subtitle">மேலிருந்து கீழாக உள்ளிடவும். இறுதி ஏற்றுமதிக்கு முன் கீழ் உள்ள சரிபார்ப்புப் பட்டை பச்சையாக மாற வேண்டும்.</string>
+    <string name="phase_setup">கட்டம் 1 · தொடக்கம்</string>
+    <string name="phase_transactions">கட்டம் 2 · அன்றாட ஏடுகள்</string>
+    <string name="phase_schedules">கட்டம் 3 · அட்டவணை &amp; சரக்கு</string>
+    <string name="phase_verify_export">கட்டம் 4 · சரிபார்ப்பு &amp; ஏற்றுமதி</string>
+
+    <string name="step_badge_fmt">படி %1$d/%2$d</string>
+    <string name="next_step_btn_fmt">அடுத்து: %1$s →</string>
+    <string name="guide_pill_label">வழிகாட்டி</string>
+    <string name="guide_expand_desc">பக்கப் படிகள் மற்றும் பதிவு விவரங்களைக் காட்டு</string>
+    <string name="guide_collapse_desc">பக்கப் படிகளை மறை</string>
+    <string name="pointer_prefix_fmt">செய்ய வேண்டியவை: %1$s</string>
+
+    <string name="short_sec_opening">1. தொடக்கம்</string>
+    <string name="short_sec_milk">2. பால்</string>
+    <string name="short_sec_daybook">3. ரொக்கம்</string>
+    <string name="short_sec_bank">4. வங்கி</string>
+    <string name="short_sec_union">5. ஒன்றியம்</string>
+    <string name="short_sec_schedules">6. அட்டவணை</string>
+    <string name="short_sec_stock">7. சரக்கு</string>
+    <string name="short_sec_statements">8. அறிக்கை</string>
+    <string name="short_sec_checks">9. சரிபார்ப்பு</string>
+    <string name="short_sec_report">10. ஏற்றுமதி</string>
+
+    <string name="pointer_opening">முதலில் ரொக்கம், வங்கி, பங்கு மூலதனம் &amp; இலாப நட்ட O/B உள்ளிட்டு, அட்டவணை நிலுவை &amp; FD சேர்க்கவும்.</string>
+    <string name="pointer_milk">கொள்முதல் மற்றும் விற்பனைத் தாவல்களில் லிட்டர் &amp; ₹ சேர்க்கவும்; உள்ளூர் பால் நாள் புத்தகத்திலும் ஒன்றியம் அட்டவணை 5-லும் பதிவாகும்.</string>
+    <string name="pointer_daybook">ரொக்க வரவு/செலவுகளைத் தகுந்த தலைப்பில் சேர்க்கவும்; சாம்பல் நிறத் தானியங்கி வரிகளைப் பால், வங்கி அல்லது FD-இல் திருத்தவும்.</string>
+    <string name="pointer_bank">வங்கி பற்று &amp; வரவுகளை உள்ளிடவும்; எடுப்பு/வைப்பு நாள் புத்தக ரொக்கத்துடன் தானாகப் பொருந்தும்.</string>
+    <string name="pointer_union">ஆண்டு இறுதி நிலுவை, பிடித்தங்கள் &amp; கூடுதல்களை உள்ளிட்டு A + B − C தொகையை வங்கி வரவுடன் ஒப்பிடவும்.</string>
+    <string name="pointer_schedules">இறுதி நிலுவைகள் (1–3), சொத்து/கடனாளிகள் (4–5, 7), இலாபப் பகிர்வு (6) &amp; FD (8) ஆகியவற்றைத் திருத்தவும்.</string>
+    <string name="pointer_stock">தொடக்க/இறுதி சரக்கு அளவு &amp; விலை உள்ளிட்டு தேய்மானம், ஒதுக்கீடுகள், பிற பொறுப்புகளைச் சேமிக்கவும்.</string>
+    <string name="pointer_statements">வரவு செலவு, வியாபாரம், இலாப நட்டம் &amp; இருப்புநிலையைப் பார்க்கவும்; மூலக் கணக்கைக் காண வரியைத் தட்டவும்.</string>
+    <string name="pointer_checks">‘சரிசெய்’ இணைப்புகள் மூலம் சிவப்புப் பிழைகளைத் தீர்த்து எதிர்மறை நிலுவை &amp; மொழிபெயர்ப்புகளை முடிக்கவும்.</string>
+    <string name="pointer_report">மொழி &amp; அறிக்கை வரம்பைத் (முழு அல்லது தனித் தாள்) தேர்ந்தெடுத்து PDF அல்லது Excel (.xlsx) உருவாக்கவும்.</string>
+    <string name="pointer_society">சங்க அட்டையைத் தட்டி ஆண்டுகளைத் திறக்கவும்; புதிய சங்கத்திற்கு + அல்லது .msar ஏற்ற பதிவேற்றத்தைத் தட்டவும்.</string>
+    <string name="pointer_year">‘பணியிட முகப்பு’ தட்டித் தரவு சேர்க்கவும், .msar காப்பு எடுக்கவும் அல்லது ஆண்டைப் பூட்டவும்.</string>
+    <string name="pointer_settings">மொழி, தமிழ் எண்கள், அனுமானங்கள், செயலி PIN/பயோமெட்ரிக் அல்லது சுழற்சி காப்புப்பிரதி மீட்டெடுப்பை மாற்றவும்.</string>
 </resources>

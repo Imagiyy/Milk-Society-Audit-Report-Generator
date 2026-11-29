@@ -69,6 +69,7 @@ import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Litres
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.ComputedTraceCard
@@ -148,7 +149,10 @@ fun MilkDataScreen(
         onExportClick = onExportClick,
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null || result == null) return@AuditWorkspaceScaffold
+        if (input == null || result == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.MILK)
+            return@AuditWorkspaceScaffold
+        }
         val isLocked = input.year.isLocked
         val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
 

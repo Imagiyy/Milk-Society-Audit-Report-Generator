@@ -2,29 +2,41 @@ package com.mpcs.audit.feature.society
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CompassCalibration
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
@@ -36,6 +48,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -62,6 +75,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,12 +85,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,14 +117,17 @@ import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.format.NegativeStyle
 import com.mpcs.audit.core.model.glossary.GeneratedGlossary
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AppHowItWorksDialog
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
+import com.mpcs.audit.core.ui.components.PageGuidePointerStrip
 import com.mpcs.audit.core.ui.components.PersistentAuditFooter
 import com.mpcs.audit.core.ui.components.ScreenHelpIconButton
 import com.mpcs.audit.core.ui.components.ScreenHelpTopic
 import com.mpcs.audit.core.ui.components.TamilSafeTextField
 import com.mpcs.audit.core.ui.components.TopBarLanguageToggle
 import com.mpcs.audit.core.ui.components.WorkspaceSection
+import com.mpcs.audit.core.ui.components.visualStyle
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
 import com.mpcs.audit.core.ui.theme.AuditPalette
 import kotlinx.coroutines.launch
@@ -128,6 +149,7 @@ fun SocietyListScreen(
     val scope = rememberCoroutineScope()
 
     var showDialog by remember { mutableStateOf(false) }
+    var showTourDialog by remember { mutableStateOf(false) }
     var editingSociety by remember { mutableStateOf<Society?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -180,55 +202,91 @@ fun SocietyListScreen(
     val isCompactPhone = LocalConfiguration.current.screenWidthDp < 600
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AuditPalette.topBarGradient())
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 60.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_audit_brand_emblem),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.societies_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
                             maxLines = 2,
+                            modifier = Modifier.weight(1f),
                         )
-                    },
-                    actions = {
                         if (!isCompactPhone) {
                             TopBarLanguageToggle(
                                 current = settings.appLanguage,
                                 onSelect = { viewModel.selectLanguage(it) },
+                                onDarkBackground = true,
                             )
                         }
                         IconButton(
                             onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            Icon(Icons.Default.FileUpload, contentDescription = stringResource(R.string.backup_restore_msar))
+                            Icon(
+                                Icons.Default.FileUpload,
+                                contentDescription = stringResource(R.string.backup_restore_msar),
+                                tint = Color.White,
+                            )
                         }
-                        ScreenHelpIconButton(topic = ScreenHelpTopic.SOCIETY_LIST)
+                        ScreenHelpIconButton(topic = ScreenHelpTopic.SOCIETY_LIST, tint = Color.White)
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.settings_title),
+                                tint = Color.White,
+                            )
                         }
-                    },
-                )
-                if (isCompactPhone) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TopBarLanguageToggle(
-                            current = settings.appLanguage,
-                            onSelect = { viewModel.selectLanguage(it) },
-                        )
                     }
                 }
+                if (isCompactPhone) {
+                    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFF6FAFE)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TopBarLanguageToggle(
+                                current = settings.appLanguage,
+                                onSelect = { viewModel.selectLanguage(it) },
+                                onDarkBackground = false,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             }
         },
         floatingActionButton = {
             FloatingActionButton(
+                containerColor = AuditPalette.PrimaryBlue,
+                contentColor = Color.White,
                 onClick = {
                     editingSociety = null
                     showDialog = true
@@ -258,21 +316,96 @@ fun SocietyListScreen(
                     )
                 }
             }
+
+            PageGuidePointerStrip(
+                pointerText = stringResource(R.string.pointer_society),
+                accentColor = AuditPalette.PrimaryBlue,
+                containerColor = AuditPalette.SkyTint,
+                helpTopic = ScreenHelpTopic.SOCIETY_LIST,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = { showTourDialog = true },
+                    border = BorderStroke(1.dp, AuditPalette.SecondaryTeal),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = AuditPalette.TealTint,
+                        contentColor = AuditPalette.SecondaryTeal,
+                    ),
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CompassCalibration,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.how_it_works_btn),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            }
+
             if (societies.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(text = stringResource(R.string.empty_societies_title), style = MaterialTheme.typography.titleLarge)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.size(96.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.ic_audit_brand_emblem),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(6.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.empty_societies_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AuditPalette.TableHeaderBlue,
+                        textAlign = TextAlign.Center,
+                    )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.empty_societies_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.WarmCreamSurface),
+                        border = BorderStroke(1.2.dp, AuditPalette.GoldHighlight),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.empty_societies_pointer),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = AuditPalette.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -285,25 +418,50 @@ fun SocietyListScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onOpenSociety(society.id) },
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, AuditPalette.PrimaryBlue.copy(alpha = 0.22f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
+                                    .height(IntrinsicSize.Min),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = society.code,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(6.dp)
+                                        .fillMaxHeight()
+                                        .background(AuditPalette.PrimaryBlue),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(14.dp),
+                                ) {
+                                    Surface(
+                                        color = AuditPalette.SkyTint,
+                                        shape = RoundedCornerShape(8.dp),
+                                    ) {
+                                        Text(
+                                            text = society.code,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = AuditPalette.PrimaryBlue,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     BilingualLabel(
                                         textEn = society.nameEn,
                                         textTa = society.nameTa,
                                         language = LocalAppLanguage.current,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.home_open_years_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AuditPalette.SecondaryTeal,
+                                        fontWeight = FontWeight.Bold,
                                     )
                                 }
                                 IconButton(
@@ -311,11 +469,23 @@ fun SocietyListScreen(
                                         editingSociety = society
                                         showDialog = true
                                     },
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_society))
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = stringResource(R.string.edit_society),
+                                        tint = AuditPalette.PrimaryBlue,
+                                    )
                                 }
-                                IconButton(onClick = { viewModel.deleteSociety(society.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_society))
+                                IconButton(
+                                    onClick = { viewModel.deleteSociety(society.id) },
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = stringResource(R.string.delete_society),
+                                        tint = AuditPalette.StatusFailRed,
+                                    )
                                 }
                             }
                         }
@@ -323,6 +493,10 @@ fun SocietyListScreen(
                 }
             }
         }
+    }
+
+    if (showTourDialog) {
+        AppHowItWorksDialog(onDismiss = { showTourDialog = false })
     }
 
     if (promptBackupPassword) {
@@ -359,6 +533,7 @@ fun SocietyListScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LanguageOnboardingDialog(
     currentLanguage: AppLanguage,
@@ -367,10 +542,66 @@ private fun LanguageOnboardingDialog(
     var selected by remember(currentLanguage) { mutableStateOf(currentLanguage) }
     AlertDialog(
         onDismissRequest = {},
-        title = { Text(text = stringResource(R.string.choose_language_title)) },
+        title = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_audit_brand_emblem),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape),
+                )
+                Text(
+                    text = stringResource(R.string.choose_language_title),
+                    color = AuditPalette.TableHeaderBlue,
+                )
+            }
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(text = stringResource(R.string.choose_language_subtitle))
+
+                Surface(
+                    color = AuditPalette.SkyTint,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_quick_overview_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AuditPalette.PrimaryBlue,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                R.string.onboarding_workflow_chip_1 to AuditPalette.PrimaryBlue,
+                                R.string.onboarding_workflow_chip_2 to AuditPalette.StatusWarnAmber,
+                                R.string.onboarding_workflow_chip_3 to AuditPalette.IndigoAccent,
+                                R.string.onboarding_workflow_chip_4 to AuditPalette.StatusPassGreen,
+                            ).forEach { (chipRes, badgeColor) ->
+                                Surface(color = badgeColor, shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = stringResource(chipRes),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val choices = listOf(
                     AppLanguage.TA to R.string.lang_tamil,
                     AppLanguage.EN to R.string.lang_english,
@@ -526,140 +757,239 @@ fun YearListScreen(
     val isCompactPhone = LocalConfiguration.current.screenWidthDp < 600
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Column {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(AuditPalette.topBarGradient())
+                        .statusBarsPadding(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 56.dp)
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.cancel),
+                                tint = Color.White,
+                            )
                         }
-                    },
-                    title = {
-                        Column {
-                            Text(text = state.society?.code ?: stringResource(R.string.audit_years_title))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = state.society?.code ?: stringResource(R.string.audit_years_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
                             state.society?.let {
                                 BilingualLabel(
                                     textEn = it.nameEn,
                                     textTa = it.nameTa,
                                     language = appLanguage,
                                     primaryStyle = MaterialTheme.typography.bodySmall,
+                                    primaryColor = Color.White.copy(alpha = 0.92f),
+                                    secondaryColor = Color.White.copy(alpha = 0.8f),
                                 )
                             }
                         }
-                    },
-                    actions = {
                         if (!isCompactPhone) {
-                            TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
+                            TopBarLanguageToggle(
+                                current = appLanguage,
+                                onSelect = onSelectLanguage,
+                                onDarkBackground = true,
+                            )
                         }
-                        ScreenHelpIconButton(topic = ScreenHelpTopic.YEAR_LIST)
-                    },
-                )
-                if (isCompactPhone) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
+                        ScreenHelpIconButton(topic = ScreenHelpTopic.YEAR_LIST, tint = Color.White)
                     }
                 }
+                if (isCompactPhone) {
+                    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFF6FAFE)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TopBarLanguageToggle(
+                                current = appLanguage,
+                                onSelect = onSelectLanguage,
+                                onDarkBackground = false,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
+            FloatingActionButton(
+                containerColor = AuditPalette.SecondaryTeal,
+                contentColor = Color.White,
+                onClick = { showAddDialog = true },
+            ) {
                 Icon(Icons.Default.Add, contentDescription = stringResource(R.string.add_audit_year))
             }
         },
     ) { padding ->
-        if (state.years.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.empty_years_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(state.years, key = { it.id }) { year ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            PageGuidePointerStrip(
+                pointerText = stringResource(R.string.pointer_year),
+                accentColor = AuditPalette.SecondaryTeal,
+                containerColor = AuditPalette.TealTint,
+                helpTopic = ScreenHelpTopic.YEAR_LIST,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            if (state.years.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(R.string.empty_years_subtitle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
                     Card(
-                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.WarmCreamSurface),
+                        border = BorderStroke(1.2.dp, AuditPalette.GoldHighlight),
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenYearWorkspace(year.id, year.label) },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column {
-                                    Text(text = year.label, style = MaterialTheme.typography.titleMedium)
-                                    @Suppress("HardcodedText")
-                                    Text(
-                                        text = "${year.startDateIso} → ${year.endDateIso}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(
-                                        if (year.status == AuditYearStatus.CLOSED) R.string.status_closed else R.string.status_draft,
-                                    ),
-                                    color = if (year.status == AuditYearStatus.CLOSED) {
-                                        AuditPalette.StatusPassGreen
-                                    } else {
-                                        AuditPalette.StatusWarnAmber
-                                    },
-                                    fontWeight = FontWeight.Bold,
+                        Text(
+                            text = stringResource(R.string.empty_years_pointer),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = AuditPalette.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(14.dp),
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(state.years, key = { it.id }) { year ->
+                        val isClosed = year.status == AuditYearStatus.CLOSED
+                        val accent = if (isClosed) AuditPalette.StatusPassGreen else AuditPalette.PrimaryBlue
+                        val statusBg = if (isClosed) AuditPalette.EmeraldTint else AuditPalette.AmberTint
+                        val statusFg = if (isClosed) AuditPalette.StatusPassGreen else AuditPalette.StatusWarnAmber
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(6.dp)
+                                        .fillMaxHeight()
+                                        .background(accent),
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Button(onClick = { onOpenYearWorkspace(year.id, year.label) }) {
-                                    Text(text = stringResource(R.string.open_dashboard))
-                                }
-                                OutlinedButton(onClick = {
-                                    exportOptionsYear = year
-                                }) {
-                                    Icon(Icons.Default.FileDownload, contentDescription = null)
-                                    Text(text = stringResource(R.string.backup_export_msar))
-                                }
-                                IconButton(onClick = { onOpenYearSettings(year.id) }) {
-                                    Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.assumptions_title))
-                                }
-                                IconButton(onClick = {
-                                    if (year.status == AuditYearStatus.CLOSED) {
-                                        pendingReopenYear = year
-                                    } else {
-                                        viewModel.requestCloseYear(year.id)
+                                Column(modifier = Modifier.weight(1f).padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onOpenYearWorkspace(year.id, year.label) },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = year.label,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = AuditPalette.TableHeaderBlue,
+                                            )
+                                            @Suppress("HardcodedText")
+                                            Text(
+                                                text = "${year.startDateIso} → ${year.endDateIso}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        Surface(color = statusBg, shape = RoundedCornerShape(10.dp)) {
+                                            Text(
+                                                text = stringResource(
+                                                    if (isClosed) R.string.status_closed else R.string.status_draft,
+                                                ),
+                                                color = statusFg,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            )
+                                        }
                                     }
-                                }) {
-                                    Icon(
-                                        imageVector = if (year.status == AuditYearStatus.CLOSED) Icons.Default.Lock else Icons.Default.LockOpen,
-                                        contentDescription = stringResource(
-                                            if (year.status == AuditYearStatus.CLOSED) R.string.reopen_year else R.string.close_year,
-                                        ),
-                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        itemVerticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Button(
+                                            onClick = { onOpenYearWorkspace(year.id, year.label) },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        ) {
+                                            Text(text = stringResource(R.string.open_dashboard))
+                                        }
+                                        OutlinedButton(
+                                            onClick = { exportOptionsYear = year },
+                                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        ) {
+                                            Icon(Icons.Default.FileDownload, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(text = stringResource(R.string.backup_export_msar))
+                                        }
+                                        IconButton(
+                                            onClick = { onOpenYearSettings(year.id) },
+                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Settings,
+                                                contentDescription = stringResource(R.string.assumptions_title),
+                                                tint = AuditPalette.PrimaryBlue,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                if (isClosed) {
+                                                    pendingReopenYear = year
+                                                } else {
+                                                    viewModel.requestCloseYear(year.id)
+                                                }
+                                            },
+                                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isClosed) Icons.Default.Lock else Icons.Default.LockOpen,
+                                                contentDescription = stringResource(
+                                                    if (isClosed) R.string.reopen_year else R.string.close_year,
+                                                ),
+                                                tint = statusFg,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -865,6 +1195,7 @@ fun YearWorkspaceScreen(
         else -> CheckStatus.PASS
     }
     val activeSections = remember { WorkspaceSection.entries.toSet() }
+    var showTourDialog by remember { mutableStateOf(false) }
 
     AuditWorkspaceScaffold(
         title = "$societyCode · $yearLabel",
@@ -887,37 +1218,150 @@ fun YearWorkspaceScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item {
+                Card(
+                    shape = MaterialTheme.shapes.medium,
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AuditPalette.topBarGradient())
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dashboard_banner_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = stringResource(R.string.dashboard_banner_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f),
+                        )
+                        OutlinedButton(
+                            onClick = { showTourDialog = true },
+                            border = BorderStroke(1.dp, Color.White),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color.White.copy(alpha = 0.14f),
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CompassCalibration,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.how_it_works_btn))
+                        }
+                    }
+                }
+            }
+
             items(WorkspaceSection.entries, key = { it.name }) { section ->
                 val enabled = section in activeSections
+                val style = section.visualStyle()
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(enabled = enabled) { onOpenSection(section) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (enabled) {
-                            MaterialTheme.colorScheme.surface
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                        },
-                    ),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, style.accentColor.copy(alpha = 0.25f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(section.titleRes),
-                            style = MaterialTheme.typography.titleMedium,
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(6.dp)
+                                .fillMaxHeight()
+                                .background(style.accentColor),
                         )
-                        if (!enabled) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.phase3b_pending_notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(style.tintColor),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = style.icon,
+                                    contentDescription = null,
+                                    tint = style.accentColor,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        color = style.accentColor,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        @Suppress("HardcodedText")
+                                        Text(
+                                            text = "${style.stepNumber}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                    Surface(
+                                        color = style.tintColor,
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(style.phaseRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = style.accentColor,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(section.titleRes),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AuditPalette.TextPrimary,
+                                )
+                                Text(
+                                    text = stringResource(style.pointerRes),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = style.accentColor,
                             )
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showTourDialog) {
+        AppHowItWorksDialog(onDismiss = { showTourDialog = false })
     }
 }
 
@@ -990,9 +1434,16 @@ fun SettingsAndAssumptionsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = AuditPalette.TableHeaderBlue,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                ),
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -1003,7 +1454,7 @@ fun SettingsAndAssumptionsScreen(
                 },
                 title = { Text(text = stringResource(R.string.settings_title)) },
                 actions = {
-                    ScreenHelpIconButton(topic = ScreenHelpTopic.SETTINGS)
+                    ScreenHelpIconButton(topic = ScreenHelpTopic.SETTINGS, tint = Color.White)
                 },
             )
         },
@@ -1015,6 +1466,14 @@ fun SettingsAndAssumptionsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item {
+                PageGuidePointerStrip(
+                    pointerText = stringResource(R.string.pointer_settings),
+                    accentColor = AuditPalette.PlumAccent,
+                    containerColor = AuditPalette.PlumTint,
+                    helpTopic = ScreenHelpTopic.SETTINGS,
+                )
+            }
             item {
                 Text(text = stringResource(R.string.app_language_label), style = MaterialTheme.typography.titleMedium)
                 listOf(
@@ -1522,10 +1981,19 @@ fun GlossaryReviewScreen(onBack: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = AuditPalette.TableHeaderBlue,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
                     }
                 },
@@ -1942,81 +2410,99 @@ fun LockGateScreen(
     var pin by remember { mutableStateOf("") }
     var wrongPinError by remember { mutableStateOf(false) }
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .systemBarsPadding(),
-        color = MaterialTheme.colorScheme.background,
+            .background(AuditPalette.splashGradient())
+            .systemBarsPadding()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            shape = MaterialTheme.shapes.large,
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(
-                imageVector = Icons.Default.Lock,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(48.dp),
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.lock_gate_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.lock_gate_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            OutlinedTextField(
-                value = pin,
-                onValueChange = { pin = it.filter(Char::isDigit).take(8); wrongPinError = false },
-                label = { Text(text = stringResource(R.string.pin_new_label)) },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (wrongPinError) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.pin_error_wrong),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = pin.length >= 4,
-                onClick = {
-                    scope.launch {
-                        if (onVerifyPin(pin)) {
-                            wrongPinError = false
-                            pin = ""
-                            onUnlock()
-                        } else {
-                            wrongPinError = true
-                            pin = ""
-                        }
-                    }
-                },
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(text = stringResource(R.string.lock_unlock_btn))
-            }
-            if (biometricAvailable) {
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onUseBiometric,
+                Surface(
+                    shape = CircleShape,
+                    color = AuditPalette.SkyTint,
+                    modifier = Modifier.size(72.dp),
                 ) {
-                    Text(text = stringResource(R.string.lock_biometric_btn))
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_audit_brand_emblem),
+                        contentDescription = null,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp)
+                            .clip(CircleShape),
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.lock_gate_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AuditPalette.TableHeaderBlue,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.lock_gate_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                OutlinedTextField(
+                    value = pin,
+                    onValueChange = { pin = it.filter(Char::isDigit).take(8); wrongPinError = false },
+                    label = { Text(text = stringResource(R.string.pin_new_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (wrongPinError) {
+                    Text(
+                        text = stringResource(R.string.pin_error_wrong),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Button(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                    enabled = pin.length >= 4,
+                    onClick = {
+                        scope.launch {
+                            if (onVerifyPin(pin)) {
+                                wrongPinError = false
+                                pin = ""
+                                onUnlock()
+                            } else {
+                                wrongPinError = true
+                                pin = ""
+                            }
+                        }
+                    },
+                ) {
+                    Text(text = stringResource(R.string.lock_unlock_btn))
+                }
+                if (biometricAvailable) {
+                    OutlinedButton(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        onClick = onUseBiometric,
+                    ) {
+                        Text(text = stringResource(R.string.lock_biometric_btn))
+                    }
                 }
             }
         }

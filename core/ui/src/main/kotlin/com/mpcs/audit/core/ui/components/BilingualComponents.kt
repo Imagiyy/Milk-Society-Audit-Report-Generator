@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -118,6 +119,7 @@ fun TopBarLanguageToggle(
     current: AppLanguage,
     onSelect: (AppLanguage) -> Unit,
     modifier: Modifier = Modifier,
+    onDarkBackground: Boolean = false,
 ) {
     Row(
         modifier = modifier,
@@ -129,11 +131,27 @@ fun TopBarLanguageToggle(
             AppLanguage.EN to R.string.lang_toggle_en,
             AppLanguage.BILINGUAL to R.string.lang_toggle_bi,
         )
+        val chipColors = if (onDarkBackground) {
+            FilterChipDefaults.filterChipColors(
+                containerColor = Color.White.copy(alpha = 0.14f),
+                labelColor = Color.White,
+                selectedContainerColor = AuditPalette.GoldHighlight,
+                selectedLabelColor = AuditPalette.TextPrimary,
+            )
+        } else {
+            FilterChipDefaults.filterChipColors(
+                containerColor = Color.White,
+                labelColor = AuditPalette.PrimaryBlue,
+                selectedContainerColor = AuditPalette.PrimaryBlue,
+                selectedLabelColor = Color.White,
+            )
+        }
         options.forEach { (lang, labelRes) ->
             val selected = current == lang
             FilterChip(
                 selected = selected,
                 onClick = { onSelect(lang) },
+                colors = chipColors,
                 label = {
                     Text(
                         text = stringResource(labelRes),
@@ -194,6 +212,7 @@ fun PersistentAuditFooter(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
+        color = Color.White,
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
     ) {

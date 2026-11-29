@@ -510,4 +510,77 @@
     <string name="help_title_settings">Settings &amp; Security Guide</string>
     <string name="help_enter_settings">Configure app/report language, Tamil numerals, currency &amp; negative styles, accounting assumptions (open years only), App PIN/Biometric/timeout/FLAG_SECURE, and rolling backups.</string>
     <string name="help_posts_settings">Changes apply immediately across the workspace and exports; App Lock PINs are salted PBKDF2 wrapped in Android Keystore.</string>
+
+    <!-- Branded loading, first-time walkthrough & per-page pointers -->
+    <string name="loading_preparing_workspace">Preparing offline audit ledger &amp; security vault…</string>
+    <string name="loading_offline_vault_badge">100% Offline · Encrypted Keystore Vault</string>
+    <string name="loading_section_data">Calculating schedules &amp; audit figures…</string>
+
+    <string name="how_it_works_btn">How this app works</string>
+    <string name="how_it_works_title">How Milk Audit App Works</string>
+    <string name="how_it_works_subtitle">Follow these 4 simple stages for every MPCS society audit year</string>
+    <string name="onboarding_quick_overview_title">Quick 4-step workflow</string>
+    <string name="onboarding_workflow_chip_1">1. Society</string>
+    <string name="onboarding_workflow_chip_2">2. Audit Year</string>
+    <string name="onboarding_workflow_chip_3">3. Ledgers 1–7</string>
+    <string name="onboarding_workflow_chip_4">4. Checks &amp; Export</string>
+    <string name="tour_prev_btn">Previous</string>
+    <string name="tour_next_btn">Next</string>
+    <string name="tour_done_btn">Got it, start auditing</string>
+    <string name="tour_step_indicator">Step %1$d of %2$d</string>
+
+    <string name="tour_page_1_title">1. Create or Restore a Society</string>
+    <string name="tour_page_1_body">Start on the Home screen. Tap the + button at bottom-right to add a Dairy Co-operative Society (registration code + Tamil &amp; English names), or tap Upload at top-right to import an existing .msar backup.</string>
+    <string name="tour_page_1_pointer">Pointer: Create a society once, then add year-by-year audits inside it.</string>
+    <string name="tour_page_2_title">2. Create or Select an Audit Year</string>
+    <string name="tour_page_2_body">Each society holds one card per financial year (1 April – 31 March). For a continuing society, select Carry Forward from the previous year so closing balances prefill Opening Data automatically.</string>
+    <string name="tour_page_2_pointer">Pointer: Tap Open Dashboard on any open year to start entering figures.</string>
+    <string name="tour_page_3_title">3. Enter Ledgers in Order (Steps 1 to 7)</string>
+    <string name="tour_page_3_body">Fill sections from top to bottom: Opening Data → Milk Purchase &amp; Sales → Cash Day Book → Bank Account → Union Calculation → Schedules 1–8 → Stock &amp; Manual Items. Cross-postings and statements update live.</string>
+    <string name="tour_page_3_pointer">Pointer: Use the coloured Step Bar at the top or Next button on any page—no need to keep going back!</string>
+    <string name="tour_page_4_title">4. Verify Statements, Clear Checks &amp; Export</string>
+    <string name="tour_page_4_body">Review R&amp;C, Trading, P&amp;L &amp; Balance Sheet (Step 8), resolve every blocking check in Check Centre (Step 9) until the footer pill turns green PASS, then generate PDF &amp; Excel (.xlsx) in Step 10.</string>
+    <string name="tour_page_4_pointer">Pointer: Tap any total card or statement row to see its exact formula &amp; Posting Trace.</string>
+
+    <string name="empty_societies_pointer">Start here: Tap the + button at bottom-right to create a society, or tap the Upload icon at top-right to import a .msar file.</string>
+    <string name="empty_years_pointer">Tap the + button at bottom-right to add an audit year (e.g. 2024-25).</string>
+    <string name="home_open_years_hint">Tap card to open audit years →</string>
+    <string name="dashboard_banner_title">Audit Journey — Follow Steps 1 to 10 in Order</string>
+    <string name="dashboard_banner_subtitle">Work top-to-bottom. Watch the footer check badge turn Green before Final Export &amp; Close.</string>
+    <string name="phase_setup">Phase 1 · Setup</string>
+    <string name="phase_transactions">Phase 2 · Daily Ledgers</string>
+    <string name="phase_schedules">Phase 3 · Schedules &amp; Stock</string>
+    <string name="phase_verify_export">Phase 4 · Verify &amp; Export</string>
+
+    <string name="step_badge_fmt">Step %1$d/%2$d</string>
+    <string name="next_step_btn_fmt">Next: %1$s →</string>
+    <string name="guide_pill_label">Guide</string>
+    <string name="guide_expand_desc">Show page steps and posting details</string>
+    <string name="guide_collapse_desc">Hide page steps</string>
+    <string name="pointer_prefix_fmt">What to do: %1$s</string>
+
+    <string name="short_sec_opening">1. Opening</string>
+    <string name="short_sec_milk">2. Milk</string>
+    <string name="short_sec_daybook">3. Cash</string>
+    <string name="short_sec_bank">4. Bank</string>
+    <string name="short_sec_union">5. Union</string>
+    <string name="short_sec_schedules">6. Schedules</string>
+    <string name="short_sec_stock">7. Stock</string>
+    <string name="short_sec_statements">8. Statements</string>
+    <string name="short_sec_checks">9. Checks</string>
+    <string name="short_sec_report">10. Export</string>
+
+    <string name="pointer_opening">Enter Cash, Bank, Share Capital &amp; Profit/Loss O/B first, then Schedule Opening Dues and FDs.</string>
+    <string name="pointer_milk">Add annual litres &amp; rupees under Purchases &amp; Sales; Local sales auto-post to Day Book, Union to Sch 5.</string>
+    <string name="pointer_daybook">Enter cash receipts &amp; payments with matching heads; edit grey auto-rows at Milk, Bank, or FD.</string>
+    <string name="pointer_bank">Record Bank Debits &amp; Credits; withdrawals/deposits auto-sync to Cash Day Book and Union checks.</string>
+    <string name="pointer_union">Enter year-end Pending Union Due plus Deductions &amp; Additions to reconcile A + B − C with Bank receipt.</string>
+    <string name="pointer_schedules">Set closing dues (Sch 1–3), review Sch 4–5 &amp; Sch 7, allocate Profit Share (Sch 6), and add FDs (Sch 8).</string>
+    <string name="pointer_stock">Enter Opening/Closing Stock quantities &amp; rates, then save P&amp;L Depreciation, Provisions &amp; Liabilities.</string>
+    <string name="pointer_statements">Switch tabs to inspect R&amp;C, Trading, P&amp;L &amp; Balance Sheet; tap any row for full Posting Trace.</string>
+    <string name="pointer_checks">Resolve red blockers via Go Fix links, confirm valid negative party balances, and complete Tamil/English names.</string>
+    <string name="pointer_report">Select report language and scope (Full report or individual sheet), then export PDF or Excel (.xlsx).</string>
+    <string name="pointer_society">Tap a society card to view audit years, or tap + (bottom-right) to add one / Upload icon to restore .msar.</string>
+    <string name="pointer_year">Tap Open Dashboard to enter ledgers, Export .msar to back up, or Lock to close &amp; carry forward.</string>
+    <string name="pointer_settings">Adjust languages, Tamil numerals, open-year assumptions, App Lock PIN/Biometrics, or restore rolling backups.</string>
 </resources>

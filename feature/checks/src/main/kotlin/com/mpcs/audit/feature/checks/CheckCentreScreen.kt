@@ -70,6 +70,7 @@ import com.mpcs.audit.core.model.domain.SourceScreen
 import com.mpcs.audit.core.model.domain.ValidationCheckItem
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.ui.R
+import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.TamilSafeTextField
@@ -159,7 +160,10 @@ fun CheckCentreScreen(
         },
         snackbarHostState = snackbarHostState,
     ) {
-        if (input == null || result == null) return@AuditWorkspaceScaffold
+        if (input == null || result == null) {
+            AuditSectionLoadingContent(section = WorkspaceSection.CHECKS)
+            return@AuditWorkspaceScaffold
+        }
 
         val isLocked = input.year.isLocked
         val checkItems = result.checkReport.items
