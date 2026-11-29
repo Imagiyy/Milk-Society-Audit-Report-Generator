@@ -754,18 +754,7 @@ fun YearWorkspaceScreen(
         result.checkReport.hasWarnings -> CheckStatus.WARNING
         else -> CheckStatus.PASS
     }
-    val activeSections = remember {
-        setOf(
-            WorkspaceSection.OPENING,
-            WorkspaceSection.MILK,
-            WorkspaceSection.DAYBOOK,
-            WorkspaceSection.BANK,
-            WorkspaceSection.UNION,
-            WorkspaceSection.SCHEDULES,
-            WorkspaceSection.STOCK_MANUAL,
-            WorkspaceSection.CHECKS,
-        )
-    }
+    val activeSections = remember { WorkspaceSection.entries.toSet() }
 
     AuditWorkspaceScaffold(
         title = "$societyCode · $yearLabel",
@@ -781,7 +770,7 @@ fun YearWorkspaceScreen(
         onNavigateSection = { if (it in activeSections) onOpenSection(it) },
         onOpenSettings = onOpenSettings,
         onBadgeClick = { onOpenSection(WorkspaceSection.CHECKS) },
-        onExportClick = { onOpenSection(WorkspaceSection.CHECKS) },
+        onExportClick = { onOpenSection(WorkspaceSection.REPORT) },
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

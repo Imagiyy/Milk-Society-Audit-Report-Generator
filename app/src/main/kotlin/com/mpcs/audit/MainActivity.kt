@@ -24,6 +24,7 @@ import com.mpcs.audit.feature.checks.CheckCentreScreen
 import com.mpcs.audit.feature.daybook.DayBookScreen
 import com.mpcs.audit.feature.milk.MilkDataScreen
 import com.mpcs.audit.feature.opening.OpeningWizardScreen
+import com.mpcs.audit.feature.report.ReportExportScreen
 import com.mpcs.audit.feature.schedules.SchedulesScreen
 import com.mpcs.audit.feature.schedules.StockAndManualScreen
 import com.mpcs.audit.feature.society.GlossaryReviewScreen
@@ -32,6 +33,7 @@ import com.mpcs.audit.feature.society.SocietyListScreen
 import com.mpcs.audit.feature.society.SocietyListViewModel
 import com.mpcs.audit.feature.society.YearListScreen
 import com.mpcs.audit.feature.society.YearWorkspaceScreen
+import com.mpcs.audit.feature.statements.StatementsScreen
 import com.mpcs.audit.feature.union.UnionCalculationScreen
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -46,7 +48,9 @@ private object Routes {
     const val UNION = "union/{yearId}"
     const val SCHEDULES = "schedules/{yearId}?schedule={schedule}"
     const val STOCK_MANUAL = "stock_manual/{yearId}"
+    const val STATEMENTS = "statements/{yearId}?tab={tab}"
     const val CHECKS = "checks/{yearId}"
+    const val REPORT = "report/{yearId}"
     const val SETTINGS = "settings?yearId={yearId}"
     const val GLOSSARY = "glossary"
 
@@ -55,8 +59,10 @@ private object Routes {
         "workspace/${Uri.encode(societyCode)}/${Uri.encode(yearLabel)}/$yearId"
     fun schedules(yearId: String, schedule: ScheduleId? = null) =
         if (schedule == null) "schedules/$yearId" else "schedules/$yearId?schedule=${schedule.name}"
+    fun statements(yearId: String, tab: Int = 0) = "statements/$yearId?tab=$tab"
     fun checks(yearId: String) = "checks/$yearId"
-    fun sectionRoute(section: WorkspaceSection, yearId: String): String? = when (section) {
+    fun report(yearId: String) = "report/$yearId"
+    fun sectionRoute(section: WorkspaceSection, yearId: String): String = when (section) {
         WorkspaceSection.OPENING -> "opening/$yearId"
         WorkspaceSection.MILK -> "milk/$yearId"
         WorkspaceSection.DAYBOOK -> "daybook/$yearId"
@@ -64,8 +70,9 @@ private object Routes {
         WorkspaceSection.UNION -> "union/$yearId"
         WorkspaceSection.SCHEDULES -> schedules(yearId)
         WorkspaceSection.STOCK_MANUAL -> "stock_manual/$yearId"
+        WorkspaceSection.STATEMENTS -> statements(yearId)
         WorkspaceSection.CHECKS -> checks(yearId)
-        else -> null
+        WorkspaceSection.REPORT -> report(yearId)
     }
     fun deepLinkRoute(screen: SourceScreen, yearId: String, schedule: ScheduleId? = null): String = when (screen) {
         SourceScreen.OPENING -> "opening/$yearId"
@@ -75,7 +82,7 @@ private object Routes {
         SourceScreen.UNION -> "union/$yearId"
         SourceScreen.SCHEDULES -> schedules(yearId, schedule)
         SourceScreen.STOCK_AND_MANUAL -> "stock_manual/$yearId"
-        SourceScreen.STATEMENTS -> "union/$yearId"
+        SourceScreen.STATEMENTS -> statements(yearId)
     }
     fun settings(yearId: String? = null) =
         if (yearId == null) "settings" else "settings?yearId=$yearId"
@@ -94,9 +101,7 @@ class MainActivity : AppCompatActivity() {
                 val settings by rootSettingsVm.settings.collectAsStateWithLifecycle()
 
                 fun navigateSection(section: WorkspaceSection, yearId: String) {
-                    Routes.sectionRoute(section, yearId)?.let {
-                        navController.navigate(it) { launchSingleTop = true }
-                    }
+                    navController.navigate(Routes.sectionRoute(section, yearId)) { launchSingleTop = true }
                 }
 
                 CompositionLocalProvider(LocalAppLanguage provides settings.appLanguage) {
@@ -173,7 +178,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                             )
                         }
 
@@ -190,7 +195,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                             )
                         }
 
@@ -207,7 +212,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                             )
                         }
 
@@ -224,7 +229,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                             )
                         }
 
@@ -241,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                             )
                         }
 
@@ -269,7 +274,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                                 initialSchedule = initialSched,
                             )
                         }
@@ -287,7 +292,48 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
-                                onExportClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.STATEMENTS,
+                            arguments = listOf(
+                                navArgument("yearId") { type = NavType.StringType },
+                                navArgument("tab") {
+                                    type = NavType.IntType
+                                    defaultValue = 0
+                                },
+                            ),
+                        ) { backStackEntry ->
+                            val yearId = backStackEntry.arguments?.getString("yearId").orEmpty()
+                            val tab = backStackEntry.arguments?.getInt("tab") ?: 0
+                            StatementsScreen(
+                                yearId = yearId,
+                                initialTab = tab,
+                                appLanguage = settings.appLanguage,
+                                onSelectLanguage = { rootSettingsVm.selectLanguage(it) },
+                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateSection = { sec -> navigateSection(sec, yearId) },
+                                onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
+                                onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
+                            )
+                        }
+
+                        composable(
+                            route = Routes.REPORT,
+                            arguments = listOf(navArgument("yearId") { type = NavType.StringType }),
+                        ) { backStackEntry ->
+                            val yearId = backStackEntry.arguments?.getString("yearId").orEmpty()
+                            ReportExportScreen(
+                                yearId = yearId,
+                                appLanguage = settings.appLanguage,
+                                onSelectLanguage = { rootSettingsVm.selectLanguage(it) },
+                                onNavigateBack = { navController.popBackStack() },
+                                onNavigateSection = { sec -> navigateSection(sec, yearId) },
+                                onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
+                                onBadgeClick = { navigateSection(WorkspaceSection.CHECKS, yearId) },
                             )
                         }
 
@@ -304,7 +350,7 @@ class MainActivity : AppCompatActivity() {
                                 onNavigateSection = { sec -> navigateSection(sec, yearId) },
                                 onOpenSettings = { navController.navigate(Routes.settings(yearId)) },
                                 onBadgeClick = {},
-                                onExportClick = {},
+                                onExportClick = { navigateSection(WorkspaceSection.REPORT, yearId) },
                                 onDeepLink = { targetScreen, targetSched ->
                                     navController.navigate(Routes.deepLinkRoute(targetScreen, yearId, targetSched)) {
                                         launchSingleTop = true

@@ -17,6 +17,12 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 kotlin {
@@ -27,5 +33,12 @@ kotlin {
 
 dependencies {
     api(project(":core:model"))
-}
+    implementation(project(":core:ui"))
+    implementation(libs.androidx.core.ktx)
 
+    testImplementation(project(":core:engine"))
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation("org.apache.pdfbox:pdfbox:2.0.31")
+}

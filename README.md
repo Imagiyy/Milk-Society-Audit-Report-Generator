@@ -30,6 +30,57 @@ Offline-first, fully bilingual (Tamil + English) Android app that generates the 
 
 ## Build & Verification
 
+Gradle memory and worker caps are configured in `gradle.properties` (`org.gradle.jvmargs=-Xmx2g`, `kotlin.daemon.jvmargs=-Xmx1g`, `org.gradle.workers.max=2`) so builds stay safe on 16 GB developer machines without starving the OS.
+
+### Fast JVM & Robolectric Checks (No Emulator Required)
+
 ```bash
-./gradlew verifyBilingualResources :core:model:test :core:ui:testDebugUnitTest :core:data:testDebugUnitTest :feature:society:testDebugUnitTest :app:assembleDebug
+./gradlew verifyBilingualResources :core:model:test :core:engine:test :core:export:testDebugUnitTest testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin
+```
+
+### Low-Resource Emulator Setup & UI Instrumentation Tests
+
+To run `:app:connectedDebugAndroidTest` without freezing the host machine, create a lightweight `x86_64` API 34 AVD capped at **2 GB RAM** and **2 CPU cores** (if Android SDK `cmdline-tools` is not yet installed, install *Android SDK Command-line Tools* via Android Studio SDK Manager, or adjust `~/.android/avd/<AVD>.avd/config.ini` directly):
+
+```bash
+SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
+
+# 1. Create low-resource x86_64 AVD (requires cmdline-tools; use "google_apis" if installed, or "google_apis_playstore")
+"$SDK/cmdline-tools/latest/bin/avdmanager" create avd \
+  -n MPCS_LowMem_API34 \
+  -k "system-images;android-34;google_apis_playstore;x86_64" \
+  -d pixel_6 --force
+
+# 2. Enforce 2 GB RAM, 2 CPU cores, and 1080x2400 phone sizing in config.ini
+cat >> "$HOME/.android/avd/MPCS_LowMem_API34.avd/config.ini" <<'EOF'
+hw.ramSize=2048
+hw.cpu.ncore=2
+vm.heapSize=256
+EOF
+
+# 3. Boot headless/low-overhead (software GPU, no audio, no snapshot bloat)
+"$SDK/emulator/emulator" -avd MPCS_LowMem_API34 \
+  -memory 2048 -cores 2 -no-snapshot -no-audio -gpu swiftshader_indirect &
+
+"$SDK/platform-tools/adb" wait-for-device
+./gradlew :app:connectedDebugAndroidTest
+```
+
+If an existing AVD (such as `Pixel_8_API_34`) is already present in `~/.android/avd/`, verify `hw.ramSize = 2048` and `hw.cpu.ncore = 2` in its `config.ini` and pass `-memory 2048 -cores 2 -no-snapshot -no-audio -gpu swiftshader_indirect` on launch.
+
+### Running Instrumentation Tests on a Physical Android Device (USB)
+
+1. Enable **Developer Options** and **USB Debugging** on the Android phone/tablet and connect via USB.
+2. Verify ADB authorization (`device`, not `unauthorized` or `offline`):
+
+```bash
+adb devices -l
+```
+
+3. Run a single suite or all instrumentation tests directly on the USB device (skipping emulator overhead):
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+# Or target one test class (e.g. Phase3BFlowTest):
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.mpcs.audit.Phase3BFlowTest
 ```

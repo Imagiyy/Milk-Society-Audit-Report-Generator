@@ -250,5 +250,95 @@ class AuditUseCasesTest {
         expectLocked { useCases.confirmNegativeParty(year.id, milkCred, Money(-12_000_00L)) }
         assertEquals(5, lockedBlockedCount)
     }
+
+    @Test
+    fun `negative debtor confirmation invalidation exact Sch6 cap and full closed-year lock across inputs`() = runBlocking {
+        val soc = repository.createSociety("TPD 805", "Focused Guard UC", "கவனிக்கப்பட்ட சோதனை")
+        val year = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+        val advanceHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH5_MEMBER_ADVANCE)
+        val resHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH6_RESERVE_FUND)
+        val milkPurchaseHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.MILK_PURCHASE_COW)
+        val milkCredHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE)
+        val milkSaleHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.MILK_SALE_LOCAL)
+        val bankIntHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH3_BANK_INTEREST)
+        val salaryHead = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH2_SALARY)
+
+        // 1. Negative Sundry Debtor (Sch 5) via over-recovery
+        useCases.saveScalarOpeningBalance(year.id, OpeningKind.UNDIVIDED_PROFIT_OB, Money.ofRupees(5_000))
+        useCases.saveScalarOpeningBalance(year.id, OpeningKind.CASH_OB, Money.ofRupees(5_000))
+        useCases.saveDayBookEntry(
+            DayBookEntry("debt-rec-1", year.id, DayBookPart.RECEIPT, DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED, advanceHead, amount = Money.ofRupees(3_000)),
+        )
+
+        val r1 = AuditEngine.compute(repository.loadAuditInput(year.id))
+        val negDeb1 = useCases.negativePartyStatuses(repository.loadAuditInput(year.id), r1).single()
+        assertEquals(advanceHead, negDeb1.headId)
+        assertEquals(Money(-3_000_00L), negDeb1.closingBalance)
+        assertFalse(negDeb1.isConfirmedForCurrentAmount)
+
+        useCases.confirmNegativeParty(year.id, advanceHead, negDeb1.closingBalance)
+        val rConfirmed = AuditEngine.compute(repository.loadAuditInput(year.id))
+        assertEquals(
+            com.mpcs.audit.core.model.domain.CheckStatus.PASS,
+            rConfirmed.checkReport.items.first { it.checkId == CheckIds.CHK_9_NEGATIVE_PARTY }.status,
+        )
+
+        // Increase over-recovery by ₹1 -> confirmation invalidated
+        useCases.saveDayBookEntry(
+            DayBookEntry("debt-rec-2", year.id, DayBookPart.RECEIPT, DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED, advanceHead, amount = Money.ofRupees(1)),
+        )
+        val inputInvalid = repository.loadAuditInput(year.id)
+        val rInvalid = AuditEngine.compute(inputInvalid)
+        val negDeb2 = useCases.negativePartyStatuses(inputInvalid, rInvalid).single()
+        assertFalse(negDeb2.isConfirmedForCurrentAmount)
+        assertTrue(negDeb2.wasInvalidatedByAmountChange)
+        assertEquals(
+            com.mpcs.audit.core.model.domain.CheckStatus.FAIL,
+            rInvalid.checkReport.items.first { it.checkId == CheckIds.CHK_9_NEGATIVE_PARTY }.status,
+        )
+
+        // 2. Sch 6 cap: exact == Undivided Profit O/B succeeds; +1 paisa fails with Sch6CapExceededException
+        useCases.saveSchedule6Row(
+            Schedule6Row("s6-exact", year.id, resHead, Sch6EntryMode.AMOUNT, Money.ofRupees(5_000).paise, Sch6HeadType.RETAINED),
+        )
+        var capThrown = false
+        try {
+            useCases.saveSchedule6Row(
+                Schedule6Row("s6-exact", year.id, resHead, Sch6EntryMode.AMOUNT, Money.ofRupees(5_000).paise + 1L, Sch6HeadType.RETAINED),
+            )
+        } catch (_: Sch6CapExceededException) {
+            capThrown = true
+        }
+        assertTrue(capThrown)
+
+        // 3. Closed year locks remaining input areas too
+        repository.setYearStatus(year.id, AuditYearStatus.CLOSED)
+        var lockedCount = 0
+        fun expectLocked(block: suspend () -> Unit) = runBlocking {
+            try { block() } catch (_: YearLockedException) { lockedCount++ }
+        }
+        expectLocked { useCases.saveScalarOpeningBalance(year.id, OpeningKind.CASH_OB, Money.ZERO) }
+        expectLocked {
+            useCases.saveMilkPurchase(
+                com.mpcs.audit.core.model.domain.MilkPurchase("mp-lock", year.id, milkPurchaseHead, milkCredHead, com.mpcs.audit.core.model.types.Litres(1000), Money.ofRupees(50)),
+            )
+        }
+        expectLocked {
+            useCases.saveMilkSale(
+                com.mpcs.audit.core.model.domain.MilkSale("ms-lock", year.id, com.mpcs.audit.core.model.domain.MilkSaleType.LOCAL, milkSaleHead, litres = com.mpcs.audit.core.model.types.Litres(1000), amount = Money.ofRupees(60)),
+            )
+        }
+        expectLocked {
+            useCases.saveDayBookEntry(
+                DayBookEntry("db-lock", year.id, DayBookPart.PAYMENT, DayBookCategory.P2B_EC_EXPENSE, salaryHead, amount = Money.ofRupees(10)),
+            )
+        }
+        expectLocked {
+            useCases.saveBankEntry(
+                com.mpcs.audit.core.model.domain.BankEntry("bk-lock", year.id, com.mpcs.audit.core.model.domain.BankSide.CREDIT, com.mpcs.audit.core.model.domain.BankCategory.C_MISC_INCOME, bankIntHead, amount = Money.ofRupees(10)),
+            )
+        }
+        assertEquals(5, lockedCount)
+    }
 }
 

@@ -360,4 +360,41 @@
     <string name="checks_cleared_snackbar">உறுதிப்படுத்தல் நீக்கப்பட்டது</string>
     <string name="checks_translation_saved_snackbar">மொழிபெயர்ப்பு புதுப்பிக்கப்பட்டது</string>
     <string name="checks_export_ready_msg">அனைத்து சரிபார்ப்புகளும் தேர்ச்சி — இறுதி அறிக்கை ஏற்றுமதிக்குத் தயார்.</string>
+
+    <!-- Financial Statements screen strings (Phase 4) -->
+    <string name="stmt_gross_profit">மொத்த இலாபம்</string>
+    <string name="stmt_gross_loss">மொத்த நட்டம்</string>
+    <string name="stmt_net_profit">நிகர இலாபம்</string>
+    <string name="stmt_net_loss">நிகர நட்டம்</string>
+    <string name="stmt_balanced">சமநிலை (வேறுபாடு ₹0.00)</string>
+    <string name="stmt_unbalanced_diff">வேறுபாடு: %1$s</string>
+    <string name="stmt_cash_ob_short">தொடக்க ரொக்கம்</string>
+    <string name="stmt_cash_cb_short">இறுதி ரொக்கம்</string>
+    <string name="stmt_bank_cb_short">இறுதி வங்கி இருப்பு</string>
+    <string name="stmt_tap_row_trace_hint">கணக்கீட்டு விவரம் காண எந்த வரியையும் தட்டவும்</string>
+    <string name="stmt_prior_col_short">முந்தைய ஆண்டு</string>
+    <string name="stmt_current_col_short">நடப்பு ஆண்டு</string>
+
+    <!-- Report & Export screen strings (Phase 4) -->
+    <string name="report_title">தணிக்கை அறிக்கை &amp; ஏற்றுமதி</string>
+    <string name="report_language_section">அறிக்கை ஏற்றுமதி மொழி</string>
+    <string name="report_gate_final_ready">அனைத்து தடுப்பு சரிபார்ப்புகளும் தேர்ச்சி. இறுதி சான்றளிக்கப்பட்ட PDF மற்றும் Excel (.xlsx) அறிக்கைகளை ஏற்றுமதி செய்யலாம்.</string>
+    <string name="report_gate_draft_only">தடுப்பு சரிபார்ப்புகள் தோல்வியடைந்துள்ளன. சரிபார்ப்புகள் தேர்ச்சி பெறும் வரை இறுதி ஏற்றுமதி பூட்டப்பட்டுள்ளது; வரைவு (DRAFT) முன்னோட்டம் மட்டுமே அனுமதிக்கப்படும்.</string>
+    <string name="report_review_failing_checks">தோல்வியுற்ற சரிபார்ப்புகளைப் பார்க்கவும்</string>
+    <string name="report_export_final_pdf">இறுதி PDF ஏற்றுமதி</string>
+    <string name="report_export_draft_pdf">வரைவு PDF ஏற்றுமதி (DRAFT)</string>
+    <string name="report_export_final_xlsx">இறுதி Excel (.xlsx) ஏற்றுமதி</string>
+    <string name="report_export_draft_xlsx">வரைவு Excel (.xlsx) ஏற்றுமதி</string>
+    <string name="report_generating">அறிக்கை உருவாக்கப்படுகிறது…</string>
+    <string name="report_generated_files">உருவாக்கப்பட்ட அறிக்கைகள்</string>
+    <string name="report_share_file">பகிர்</string>
+    <string name="report_open_file">திற</string>
+    <string name="report_badge_draft">வரைவு (DRAFT)</string>
+    <string name="report_badge_final">இறுதி அறிக்கை</string>
+    <string name="report_contents_summary">உள்ளடக்கப்பட்ட கணக்குகள் &amp; அட்டவணைகள்</string>
+    <string name="report_contents_detail">வரவு செலவு, வியாபாரக் கணக்கு, இலாப நட்டக் கணக்கு, இருப்புநிலைக் குறிப்பு, ஒன்றிய கணக்கீடு, அட்டவணைகள் 1–8 மற்றும் சரிபார்ப்புச் சுருக்கம்</string>
+    <string name="report_warning_translations_note">மொழிபெயர்ப்பு எச்சரிக்கை: %1$d தலைப்புகளில் தமிழ் அல்லது ஆங்கிலப் பெயர்கள் இல்லை.</string>
+    <string name="report_no_app_to_open">இந்தக் கோப்பைத் திறக்க செயலி இல்லை. பகிர் (Share) மூலம் அனுப்பவும்.</string>
+    <string name="report_export_blocked_msg">சரிபார்ப்புகள் தோல்வியடைந்த நிலையில் இறுதி அறிக்கை ஏற்றுமதி தடுக்கப்பட்டுள்ளது.</string>
+    <string name="report_export_success_msg">அறிக்கை சேமிக்கப்பட்டது: %1$s</string>
 </resources>

@@ -360,4 +360,41 @@
     <string name="checks_cleared_snackbar">Confirmation cleared</string>
     <string name="checks_translation_saved_snackbar">Translation updated</string>
     <string name="checks_export_ready_msg">All checks passed — Ready for final report export.</string>
+
+    <!-- Financial Statements screen strings (Phase 4) -->
+    <string name="stmt_gross_profit">Gross Profit</string>
+    <string name="stmt_gross_loss">Gross Loss</string>
+    <string name="stmt_net_profit">Net Profit</string>
+    <string name="stmt_net_loss">Net Loss</string>
+    <string name="stmt_balanced">Balanced (₹0.00 difference)</string>
+    <string name="stmt_unbalanced_diff">Difference: %1$s</string>
+    <string name="stmt_cash_ob_short">Cash O/B</string>
+    <string name="stmt_cash_cb_short">Cash C/B</string>
+    <string name="stmt_bank_cb_short">Bank C/B</string>
+    <string name="stmt_tap_row_trace_hint">Tap any line to inspect its calculation trace</string>
+    <string name="stmt_prior_col_short">Prior Year</string>
+    <string name="stmt_current_col_short">Current Year</string>
+
+    <!-- Report & Export screen strings (Phase 4) -->
+    <string name="report_title">Audit Report &amp; Export</string>
+    <string name="report_language_section">Report Export Language</string>
+    <string name="report_gate_final_ready">All blocking validation checks pass. Final certified PDF and Excel (.xlsx) reports can be exported.</string>
+    <string name="report_gate_draft_only">Blocking validation checks are failing. Final export stays locked until checks pass; only Draft preview (watermarked) is permitted.</string>
+    <string name="report_review_failing_checks">Review Failing Checks</string>
+    <string name="report_export_final_pdf">Export Final PDF</string>
+    <string name="report_export_draft_pdf">Export Draft PDF (Watermarked)</string>
+    <string name="report_export_final_xlsx">Export Final Excel (.xlsx)</string>
+    <string name="report_export_draft_xlsx">Export Draft Excel (.xlsx)</string>
+    <string name="report_generating">Generating report…</string>
+    <string name="report_generated_files">Generated Reports</string>
+    <string name="report_share_file">Share</string>
+    <string name="report_open_file">Open</string>
+    <string name="report_badge_draft">DRAFT WATERMARKED</string>
+    <string name="report_badge_final">FINAL CERTIFIED</string>
+    <string name="report_contents_summary">Included Statements &amp; Schedules</string>
+    <string name="report_contents_detail">Receipts &amp; Charges, Trading Account, P&amp;L Account, Balance Sheet, Union Calculation, Schedules 1–8, and Check Summary</string>
+    <string name="report_warning_translations_note">Translation warning: %1$d active heads are missing Tamil or English names.</string>
+    <string name="report_no_app_to_open">No viewer app installed on this device. Use Share to open the report elsewhere.</string>
+    <string name="report_export_blocked_msg">Final report export is blocked while validation checks are failing.</string>
+    <string name="report_export_success_msg">Report saved: %1$s</string>
 </resources>

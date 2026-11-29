@@ -75,7 +75,9 @@ class PropertyAccountingTest {
         val baseHeads = SystemHeadSeeds.createForSociety(socId)
         fun h(key: String) = SystemHeadSeeds.deterministicHeadId(socId, key)
 
+        var profitYearsSeen = 0
         var lossYearsSeen = 0
+        var zeroProfitYearsSeen = 0
         var negativePartiesSeen = 0
         var zeroAmountsSeen = 0
         var zeroAmountCasesSeen = 0
@@ -103,19 +105,23 @@ class PropertyAccountingTest {
             val otherSaleHead = Head("oth-sale-$caseIndex", socId, null, null, "Other Milk Sale $caseIndex", "பிற விற்பனை $caseIndex", ScheduleId.MILK_SALE, HeadKind.MILK_SALE, false, 99, null, "other milk sale $caseIndex")
             val heads = baseHeads + listOf(otherExpHead, otherIncHead, otherSaleHead)
 
+            val forceZeroProfitYear = caseIndex % 50 == 2
+            val forceLossYear = !forceZeroProfitYear && caseIndex % 3 == 0
+
             val cashOb = randPaise(5_000, allowZero = true)
             val bankOb = randPaise(1_00_000)
             val fd1Ob = randPaise(1_50_000)
             val fd2Ob = randPaise(1_00_000)
             val unionOb = randPaise(50_000)
             val faOb = randPaise(1_00_000)
-            val stock1Ob = randPaise(25_000)
-            val stock2Ob = randPaise(10_000, allowZero = true)
+            val stock1Ob = if (forceZeroProfitYear) Money.ofRupees(10_000) else randPaise(25_000)
+            val stock2Ob = if (forceZeroProfitYear) Money.ofRupees(5_000) else randPaise(10_000, allowZero = true)
+            val closingStockVal = if (forceZeroProfitYear) stock1Ob + stock2Ob else randPaise(25_000)
 
             val scOb = randPaise(80_000)
             val resOb = randPaise(1_00_000)
             val credOb = randPaise(40_000)
-            val sch2Ob = randPaise(10_000)
+            val sch2Ob = if (forceZeroProfitYear) Money.ofRupees(1_000) else randPaise(10_000)
             val totalObAssets = cashOb + bankOb + fd1Ob + fd2Ob + unionOb + faOb + stock1Ob + stock2Ob
             val fixedLiab = scOb + resOb + credOb + sch2Ob
             val (upOb, accLossOb) = if (totalObAssets >= fixedLiab) {
@@ -124,24 +130,39 @@ class PropertyAccountingTest {
                 Money.ZERO to (fixedLiab - totalObAssets)
             }
 
-            // Force loss year on ~30% of cases (high purchase & expenses, lower sales)
-            val forceLossYear = caseIndex % 3 == 0
-            val cowPurchase = if (forceLossYear) randPaise(8_00_000) + Money.ofRupees(5_00_000) else randPaise(5_00_000)
-            val bufPurchase = randPaise(2_00_000)
-            val localSale = if (forceLossYear) randPaise(50_000) else randPaise(1_00_000)
-            val unionCowSale = if (forceLossYear) randPaise(2_00_000) else randPaise(5_00_000)
-            val unionBufSale = if (forceLossYear) randPaise(80_000) else randPaise(2_00_000)
-            val staffFreeSale = randPaise(5_000, allowZero = true)
-            val extraMilkSaleAmt = randPaise(10_000, allowZero = true)
+            // Force loss year (~32%) and exact zero-profit breakeven year (caseIndex % 50 == 2)
+            val cowPurchase = when {
+                forceZeroProfitYear -> Money.ofRupees(2_00_000)
+                forceLossYear -> randPaise(8_00_000) + Money.ofRupees(5_00_000)
+                else -> randPaise(5_00_000)
+            }
+            val bufPurchase = if (forceZeroProfitYear) Money.ofRupees(50_000) else randPaise(2_00_000)
+            val localSale = when {
+                forceZeroProfitYear -> Money.ofRupees(25_000)
+                forceLossYear -> randPaise(50_000)
+                else -> randPaise(1_00_000)
+            }
+            val unionCowSale = when {
+                forceZeroProfitYear -> Money.ofRupees(1_50_000)
+                forceLossYear -> randPaise(2_00_000)
+                else -> randPaise(5_00_000)
+            }
+            val unionBufSale = when {
+                forceZeroProfitYear -> Money.ofRupees(80_000)
+                forceLossYear -> randPaise(80_000)
+                else -> randPaise(2_00_000)
+            }
+            val staffFreeSale = if (forceZeroProfitYear) Money.ZERO else randPaise(5_000, allowZero = true)
+            val extraMilkSaleAmt = if (forceZeroProfitYear) Money.ZERO else randPaise(10_000, allowZero = true)
             val unionPending = randPaise(60_000, allowZero = true)
 
             val dLy = randPaise(5_000, allowZero = true)
             val aLy = randPaise(2_000, allowZero = true)
             val dCyFeed = randPaise(30_000)
-            val dCyAnna = randPaise(10_000)
+            val dCyAnna = if (forceZeroProfitYear) Money.ofRupees(110) else randPaise(10_000)
             val dCyTds = randPaise(3_000)
-            val dCyLn2 = randPaise(4_000)
-            val dCyCustomSplit = randPaise(7_000, allowZero = true)
+            val dCyLn2 = if (forceZeroProfitYear) Money.ofRupees(3_000) else randPaise(4_000)
+            val dCyCustomSplit = if (forceZeroProfitYear) Money.ofRupees(80) else randPaise(7_000, allowZero = true)
             val aCyBmc = randPaise(15_000)
             val dPd = randPaise(4_000, allowZero = true)
             val aPd = randPaise(1_500, allowZero = true)
@@ -151,8 +172,18 @@ class PropertyAccountingTest {
                     ((unionCowSale + unionBufSale) - (dCyFeed + dCyAnna + dCyTds + dCyLn2 + dCyCustomSplit) + aCyBmc) -
                     (unionPending - dPd + aPd)
 
-            val salaryPaid = randPaise(40_000) + Money.ofRupees(10_000)
-            val errorReversal = Money(minOf(salaryPaid.paise, rng.nextLong(100L, 5_000_00L)))
+            val canWeldingPaid = if (forceZeroProfitYear) Money.ofRupees(2_000) else randPaise(3_000)
+            val salaryPaid = if (forceZeroProfitYear) Money.ofRupees(20_000) else randPaise(40_000) + Money.ofRupees(10_000)
+            val otherExpPaid = if (forceZeroProfitYear) Money.ZERO else randPaise(2_500)
+            val bankCommPaid = if (forceZeroProfitYear) Money.ZERO else randPaise(500, allowZero = true)
+            val bankOtherPaid = if (forceZeroProfitYear) Money.ZERO else randPaise(400)
+            val errorReversal = if (forceZeroProfitYear) Money.ZERO else Money(minOf(salaryPaid.paise, rng.nextLong(100L, 5_000_00L)))
+            val sch2Due = if (forceZeroProfitYear) Money.ofRupees(2_000) else randPaise(8_000, allowZero = true)
+            val otherIncAmt = if (forceZeroProfitYear) Money.ofRupees(10_000) else randPaise(1_000)
+            val bankIntAmt = if (forceZeroProfitYear) Money.ofRupees(10_000) else randPaise(5_000)
+            val sch3Due = if (forceZeroProfitYear) Money.ofRupees(2_000) else randPaise(2_000, allowZero = true)
+            val depreciationAmt = if (forceZeroProfitYear) Money.ofRupees(500) else randPaise(5_000)
+            val otherProvisionsAmt = if (forceZeroProfitYear) Money.ofRupees(440) else randPaise(2_000, allowZero = true)
 
             // Force negative creditor or debtor on some cases to test Check #9
             val forceNegativeParty = caseIndex % 4 == 1
@@ -170,7 +201,11 @@ class PropertyAccountingTest {
                 emptyList()
             }
 
-            val extraCounterTarget = MilkSaleCounterTarget.entries[caseIndex % MilkSaleCounterTarget.entries.size]
+            val extraCounterTarget = if (forceZeroProfitYear) {
+                MilkSaleCounterTarget.CASH_DAYBOOK
+            } else {
+                MilkSaleCounterTarget.entries[caseIndex % MilkSaleCounterTarget.entries.size]
+            }
             val extraCounterHeadId = when (extraCounterTarget) {
                 MilkSaleCounterTarget.DEBTOR_SCH5 -> h(SystemHeadKeys.SCH5_MEMBER_ADVANCE)
                 MilkSaleCounterTarget.EXPENSE_SCH2 -> otherExpHead.id
@@ -213,20 +248,20 @@ class PropertyAccountingTest {
                 ),
                 dayBookEntries = listOf(
                     DayBookEntry("db1", yearId, DayBookPart.RECEIPT, DayBookCategory.R1A_SHARE_CAPITAL_RECEIVED, h(SystemHeadKeys.SHARE_CAPITAL), amount = randPaise(10_000, allowZero = true)),
-                    DayBookEntry("db2", yearId, DayBookPart.RECEIPT, DayBookCategory.R1B_DIRECT_INCOME_MISC, otherIncHead.id, amount = randPaise(1_000)),
+                    DayBookEntry("db2", yearId, DayBookPart.RECEIPT, DayBookCategory.R1B_DIRECT_INCOME_MISC, otherIncHead.id, amount = otherIncAmt),
                     DayBookEntry("db2c", yearId, DayBookPart.RECEIPT, DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED, h(SystemHeadKeys.SCH5_CATTLE_FEED), amount = cattleFeedCollected),
-                    DayBookEntry("db3", yearId, DayBookPart.PAYMENT, DayBookCategory.P2A_TRADE_EXPENSE, h(SystemHeadKeys.SCH1_CAN_WELDING), amount = randPaise(3_000)),
+                    DayBookEntry("db3", yearId, DayBookPart.PAYMENT, DayBookCategory.P2A_TRADE_EXPENSE, h(SystemHeadKeys.SCH1_CAN_WELDING), amount = canWeldingPaid),
                     DayBookEntry("db4", yearId, DayBookPart.PAYMENT, DayBookCategory.P2B_EC_EXPENSE, h(SystemHeadKeys.SCH2_SALARY), amount = salaryPaid),
-                    DayBookEntry("db4o", yearId, DayBookPart.PAYMENT, DayBookCategory.P2_OTHER, otherExpHead.id, ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, amount = randPaise(2_500)),
+                    DayBookEntry("db4o", yearId, DayBookPart.PAYMENT, DayBookCategory.P2_OTHER, otherExpHead.id, ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, amount = otherExpPaid),
                     DayBookEntry("db5", yearId, DayBookPart.PAYMENT, DayBookCategory.P2D_SUNDRY_CREDITOR_PAID, h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), amount = milkDisbursed),
                     DayBookEntry("db6", yearId, DayBookPart.PAYMENT, DayBookCategory.P2J_FIXED_ASSET_PURCHASED, h(SystemHeadKeys.FIXED_ASSETS), amount = randPaise(10_000, allowZero = true)),
                 ),
                 bankEntries = listOf(
                     BankEntry("bk1", yearId, BankSide.DEBIT, BankCategory.D_CASH_WITHDRAWN, h(SystemHeadKeys.SHARE_CAPITAL), amount = randPaise(3_00_000)),
-                    BankEntry("bk2", yearId, BankSide.DEBIT, BankCategory.D_BANK_COMMISSION, h(SystemHeadKeys.SCH2_BANK_COMMISSION), amount = randPaise(500, allowZero = true)),
-                    BankEntry("bk2o", yearId, BankSide.DEBIT, BankCategory.D_OTHER, otherExpHead.id, ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, randPaise(400)),
+                    BankEntry("bk2", yearId, BankSide.DEBIT, BankCategory.D_BANK_COMMISSION, h(SystemHeadKeys.SCH2_BANK_COMMISSION), amount = bankCommPaid),
+                    BankEntry("bk2o", yearId, BankSide.DEBIT, BankCategory.D_OTHER, otherExpHead.id, ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, bankOtherPaid),
                     BankEntry("bk3", yearId, BankSide.CREDIT, BankCategory.C_UNION_BILL_PAYMENT, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), amount = expectedUnionCash),
-                    BankEntry("bk4", yearId, BankSide.CREDIT, BankCategory.C_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), amount = randPaise(5_000)),
+                    BankEntry("bk4", yearId, BankSide.CREDIT, BankCategory.C_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), amount = bankIntAmt),
                     BankEntry("bk5", yearId, BankSide.CREDIT, BankCategory.C_PAYMENT_RETURNED_ERROR, h(SystemHeadKeys.SCH2_SALARY), ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, errorReversal),
                     BankEntry("bk6", yearId, BankSide.CREDIT, BankCategory.C_CASH_DEPOSIT, h(SystemHeadKeys.SHARE_CAPITAL), amount = randPaise(50_000, allowZero = true)),
                 ),
@@ -244,20 +279,20 @@ class PropertyAccountingTest {
                     UnionLine("ul9", yearId, UnionSection.PENDING, UnionDirection.ADDITION, UnionLineCategory.ADD_BMC_HONORARIUM, h(SystemHeadKeys.SCH4_BMC_HONORARIUM), aPd),
                 ),
                 scheduleInputs = listOf(
-                    ScheduleInput("si1", yearId, ScheduleId.SCH_2_EC_EXPENSES, h(SystemHeadKeys.SCH2_SALARY), ScheduleColumn.COL_B_YEAR_END_DUE, randPaise(8_000, allowZero = true)),
-                    ScheduleInput("si2", yearId, ScheduleId.SCH_3_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), ScheduleColumn.COL_B_YEAR_END_DUE, randPaise(2_000, allowZero = true)),
+                    ScheduleInput("si1", yearId, ScheduleId.SCH_2_EC_EXPENSES, h(SystemHeadKeys.SCH2_SALARY), ScheduleColumn.COL_B_YEAR_END_DUE, sch2Due),
+                    ScheduleInput("si2", yearId, ScheduleId.SCH_3_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), ScheduleColumn.COL_B_YEAR_END_DUE, sch3Due),
                 ),
                 schedule6Rows = sch6Mix,
                 stockItems = listOf(
                     StockItem("st1", yearId, h(SystemHeadKeys.SCH5_CATTLE_FEED), "Cattle feed", "கால்நடைத் தீவனம்", 1000L, stock1Ob, stock1Ob, isOverrideValue = true, isOpening = true),
                     StockItem("st2", yearId, h(SystemHeadKeys.SCH5_MINERAL_MIXTURE), "Mineral mixture", "தாது உப்புக் கலவை", 500L, stock2Ob, stock2Ob, isOverrideValue = true, isOpening = true),
-                    StockItem("st3", yearId, h(SystemHeadKeys.SCH5_CATTLE_FEED), "Cattle feed", "கால்நடைத் தீவனம்", 1200L, randPaise(25_000), randPaise(25_000), isOverrideValue = true, isOpening = false),
+                    StockItem("st3", yearId, h(SystemHeadKeys.SCH5_CATTLE_FEED), "Cattle feed", "கால்நடைத் தீவனம்", 1200L, closingStockVal, closingStockVal, isOverrideValue = true, isOpening = false),
                 ),
                 fixedDeposits = listOf(
                     FixedDeposit("fd1", yearId, h(SystemHeadKeys.SCH8_FIXED_DEPOSIT), "SBI", "FD-A-$caseIndex", fd1Ob, randPaise(20_000, allowZero = true), randPaise(10_000, allowZero = true)),
                     FixedDeposit("fd2", yearId, h(SystemHeadKeys.SCH8_FIXED_DEPOSIT), "DCCB", "FD-B-$caseIndex", fd2Ob, randPaise(15_000), Money.ZERO),
                 ),
-                manualAdjustments = ManualAdjustments(yearId, depreciation = randPaise(5_000), otherProvisions = randPaise(2_000, allowZero = true)),
+                manualAdjustments = ManualAdjustments(yearId, depreciation = depreciationAmt, otherProvisions = otherProvisionsAmt),
                 confirmations = emptyList(),
             )
 
@@ -268,7 +303,13 @@ class PropertyAccountingTest {
             assertEquals(firstRun.dayBookCashCb, firstRun.bsAssets.first { it.lineKey == StatementLineKeys.BS_ASSET_CASH_IN_HAND }.currentAmount)
             assertEquals(firstRun.bankCb, firstRun.bsAssets.first { it.lineKey == StatementLineKeys.BS_ASSET_CASH_AT_BANK }.currentAmount)
 
+            if (firstRun.netProfit.isPositive) profitYearsSeen++
             if (firstRun.netLoss.isPositive) lossYearsSeen++
+            if (firstRun.netProfit.isZero && firstRun.netLoss.isZero) zeroProfitYearsSeen++
+            if (forceZeroProfitYear) {
+                assertEquals(Money.ZERO, firstRun.netProfit, "Case $caseIndex should have 0 netProfit")
+                assertEquals(Money.ZERO, firstRun.netLoss, "Case $caseIndex should have 0 netLoss")
+            }
             if (caseHadZero) zeroAmountCasesSeen++
             if (input.bankEntries.any { it.category == BankCategory.C_PAYMENT_RETURNED_ERROR && it.amount.isPositive }) {
                 bankErrorReversalsSeen++
@@ -303,13 +344,16 @@ class PropertyAccountingTest {
 
         println(
             "PropertyAccountingTest ($NUM_CASES cases, seed=$BASE_SEED): " +
-                "lossYears=$lossYearsSeen, negativeParties=$negativePartiesSeen, " +
+                "profitYears=$profitYearsSeen, lossYears=$lossYearsSeen, zeroProfitYears=$zeroProfitYearsSeen, " +
+                "negativeParties=$negativePartiesSeen, " +
                 "zeroAmountCases=$zeroAmountCasesSeen (zeroEntries=$zeroAmountsSeen), " +
                 "bankErrorReversals=$bankErrorReversalsSeen, sch6RetainedPayableMixes=$sch6MixesSeen, " +
                 "multiFdCases=$multiFdCasesSeen, openingStockCases=$openingStockCasesSeen, " +
                 "othersHeadCases=$othersHeadCasesSeen",
         )
+        assertTrue(profitYearsSeen > 0, "Generator must produce profit years")
         assertTrue(lossYearsSeen > 0, "Generator must produce loss years")
+        assertTrue(zeroProfitYearsSeen > 0, "Generator must produce exact zero-profit breakeven years")
         assertTrue(negativePartiesSeen > 0, "Generator must produce negative debtors/creditors")
         assertTrue(zeroAmountsSeen > 0, "Generator must include zero-amount entries")
         assertTrue(bankErrorReversalsSeen > 0, "Generator must cover bank error reversals")
