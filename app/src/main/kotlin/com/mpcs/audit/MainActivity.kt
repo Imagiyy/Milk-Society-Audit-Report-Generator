@@ -1,22 +1,38 @@
 package com.mpcs.audit
 
+import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.security.AppLockSessionState
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.SourceScreen
+import com.mpcs.audit.core.ui.R as UiR
 import com.mpcs.audit.core.ui.components.WorkspaceSection
+import com.mpcs.audit.core.ui.locale.AppLocaleManager
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
 import com.mpcs.audit.core.ui.theme.MilkAuditTheme
 import com.mpcs.audit.feature.bank.BankScreen
@@ -28,6 +44,7 @@ import com.mpcs.audit.feature.report.ReportExportScreen
 import com.mpcs.audit.feature.schedules.SchedulesScreen
 import com.mpcs.audit.feature.schedules.StockAndManualScreen
 import com.mpcs.audit.feature.society.GlossaryReviewScreen
+import com.mpcs.audit.feature.society.LockGateScreen
 import com.mpcs.audit.feature.society.SettingsAndAssumptionsScreen
 import com.mpcs.audit.feature.society.SocietyListScreen
 import com.mpcs.audit.feature.society.SocietyListViewModel
@@ -36,6 +53,9 @@ import com.mpcs.audit.feature.society.YearWorkspaceScreen
 import com.mpcs.audit.feature.statements.StatementsScreen
 import com.mpcs.audit.feature.union.UnionCalculationScreen
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 private object Routes {
     const val SOCIETIES = "societies"
@@ -91,6 +111,81 @@ private object Routes {
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    @Inject
+    lateinit var repository: AuditRepository
+
+    @Inject
+    lateinit var appLockSessionState: AppLockSessionState
+
+    private val lockCheckReady = MutableStateFlow(false)
+    private var coldStartEvaluated = false
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val settings = repository.getOrCreateSettings(AppLocaleManager.defaultLanguageFromSystem())
+            val hasPin = repository.hasPinConfigured()
+            applyFlagSecure(settings.hideInRecents)
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (!coldStartEvaluated) {
+                coldStartEvaluated = true
+                appLockSessionState.evaluateColdStart(settings.appLockEnabled, hasPin)
+            } else {
+                appLockSessionState.evaluateResume(
+                    nowElapsedMs = nowElapsed,
+                    appLockEnabled = settings.appLockEnabled,
+                    hasPin = hasPin,
+                    timeoutSeconds = settings.lockTimeoutSeconds,
+                )
+            }
+            lockCheckReady.value = true
+        }
+    }
+
+    override fun onStop() {
+        appLockSessionState.markBackgrounded(SystemClock.elapsedRealtime())
+        super.onStop()
+    }
+
+    private fun applyFlagSecure(hideInRecents: Boolean) {
+        if (hideInRecents) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    private fun isBiometricSupported(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val bm = getSystemService(BiometricManager::class.java)
+            @Suppress("DEPRECATION")
+            bm?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+        }
+    }
+
+    private fun launchBiometricUnlock() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        runCatching {
+            val prompt = BiometricPrompt.Builder(this)
+                .setTitle(getString(UiR.string.lock_gate_title))
+                .setSubtitle(getString(UiR.string.lock_gate_subtitle))
+                .setNegativeButton(getString(UiR.string.cancel), mainExecutor) { _, _ -> }
+                .build()
+            prompt.authenticate(
+                CancellationSignal(),
+                mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+                        appLockSessionState.unlock()
+                    }
+                },
+            )
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -99,12 +194,35 @@ class MainActivity : AppCompatActivity() {
                 val navController = rememberNavController()
                 val rootSettingsVm: SocietyListViewModel = hiltViewModel()
                 val settings by rootSettingsVm.settings.collectAsStateWithLifecycle()
+                val hasPin by repository.observeHasPinConfigured().collectAsStateWithLifecycle(initialValue = false)
+                val isAppLocked by appLockSessionState.isLocked.collectAsStateWithLifecycle()
+                val isLockReady by lockCheckReady.collectAsStateWithLifecycle()
+
+                LaunchedEffect(settings.hideInRecents) {
+                    applyFlagSecure(settings.hideInRecents)
+                }
+
+                LaunchedEffect(settings.appLockEnabled, hasPin) {
+                    if (!settings.appLockEnabled || !hasPin) {
+                        appLockSessionState.unlock()
+                    }
+                }
 
                 fun navigateSection(section: WorkspaceSection, yearId: String) {
                     navController.navigate(Routes.sectionRoute(section, yearId)) { launchSingleTop = true }
                 }
 
                 CompositionLocalProvider(LocalAppLanguage provides settings.appLanguage) {
+                    if (!isLockReady) {
+                        Surface(modifier = Modifier.fillMaxSize()) {}
+                    } else if (isAppLocked && settings.appLockEnabled && hasPin) {
+                        LockGateScreen(
+                            biometricAvailable = settings.biometricEnabled && isBiometricSupported(),
+                            onVerifyPin = { pin -> repository.verifyAppPin(pin) },
+                            onUnlock = { appLockSessionState.unlock() },
+                            onUseBiometric = { launchBiometricUnlock() },
+                        )
+                    } else {
                     NavHost(
                         navController = navController,
                         startDestination = Routes.SOCIETIES,
@@ -382,6 +500,7 @@ class MainActivity : AppCompatActivity() {
                                 onBack = { navController.popBackStack() },
                             )
                         }
+                    }
                     }
                 }
             }

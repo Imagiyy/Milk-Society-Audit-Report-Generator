@@ -2,6 +2,7 @@ package com.mpcs.audit
 
 import android.app.Application
 import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.export.ReportCacheStorage
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +21,8 @@ class AuditApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
-            // Non-blocking integrity check on launch (Section 15)
+            // Prune temporary exported PDF/XLSX files older than 24h and verify DB integrity
+            ReportCacheStorage.deleteExpiredExports(this@AuditApplication)
             repository.checkDatabaseIntegrity()
         }
     }

@@ -96,6 +96,8 @@ fun AppSettingsEntity.toDomain() = AppSettings(
     hasCompletedLanguageOnboarding = hasCompletedLanguageOnboarding,
     appLockEnabled = appLockEnabled,
     biometricEnabled = biometricEnabled,
+    lockTimeoutSeconds = lockTimeoutSeconds,
+    hideInRecents = hideInRecents,
     defaultAssumptions = dataJson.decodeFromString(AccountingAssumptions.serializer(), defaultAssumptionsJson),
 )
 
@@ -110,6 +112,8 @@ fun AppSettings.toEntity(pinHash: String? = null) = AppSettingsEntity(
     appLockEnabled = appLockEnabled,
     pinHash = pinHash,
     biometricEnabled = biometricEnabled,
+    lockTimeoutSeconds = lockTimeoutSeconds,
+    hideInRecents = hideInRecents,
     defaultAssumptionsJson = dataJson.encodeToString(AccountingAssumptions.serializer(), defaultAssumptions),
 )
 

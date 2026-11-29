@@ -1,0 +1,356 @@
+package com.mpcs.audit.core.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import com.mpcs.audit.core.data.backup.InvalidMsarException
+import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.backup.MsarManifest
+import com.mpcs.audit.core.data.backup.RestoreConflictMode
+import com.mpcs.audit.core.data.db.AuditDatabase
+import com.mpcs.audit.core.data.mapper.dataJson
+import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.security.AppLockSessionState
+import com.mpcs.audit.core.data.security.LockTimeoutEvaluator
+import com.mpcs.audit.core.data.security.PinHasher
+import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
+import com.mpcs.audit.core.data.usecase.CloseYearBlockedException
+import com.mpcs.audit.core.engine.AuditEngine
+import com.mpcs.audit.core.engine.CheckIds
+import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
+import com.mpcs.audit.core.model.domain.AuditYearStatus
+import com.mpcs.audit.core.model.domain.BankCategory
+import com.mpcs.audit.core.model.domain.BankEntry
+import com.mpcs.audit.core.model.domain.BankSide
+import com.mpcs.audit.core.model.domain.CheckStatus
+import com.mpcs.audit.core.model.domain.DayBookCategory
+import com.mpcs.audit.core.model.domain.DayBookEntry
+import com.mpcs.audit.core.model.domain.DayBookPart
+import com.mpcs.audit.core.model.domain.FixedDeposit
+import com.mpcs.audit.core.model.domain.ManualAdjustments
+import com.mpcs.audit.core.model.domain.MilkPurchase
+import com.mpcs.audit.core.model.domain.MilkSale
+import com.mpcs.audit.core.model.domain.MilkSaleType
+import com.mpcs.audit.core.model.domain.OpeningKind
+import com.mpcs.audit.core.model.domain.PortableAuditBundle
+import com.mpcs.audit.core.model.domain.PriorStatementType
+import com.mpcs.audit.core.model.domain.Sch6EntryMode
+import com.mpcs.audit.core.model.domain.Sch6HeadType
+import com.mpcs.audit.core.model.domain.Schedule6Row
+import com.mpcs.audit.core.model.domain.ScheduleColumn
+import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.StockItem
+import com.mpcs.audit.core.model.domain.SystemHeadKeys
+import com.mpcs.audit.core.model.domain.SystemHeadSeeds
+import com.mpcs.audit.core.model.domain.UnionDirection
+import com.mpcs.audit.core.model.domain.UnionLine
+import com.mpcs.audit.core.model.domain.UnionLineCategory
+import com.mpcs.audit.core.model.domain.UnionSection
+import com.mpcs.audit.core.model.types.BasisPoints
+import com.mpcs.audit.core.model.types.Litres
+import com.mpcs.audit.core.model.types.Money
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class Phase5DataFlowTest {
+
+    private lateinit var context: Context
+    private lateinit var db: AuditDatabase
+    private lateinit var repository: AuditRepository
+    private lateinit var backupManager: MsarBackupManager
+    private lateinit var useCases: AuditWorkspaceUseCases
+
+    @Before
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        File(context.filesDir, "rolling_backups").deleteRecursively()
+        db = Room.inMemoryDatabaseBuilder(context, AuditDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = AuditRepository(db)
+        backupManager = MsarBackupManager(context, db, repository)
+        useCases = AuditWorkspaceUseCases(db, repository, backupManager)
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private suspend fun populateBalancedYear(societyId: String, yearId: String) {
+        fun h(key: String) = SystemHeadSeeds.deterministicHeadId(societyId, key)
+
+        // Balanced O/B: Cash 20k + Bank 100k + Union 10k + FA 50k + FD 80k = 2,60,000
+        // Liab O/B: SC 60k + UP 70k + Reserve 90k + Cred 20k + Prov 10k + OtherLiab 10k = 2,60,000
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.CASH_OB, Money.ofRupees(20_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.BANK_OB, Money.ofRupees(1_00_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.FIXED_ASSETS_OB, Money.ofRupees(50_000))
+        useCases.upsertHeadOpeningBalance(null, yearId, OpeningKind.SCH5_DEBTOR_OB, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), Money.ofRupees(10_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.SHARE_CAPITAL_OB, Money.ofRupees(60_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.UNDIVIDED_PROFIT_OB, Money.ofRupees(70_000))
+        useCases.upsertHeadOpeningBalance(null, yearId, OpeningKind.SCH7_RESERVE_OB, h(SystemHeadKeys.SCH7_RESERVE_FUND), Money.ofRupees(90_000))
+        useCases.upsertHeadOpeningBalance(null, yearId, OpeningKind.SCH4_CREDITOR_OB, h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), Money.ofRupees(20_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.PROVISIONS_OB, Money.ofRupees(10_000))
+        useCases.saveScalarOpeningBalance(yearId, OpeningKind.OTHER_LIABILITIES_OB, Money.ofRupees(10_000))
+        useCases.saveFixedDeposit(
+            FixedDeposit("fd-1", yearId, h(SystemHeadKeys.SCH8_FIXED_DEPOSIT), "DCCB", "FD-100", Money.ofRupees(80_000), Money.ofRupees(15_000), Money.ZERO),
+        )
+
+        useCases.saveMilkPurchase(
+            MilkPurchase("mp-1", yearId, h(SystemHeadKeys.MILK_PURCHASE_COW), h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), Litres(5_000_00L), Money.ofRupees(1_80_000)),
+        )
+        useCases.saveMilkSale(
+            MilkSale("ms-local", yearId, MilkSaleType.LOCAL, h(SystemHeadKeys.MILK_SALE_LOCAL), litres = Litres(500_00L), amount = Money.ofRupees(22_000)),
+        )
+        useCases.saveMilkSale(
+            MilkSale("ms-union", yearId, MilkSaleType.UNION_COW, h(SystemHeadKeys.MILK_SALE_UNION_COW), litres = Litres(4_500_00L), amount = Money.ofRupees(2_00_000)),
+        )
+        // Union: O/B 10,000 + Sales 2,00,000 - Feed 12,000 - Pending 15,000 = 1,83,000
+        useCases.saveUnionPendingDue(yearId, Money.ofRupees(15_000))
+        useCases.saveUnionLine(
+            UnionLine("ul-feed", yearId, UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, h(SystemHeadKeys.SCH5_CATTLE_FEED), Money.ofRupees(12_000)),
+        )
+        useCases.saveBankEntry(
+            BankEntry("bk-uni", yearId, BankSide.CREDIT, BankCategory.C_UNION_BILL_PAYMENT, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), amount = Money.ofRupees(1_83_000)),
+        )
+        useCases.saveBankEntry(
+            BankEntry("bk-int", yearId, BankSide.CREDIT, BankCategory.C_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), amount = Money.ofRupees(4_000)),
+        )
+        // Withdraw ₹1,70,000 cash from Bank for milk disbursements so Cash C/B stays positive
+        useCases.saveBankEntry(
+            BankEntry("bk-cash-wd", yearId, BankSide.DEBIT, BankCategory.D_CASH_WITHDRAWN, h(SystemHeadKeys.SHARE_CAPITAL), amount = Money.ofRupees(1_70_000)),
+        )
+        useCases.saveDayBookEntry(
+            DayBookEntry("db-sal", yearId, DayBookPart.PAYMENT, DayBookCategory.P2B_EC_EXPENSE, h(SystemHeadKeys.SCH2_SALARY), amount = Money.ofRupees(14_000)),
+        )
+        useCases.saveDayBookEntry(
+            DayBookEntry("db-milkpay", yearId, DayBookPart.PAYMENT, DayBookCategory.P2D_SUNDRY_CREDITOR_PAID, h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), amount = Money.ofRupees(1_70_000)),
+        )
+        useCases.saveScheduleDueColB(yearId, ScheduleId.SCH_2_EC_EXPENSES, h(SystemHeadKeys.SCH2_SALARY), Money.ofRupees(1_500))
+        useCases.saveSchedule6Row(
+            Schedule6Row("s6-res", yearId, h(SystemHeadKeys.SCH6_RESERVE_FUND), Sch6EntryMode.PERCENT, BasisPoints(2500L).value, Sch6HeadType.RETAINED),
+        )
+        useCases.saveSchedule6Row(
+            Schedule6Row("s6-bonus", yearId, h(SystemHeadKeys.SCH6_MEMBERS_BONUS), Sch6EntryMode.AMOUNT, Money.ofRupees(5_000).paise, Sch6HeadType.PAYABLE),
+        )
+        useCases.saveStockItem(
+            StockItem("st-close", yearId, h(SystemHeadKeys.SCH5_CATTLE_FEED), "Cattle feed", "கால்நடைத் தீவனம்", 100_00L, Money.ofRupees(4_000), Money.ofRupees(4_000), isOverrideValue = true, isOpening = false),
+        )
+        useCases.saveManualAdjustments(
+            ManualAdjustments(yearId, depreciation = Money.ofRupees(3_000), otherProvisions = Money.ofRupees(1_200), otherLiabilities = Money.ZERO),
+        )
+    }
+
+    @Test
+    fun `close year blocks when checks fail, locks and carries forward all balances and statements cleanly passing Check 7, and supports reopen diff preview`() = runBlocking {
+        val soc = repository.createSociety("TPD 501", "Carry Forward MPCS", "முன்னெடுப்பு சங்கம்")
+        val y1 = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+
+        // Unbalanced initially -> close must throw CloseYearBlockedException and leave year DRAFT
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money.ofRupees(5_000))
+        var blocked = false
+        try {
+            useCases.closeYearAndCarryForward(y1.id)
+        } catch (_: CloseYearBlockedException) {
+            blocked = true
+        }
+        assertTrue(blocked)
+        assertFalse(repository.observeYear(y1.id).first()!!.isLocked)
+
+        // Complete valid Year N dataset
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money.ZERO)
+        populateBalancedYear(soc.id, y1.id)
+
+        val closeRes = try {
+            useCases.closeYearAndCarryForward(y1.id)
+        } catch (ex: CloseYearBlockedException) {
+            val fails = ex.checkReport.items.filter { it.status == CheckStatus.FAIL }.joinToString { "${it.checkId}:${it.messageEn}" }
+            throw AssertionError("Unexpected CloseYearBlockedException: $fails", ex)
+        }
+        assertEquals(AuditYearStatus.CLOSED, closeRes.closedYear.status)
+        assertTrue(closeRes.rollingBackupCreated)
+        assertEquals("2025-26", closeRes.targetYear.label)
+        assertEquals("2025-04-01", closeRes.targetYear.startDateIso)
+        assertEquals("2026-03-31", closeRes.targetYear.endDateIso)
+        assertEquals(y1.id, closeRes.targetYear.carriedForwardFromYearId)
+
+        // Inspect closed N closing vs opened N+1 opening + comparatives + Check #7
+        val nResult = AuditEngine.compute(repository.loadAuditInput(y1.id))
+        val n1Input = repository.loadAuditInput(closeRes.targetYear.id)
+        val n1Result = AuditEngine.compute(n1Input)
+
+        val chk7 = n1Result.checkReport.items.first { it.checkId == CheckIds.CHK_7_OPENING_AGREE }
+        assertEquals(chk7.messageEn, CheckStatus.PASS, chk7.status)
+
+        // Once N+1 records Bank receipt of last year's pending Union bill (₹15,000), Check #5 and Check #6 (BS balance) also pass!
+        useCases.saveBankEntry(
+            BankEntry(
+                id = "bk-n1-last-yr-union",
+                yearId = closeRes.targetYear.id,
+                side = BankSide.CREDIT,
+                category = BankCategory.C_UNION_BILL_PAYMENT,
+                headId = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH5_UNION_MILK_SALES),
+                amount = Money.ofRupees(15_000),
+            ),
+        )
+        val n1Settled = AuditEngine.compute(repository.loadAuditInput(closeRes.targetYear.id))
+        val chk5 = n1Settled.checkReport.items.first { it.checkId == CheckIds.CHK_5_UNION_RECEIPT }
+        val chk6 = n1Settled.checkReport.items.first { it.checkId == CheckIds.CHK_6_BS_BALANCE }
+        assertEquals(chk5.messageEn, CheckStatus.PASS, chk5.status)
+        assertEquals(chk6.messageEn, CheckStatus.PASS, chk6.status)
+        assertEquals(nResult.dayBookCashCb, n1Input.openingBalances.first { it.kind == OpeningKind.CASH_OB }.amount)
+        assertEquals(nResult.bankCb, n1Input.openingBalances.first { it.kind == OpeningKind.BANK_OB }.amount)
+        assertEquals(Money.ofRupees(95_000), n1Input.fixedDeposits.single().ob)
+        assertEquals(Money.ofRupees(4_000), n1Input.stockItems.single { it.isOpening }.value)
+        assertEquals(Money.ofRupees(1_500), n1Input.openingBalances.first { it.kind == OpeningKind.SCH2_LAST_YEAR_DUE_C }.amount)
+        assertEquals(Money.ofRupees(11_200), n1Input.openingBalances.first { it.kind == OpeningKind.PROVISIONS_OB }.amount)
+        assertEquals(Money.ofRupees(10_000), n1Input.openingBalances.first { it.kind == OpeningKind.OTHER_LIABILITIES_OB }.amount)
+
+        // All 8 comparative statement types must be saved in N+1
+        val priorTypes = n1Input.priorYearStatements.map { it.statementType }.toSet()
+        assertEquals(PriorStatementType.entries.toSet(), priorTypes)
+        assertEquals(nResult.grossProfit, n1Result.tradingExpenditure.first { it.lineKey == "tr_gross_profit" }.priorAmount)
+        assertEquals(nResult.netProfit, n1Result.plExpenditure.first { it.lineKey == "pl_net_profit" }.priorAmount)
+
+        // Re-running preview when nothing changed shows 0 diffs
+        val idempotentPreview = useCases.previewCloseAndCarryForward(y1.id)
+        assertTrue(idempotentPreview.requiresDiffConfirm)
+        assertTrue(idempotentPreview.diffs.isEmpty())
+
+        // Reopen N, change Salary by +₹1,000 -> preview shows diff on Cash & Undivided Profit -> re-close updates N+1 cleanly!
+        repository.setYearStatus(y1.id, AuditYearStatus.DRAFT)
+        val hSal = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH2_SALARY)
+        useCases.saveDayBookEntry(DayBookEntry("db-sal-extra", y1.id, DayBookPart.PAYMENT, DayBookCategory.P2B_EC_EXPENSE, hSal, amount = Money.ofRupees(1_000)))
+
+        val diffPreview = useCases.previewCloseAndCarryForward(y1.id)
+        assertTrue(diffPreview.diffs.any { it.key == "cash" && (it.previousAmount - it.newAmount) == Money.ofRupees(1_000) })
+        assertTrue(diffPreview.diffs.any { it.key == "up" && (it.previousAmount - it.newAmount) == Money.ofRupees(1_000) })
+
+        val recloseRes = useCases.closeYearAndCarryForward(y1.id)
+        val n1After = AuditEngine.compute(repository.loadAuditInput(recloseRes.targetYear.id))
+        assertEquals(CheckStatus.PASS, n1After.checkReport.items.first { it.checkId == CheckIds.CHK_7_OPENING_AGREE }.status)
+    }
+
+    @Test
+    fun `msar validates schemaVersion, detects conflict for overwrite vs copy, keeps 5 rolling backups, and checks integrity`() = runBlocking {
+        assertTrue(repository.checkDatabaseIntegrity())
+        assertEquals(true, repository.databaseIntegrityOk.value)
+
+        val soc = repository.createSociety("TPD 502", "Backup Soc", "காப்பு சங்கம்")
+        val y1 = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money.ofRupees(10_000))
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.SHARE_CAPITAL_OB, Money.ofRupees(10_000))
+
+        val msarOut = ByteArrayOutputStream()
+        val exportedBundle = backupManager.exportYearToMsar(y1.id, msarOut)
+        val validBytes = msarOut.toByteArray()
+
+        // 1. Reject unsupported future schemaVersion = 99
+        val badZipOut = ByteArrayOutputStream()
+        ZipOutputStream(badZipOut).use { zip ->
+            zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_MANIFEST_ENTRY))
+            zip.write(dataJson.encodeToString(MsarManifest.serializer(), MsarManifest(99, soc.code, y1.label, "now")).toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_JSON_ENTRY))
+            zip.write(dataJson.encodeToString(PortableAuditBundle.serializer(), exportedBundle.copy(schemaVersion = 99)).toByteArray())
+            zip.closeEntry()
+        }
+        var schemaRejected = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(badZipOut.toByteArray()))
+        } catch (_: InvalidMsarException) {
+            schemaRejected = true
+        }
+        assertTrue(schemaRejected)
+
+        // 2. Inspect valid archive -> sees conflict with existing year 2024-25
+        val preview = backupManager.inspectMsar(ByteArrayInputStream(validBytes))
+        assertTrue(preview.hasConflict)
+        assertEquals(y1.id, preview.existingYear?.id)
+
+        // Mutate live DB cash to 15,000, then test OVERWRITE_EXISTING restores original 10,000 cleanly in-place
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money.ofRupees(15_000))
+        val overwritten = backupManager.restoreFromPreview(preview, RestoreConflictMode.OVERWRITE_EXISTING)
+        assertEquals(y1.id, overwritten.id)
+        assertEquals(Money.ofRupees(10_000), repository.loadAuditInput(y1.id).openingBalances.first { it.kind == OpeningKind.CASH_OB }.amount)
+
+        // 3. Rolling backups stay capped at 5 even after 7 snapshots
+        repeat(7) {
+            backupManager.createRollingSnapshotForYear(y1.id)
+        }
+        assertEquals(MsarBackupManager.MAX_ROLLING_BACKUPS, backupManager.listRollingBackups().size)
+    }
+
+    @Test
+    fun `PBKDF2 salted PIN hashing, background lock timeout evaluator, and Room v1 to v2 migration work correctly`() = runBlocking {
+        // 1. Distinct salted PBKDF2 hashes per call, constant-time verify
+        val h1 = PinHasher.hashPin("4590")
+        val h2 = PinHasher.hashPin("4590")
+        assertNotEquals(h1, h2)
+        assertTrue(h1.startsWith("pbkdf2_sha256\$${PinHasher.ITERATIONS}\$"))
+        assertTrue(PinHasher.verifyPin("4590", h1))
+        assertFalse(PinHasher.verifyPin("4591", h1))
+
+        repository.setAppPin("2468")
+        assertTrue(repository.hasPinConfigured())
+        assertTrue(repository.verifyAppPin("2468"))
+        assertFalse(repository.verifyAppPin("0000"))
+
+        val session = AppLockSessionState()
+        session.evaluateColdStart(appLockEnabled = true, hasPin = true)
+        assertTrue(session.isLocked.value)
+        session.unlock()
+        assertFalse(session.isLocked.value)
+
+        // Background timeout = 30s
+        assertFalse(LockTimeoutEvaluator.shouldLockOnResume(true, true, lastBackgroundElapsedMs = 10_000L, nowElapsedMs = 35_000L, timeoutSeconds = 30))
+        assertTrue(LockTimeoutEvaluator.shouldLockOnResume(true, true, lastBackgroundElapsedMs = 10_000L, nowElapsedMs = 40_000L, timeoutSeconds = 30))
+        assertTrue(LockTimeoutEvaluator.shouldLockOnResume(true, true, lastBackgroundElapsedMs = 10_000L, nowElapsedMs = 10_100L, timeoutSeconds = 0))
+
+        repository.clearAppPin()
+        assertFalse(repository.hasPinConfigured())
+
+        // 2. Verify Room Migration(1, 2) executes cleanly on an existing v1 database
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            AuditDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory(),
+        )
+        helper.createDatabase("mig-test-db", 1).use { v1 ->
+            v1.execSQL(
+                "INSERT INTO app_settings (id, appLanguageTag, reportLanguageTag, showTamilNumerals, currencyStyle, negativeStyle, hasCompletedLanguageOnboarding, appLockEnabled, pinHash, biometricEnabled, defaultAssumptionsJson) VALUES (1, 'en', 'ta-u-en', 0, 'SYMBOL', 'BRACKETS', 1, 0, NULL, 0, '{}')",
+            )
+        }
+        val migrated = helper.runMigrationsAndValidate("mig-test-db", 2, true, AuditDatabase.MIGRATION_1_2)
+        migrated.query("SELECT lockTimeoutSeconds, hideInRecents FROM app_settings WHERE id = 1").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(30, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+        }
+        migrated.close()
+    }
+}
+

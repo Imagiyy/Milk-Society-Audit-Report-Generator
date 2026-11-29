@@ -33,6 +33,8 @@ data class AppSettingsEntity(
     val appLockEnabled: Boolean,
     val pinHash: String?,
     val biometricEnabled: Boolean,
+    val lockTimeoutSeconds: Int = 30,
+    val hideInRecents: Boolean = false,
     val defaultAssumptionsJson: String,
 )
 

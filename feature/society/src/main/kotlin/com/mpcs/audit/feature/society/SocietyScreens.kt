@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,6 +42,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +57,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,9 +75,15 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mpcs.audit.core.data.backup.MsarRestorePreview
+import com.mpcs.audit.core.data.backup.RestoreConflictMode
+import com.mpcs.audit.core.data.backup.RollingBackupInfo
+import com.mpcs.audit.core.data.usecase.CloseYearPreview
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
 import com.mpcs.audit.core.model.assumptions.Sch6BaseProfitMode
@@ -80,9 +91,11 @@ import com.mpcs.audit.core.model.assumptions.Sch6PercentRoundingMode
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AuditYear
 import com.mpcs.audit.core.model.domain.AuditYearStatus
+import com.mpcs.audit.core.model.domain.CheckReport
 import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.model.domain.Society
 import com.mpcs.audit.core.model.format.CurrencyStyle
+import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.format.NegativeStyle
 import com.mpcs.audit.core.model.glossary.GeneratedGlossary
 import com.mpcs.audit.core.ui.R
@@ -105,6 +118,8 @@ fun SocietyListScreen(
 ) {
     val societies by viewModel.societies.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val databaseIntegrityOk by viewModel.databaseIntegrityOk.collectAsStateWithLifecycle()
+    val pendingMsarPreview by viewModel.pendingMsarPreview.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -114,7 +129,7 @@ fun SocietyListScreen(
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            viewModel.importMsar { context.contentResolver.openInputStream(uri) }
+            viewModel.inspectAndImportMsar { context.contentResolver.openInputStream(uri) }
         }
     }
 
@@ -146,6 +161,7 @@ fun SocietyListScreen(
                     }
                 }
                 is SocietyUiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is SocietyUiEvent.ClosedAndCarriedForward -> Unit
             }
         }
     }
@@ -211,73 +227,100 @@ fun SocietyListScreen(
             }
         },
     ) { padding ->
-        if (societies.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = stringResource(R.string.empty_societies_title), style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.empty_societies_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (databaseIntegrityOk == false) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                ) {
+                    Text(
+                        text = stringResource(R.string.db_integrity_warning),
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(societies, key = { it.id }) { society ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenSociety(society.id) },
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    ) {
-                        Row(
+            if (societies.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = stringResource(R.string.empty_societies_title), style = MaterialTheme.typography.titleLarge)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.empty_societies_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(societies, key = { it.id }) { society ->
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .clickable { onOpenSociety(society.id) },
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = society.code,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                BilingualLabel(
-                                    textEn = society.nameEn,
-                                    textTa = society.nameTa,
-                                    language = LocalAppLanguage.current,
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    editingSociety = society
-                                    showDialog = true
-                                },
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_society))
-                            }
-                            IconButton(onClick = { viewModel.deleteSociety(society.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_society))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = society.code,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    BilingualLabel(
+                                        textEn = society.nameEn,
+                                        textTa = society.nameTa,
+                                        language = LocalAppLanguage.current,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingSociety = society
+                                        showDialog = true
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_society))
+                                }
+                                IconButton(onClick = { viewModel.deleteSociety(society.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete_society))
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingMsarPreview?.let { preview ->
+        MsarConflictDialog(
+            preview = preview,
+            onOverwrite = { viewModel.confirmMsarRestore(RestoreConflictMode.OVERWRITE_EXISTING) },
+            onImportCopy = { viewModel.confirmMsarRestore(RestoreConflictMode.CREATE_NEW_OR_COPY) },
+            onDismiss = { viewModel.dismissMsarPreview() },
+        )
     }
 
     if (showDialog) {
@@ -413,6 +456,8 @@ fun YearListScreen(
     }
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pendingClosePreview by viewModel.pendingClosePreview.collectAsStateWithLifecycle()
+    val blockedCloseReport by viewModel.blockedCloseReport.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -433,12 +478,20 @@ fun YearListScreen(
 
     val backupSuccess = stringResource(R.string.backup_success)
     val backupFail = stringResource(R.string.backup_failed)
+    val closedDoneTemplate = stringResource(R.string.close_year_done_msg)
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
-            if (event is SocietyUiEvent.BackupResult) {
-                snackbarHostState.showSnackbar(
-                    if (event.success) backupSuccess else String.format(backupFail, event.detail.orEmpty()),
-                )
+            when (event) {
+                is SocietyUiEvent.BackupResult -> {
+                    snackbarHostState.showSnackbar(
+                        if (event.success) backupSuccess else String.format(backupFail, event.detail.orEmpty()),
+                    )
+                }
+                is SocietyUiEvent.ClosedAndCarriedForward -> {
+                    snackbarHostState.showSnackbar(String.format(closedDoneTemplate, event.sourceLabel, event.targetLabel))
+                }
+                is SocietyUiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                else -> Unit
             }
         }
     }
@@ -572,7 +625,7 @@ fun YearListScreen(
                                     if (year.status == AuditYearStatus.CLOSED) {
                                         pendingReopenYear = year
                                     } else {
-                                        viewModel.setYearStatus(year.id, AuditYearStatus.CLOSED)
+                                        viewModel.requestCloseYear(year.id)
                                     }
                                 }) {
                                     Icon(
@@ -625,6 +678,23 @@ fun YearListScreen(
                     Text(text = stringResource(R.string.cancel))
                 }
             },
+        )
+    }
+
+    blockedCloseReport?.let { report ->
+        CloseYearBlockedDialog(
+            report = report,
+            language = appLanguage,
+            onDismiss = { viewModel.dismissCloseDialogs() },
+        )
+    }
+
+    pendingClosePreview?.let { preview ->
+        CloseYearDiffPreviewDialog(
+            preview = preview,
+            language = appLanguage,
+            onConfirm = { viewModel.confirmCloseYearFromPreview() },
+            onDismiss = { viewModel.dismissCloseDialogs() },
         )
     }
 }
@@ -825,10 +895,38 @@ fun SettingsAndAssumptionsScreen(
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val activeYear by viewModel.activeYear.collectAsStateWithLifecycle()
+    val hasPinConfigured by viewModel.hasPinConfigured.collectAsStateWithLifecycle()
+    val rollingBackups by viewModel.rollingBackups.collectAsStateWithLifecycle()
+    val pendingRollingPreview by viewModel.pendingRollingPreview.collectAsStateWithLifecycle()
     val assumptions: AccountingAssumptions = activeYear?.assumptions ?: settings.defaultAssumptions
     val locked = activeYear?.isLocked == true
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var showPinDialog by remember { mutableStateOf(false) }
+
+    val pinSavedMsg = stringResource(R.string.pin_saved_msg)
+    val pinRemovedMsg = stringResource(R.string.pin_removed_msg)
+    val restoreOkMsg = stringResource(R.string.restore_success)
+    val backupFailTemplate = stringResource(R.string.backup_failed)
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is SocietyUiEvent.ImportedYear -> snackbarHostState.showSnackbar(restoreOkMsg)
+                is SocietyUiEvent.BackupResult -> {
+                    if (!event.success) {
+                        snackbarHostState.showSnackbar(String.format(backupFailTemplate, event.detail.orEmpty()))
+                    }
+                }
+                is SocietyUiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                else -> Unit
+            }
+        }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -1042,6 +1140,144 @@ fun SettingsAndAssumptionsScreen(
             }
 
             item {
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = stringResource(R.string.security_section_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_lock_enable_label),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.appLockEnabled,
+                        enabled = hasPinConfigured,
+                        onCheckedChange = { enabled -> viewModel.toggleAppLock(enabled) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { showPinDialog = true }) {
+                        Icon(Icons.Default.Lock, contentDescription = null)
+                        Spacer(modifier = Modifier.padding(2.dp))
+                        Text(
+                            text = stringResource(
+                                if (hasPinConfigured) R.string.app_lock_change_pin else R.string.app_lock_set_pin,
+                            ),
+                        )
+                    }
+                    if (hasPinConfigured) {
+                        TextButton(onClick = {
+                            viewModel.removePin()
+                            scope.launch { snackbarHostState.showSnackbar(pinRemovedMsg) }
+                        }) {
+                            Text(text = stringResource(R.string.app_lock_remove_pin))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_lock_biometric_label),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.biometricEnabled,
+                        enabled = hasPinConfigured,
+                        onCheckedChange = { enabled -> viewModel.toggleBiometric(enabled) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(text = stringResource(R.string.app_lock_timeout_label), style = MaterialTheme.typography.labelLarge)
+                listOf(
+                    0 to stringResource(R.string.timeout_immediate),
+                    30 to stringResource(R.string.timeout_seconds, 30),
+                    120 to stringResource(R.string.timeout_minutes, 2),
+                    300 to stringResource(R.string.timeout_minutes, 5),
+                ).forEach { (sec, label) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.setLockTimeoutSeconds(sec) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = settings.lockTimeoutSeconds == sec,
+                            onClick = { viewModel.setLockTimeoutSeconds(sec) },
+                        )
+                        Text(text = label)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.hide_recents_label),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.hideInRecents,
+                        onCheckedChange = { hide -> viewModel.toggleHideInRecents(hide) },
+                    )
+                }
+            }
+
+            item {
+                HorizontalDivider()
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(text = stringResource(R.string.msar_rolling_backups_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(6.dp))
+                if (rollingBackups.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.msar_rolling_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rollingBackups.forEach { info ->
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        @Suppress("HardcodedText")
+                                        Text(
+                                            text = "${info.societyCode} · ${info.yearLabel}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        @Suppress("HardcodedText")
+                                        Text(
+                                            text = info.exportedAtIso.take(19),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { viewModel.inspectRollingBackup(info) }) {
+                                        Text(text = stringResource(R.string.msar_restore_btn))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
                 var showLicenses by remember { mutableStateOf(false) }
                 val context = LocalContext.current
                 OutlinedButton(
@@ -1096,6 +1332,27 @@ fun SettingsAndAssumptionsScreen(
             }
         }
     }
+
+    if (showPinDialog) {
+        PinSetupDialog(
+            hasExistingPin = hasPinConfigured,
+            onDismiss = { showPinDialog = false },
+            onSave = { currentPin, newPin -> viewModel.savePin(currentPin, newPin) },
+            onSuccess = {
+                showPinDialog = false
+                scope.launch { snackbarHostState.showSnackbar(pinSavedMsg) }
+            },
+        )
+    }
+
+    pendingRollingPreview?.let { preview ->
+        MsarConflictDialog(
+            preview = preview,
+            onOverwrite = { viewModel.confirmRollingRestore(RestoreConflictMode.OVERWRITE_EXISTING) },
+            onImportCopy = { viewModel.confirmRollingRestore(RestoreConflictMode.CREATE_NEW_OR_COPY) },
+            onDismiss = { viewModel.dismissRollingPreview() },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1103,6 +1360,10 @@ fun SettingsAndAssumptionsScreen(
 fun GlossaryReviewScreen(onBack: () -> Unit) {
     val terms = remember { GeneratedGlossary.terms }
     val unreviewedCount = remember(terms) { terms.count { !it.reviewed } }
+    var unreviewedOnly by remember { mutableStateOf(false) }
+    val visibleTerms = remember(terms, unreviewedOnly) {
+        if (unreviewedOnly) terms.filter { !it.reviewed } else terms
+    }
 
     Scaffold(
         topBar = {
@@ -1124,13 +1385,25 @@ fun GlossaryReviewScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.glossary_unreviewed_count, unreviewedCount),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AuditPalette.StatusWarnAmber,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.glossary_unreviewed_count, unreviewedCount),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = AuditPalette.StatusWarnAmber,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterChip(
+                        selected = unreviewedOnly,
+                        onClick = { unreviewedOnly = !unreviewedOnly },
+                        label = { Text(text = stringResource(R.string.glossary_unreviewed_only)) },
+                    )
+                }
             }
-            items(terms, key = { it.key }) { term ->
+            items(visibleTerms, key = { it.key }) { term ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(
@@ -1158,6 +1431,318 @@ fun GlossaryReviewScreen(onBack: () -> Unit) {
                             language = AppLanguage.BILINGUAL,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MsarConflictDialog(
+    preview: MsarRestorePreview,
+    onOverwrite: () -> Unit,
+    onImportCopy: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.msar_conflict_title)) },
+        text = {
+            Text(
+                text = stringResource(
+                    R.string.msar_conflict_body,
+                    preview.manifest.societyCode,
+                    preview.manifest.yearLabel,
+                    preview.existingYear?.label ?: preview.manifest.yearLabel,
+                ),
+            )
+        },
+        confirmButton = {
+            Button(onClick = onOverwrite) {
+                Text(text = stringResource(R.string.msar_overwrite_btn))
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDismiss) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+                OutlinedButton(onClick = onImportCopy) {
+                    Text(text = stringResource(R.string.msar_import_copy_btn))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun CloseYearBlockedDialog(
+    report: CheckReport,
+    language: AppLanguage,
+    onDismiss: () -> Unit,
+) {
+    val failingChecks = report.items.filter { it.isBlocking && it.status == CheckStatus.FAIL }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.close_year_blocked_title)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .height(280.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = stringResource(R.string.close_year_blocked_body))
+                failingChecks.forEach { chk ->
+                    BilingualLabel(
+                        textEn = "• ${chk.checkId}: ${chk.messageEn}",
+                        textTa = "• ${chk.checkId}: ${chk.messageTa}",
+                        language = language,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.close))
+            }
+        },
+    )
+}
+
+@Composable
+private fun CloseYearDiffPreviewDialog(
+    preview: CloseYearPreview,
+    language: AppLanguage,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.close_year_diff_title, preview.targetLabel)) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .height(300.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (preview.isTargetLocked) R.string.close_year_target_locked else R.string.close_year_diff_intro,
+                        preview.targetLabel,
+                    ),
+                )
+                if (preview.diffs.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.close_year_diff_no_changes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    preview.diffs.forEach { item ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                BilingualLabel(
+                                    textEn = item.labelEn,
+                                    textTa = item.labelTa,
+                                    language = language,
+                                )
+                                @Suppress("HardcodedText")
+                                Text(
+                                    text = "${IndianNumberFormatter.formatMoney(item.previousAmount)} → ${IndianNumberFormatter.formatMoney(item.newAmount)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !preview.isTargetLocked,
+            ) {
+                Text(text = stringResource(R.string.close_year_confirm_btn))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun PinSetupDialog(
+    hasExistingPin: Boolean,
+    onDismiss: () -> Unit,
+    onSave: suspend (currentPin: String?, newPin: String) -> Boolean,
+    onSuccess: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var currentPin by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var errorRes by remember { mutableStateOf<Int?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.pin_setup_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasExistingPin) {
+                    OutlinedTextField(
+                        value = currentPin,
+                        onValueChange = { currentPin = it.filter(Char::isDigit).take(8); errorRes = null },
+                        label = { Text(text = stringResource(R.string.pin_current_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true,
+                    )
+                }
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { newPin = it.filter(Char::isDigit).take(8); errorRes = null },
+                    label = { Text(text = stringResource(R.string.pin_new_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { confirmPin = it.filter(Char::isDigit).take(8); errorRes = null },
+                    label = { Text(text = stringResource(R.string.pin_confirm_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                )
+                errorRes?.let { res ->
+                    Text(
+                        text = stringResource(res),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        newPin.length !in 4..8 -> errorRes = R.string.pin_error_digits
+                        newPin != confirmPin -> errorRes = R.string.pin_error_mismatch
+                        else -> scope.launch {
+                            val ok = onSave(currentPin.takeIf { hasExistingPin }, newPin)
+                            if (ok) {
+                                onSuccess()
+                            } else {
+                                errorRes = R.string.pin_error_wrong
+                            }
+                        }
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+fun LockGateScreen(
+    biometricAvailable: Boolean,
+    onVerifyPin: suspend (String) -> Boolean,
+    onUnlock: () -> Unit,
+    onUseBiometric: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var pin by remember { mutableStateOf("") }
+    var wrongPinError by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .systemBarsPadding(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(48.dp),
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.lock_gate_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.lock_gate_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { pin = it.filter(Char::isDigit).take(8); wrongPinError = false },
+                label = { Text(text = stringResource(R.string.pin_new_label)) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (wrongPinError) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.pin_error_wrong),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = pin.length >= 4,
+                onClick = {
+                    scope.launch {
+                        if (onVerifyPin(pin)) {
+                            wrongPinError = false
+                            pin = ""
+                            onUnlock()
+                        } else {
+                            wrongPinError = true
+                            pin = ""
+                        }
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.lock_unlock_btn))
+            }
+            if (biometricAvailable) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onUseBiometric,
+                ) {
+                    Text(text = stringResource(R.string.lock_biometric_btn))
                 }
             }
         }

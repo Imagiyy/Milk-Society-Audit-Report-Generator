@@ -397,4 +397,47 @@
     <string name="report_no_app_to_open">இந்தக் கோப்பைத் திறக்க செயலி இல்லை. பகிர் (Share) மூலம் அனுப்பவும்.</string>
     <string name="report_export_blocked_msg">சரிபார்ப்புகள் தோல்வியடைந்த நிலையில் இறுதி அறிக்கை ஏற்றுமதி தடுக்கப்பட்டுள்ளது.</string>
     <string name="report_export_success_msg">அறிக்கை சேமிக்கப்பட்டது: %1$s</string>
+
+    <!-- Phase 5: Year-End Close, .msar Restore, App Lock & Security Settings -->
+    <string name="close_year_blocked_title">தணிக்கை ஆண்டை மூட இயலாது</string>
+    <string name="close_year_blocked_body">ஆண்டை மூடி இருப்புகளை முன்னெடுத்துச் செல்லும் முன் அனைத்து தடுப்பு சரிபார்ப்புகளும் தேர்ச்சி பெற வேண்டும்:</string>
+    <string name="close_year_diff_title">%1$s-க்கு மீண்டும் முன்னெடுத்துச் செல்ல உறுதிப்படுத்தவும்</string>
+    <string name="close_year_diff_intro">அடுத்த ஆண்டு ஏற்கனவே உள்ளது. மீண்டும் மூடுவதால் அதன் தொடக்க இருப்புகளும் ஒப்பீட்டு கணக்குகளும் புதுப்பிக்கப்படும்:</string>
+    <string name="close_year_diff_no_changes">தொடக்க இருப்பில் மாற்றம் இல்லை; முந்தைய ஒப்பீட்டு வரிகள் புதுப்பிக்கப்படும்.</string>
+    <string name="close_year_target_locked">அடுத்த ஆண்டு (%1$s) ஏற்கனவே பூட்டப்பட்டுள்ளது. முதலில் அதைத் திறக்கவும்.</string>
+    <string name="close_year_confirm_btn">மூடி முன்னெடு</string>
+    <string name="close_year_done_msg">%1$s ஆண்டு மூடப்பட்டு %2$s-க்கு முன்னெடுக்கப்பட்டது</string>
+    <string name="msar_conflict_title">ஆண்டு ஏற்கனவே உள்ளது</string>
+    <string name="msar_conflict_body">%1$s சங்கத்தில் %2$s (%3$s) ஏற்கனவே உள்ளது. உள்ளதை மேலெழுதவா அல்லது தனி நகலாக இறக்குமதி செய்யவா?</string>
+    <string name="msar_overwrite_btn">உள்ளதை மேலெழுது</string>
+    <string name="msar_import_copy_btn">தனி நகலாக இறக்குமதி செய்</string>
+    <string name="msar_rolling_backups_title">உள்ளூர் சுழற்சி காப்புப்பிரதிகள் (கடைசி 5)</string>
+    <string name="msar_rolling_none">இதுவரை உள்ளூர் சுழற்சி காப்புப்பிரதிகள் இல்லை.</string>
+    <string name="msar_restore_btn">மீட்டெடு</string>
+    <string name="db_integrity_warning">தரவுத்தள நேர்மை சரிபார்ப்பில் சிக்கல் உள்ளது. உடனே .msar காப்புப்பிரதியை சேமிக்கவும்.</string>
+    <string name="security_section_title">பாதுகாப்பு &amp; தனியுரிமை</string>
+    <string name="app_lock_enable_label">செயலி பூட்டு (திறக்கும் போதும் நேர இடைவெளிக்கும் PIN)</string>
+    <string name="app_lock_set_pin">PIN அமை</string>
+    <string name="app_lock_change_pin">PIN மாற்று</string>
+    <string name="app_lock_remove_pin">PIN நீக்கு</string>
+    <string name="app_lock_biometric_label">பயோமெட்ரிக் திறப்பு அனுமதி</string>
+    <string name="app_lock_timeout_label">பின்னணி பூட்டு நேரம்</string>
+    <string name="timeout_immediate">உடனடியாக</string>
+    <string name="timeout_seconds">%1$d வினாடிகள்</string>
+    <string name="timeout_minutes">%1$d நிமிடங்கள்</string>
+    <string name="hide_recents_label">சமீபத்திய செயலிகளில் திரையை மறை (FLAG_SECURE)</string>
+    <string name="pin_setup_title">செயலி PIN அமை (4–8 இலக்கங்கள்)</string>
+    <string name="pin_current_label">தற்போதைய PIN</string>
+    <string name="pin_new_label">புதிய PIN</string>
+    <string name="pin_confirm_label">PIN உறுதிப்படுத்தவும்</string>
+    <string name="pin_error_digits">4 முதல் 8 எண்களை உள்ளிடவும்.</string>
+    <string name="pin_error_mismatch">PIN எண்கள் பொருந்தவில்லை.</string>
+    <string name="pin_error_wrong">தவறான PIN.</string>
+    <string name="pin_saved_msg">செயலி PIN புதுப்பிக்கப்பட்டது</string>
+    <string name="pin_removed_msg">செயலி பூட்டு நீக்கப்பட்டது</string>
+    <string name="lock_gate_title">பால் சங்கத் தணிக்கை பூட்டப்பட்டுள்ளது</string>
+    <string name="lock_gate_subtitle">தணிக்கைத் தரவைப் பார்க்க உங்கள் PIN எண்ணை உள்ளிடவும்.</string>
+    <string name="lock_unlock_btn">திற</string>
+    <string name="lock_biometric_btn">பயோமெட்ரிக் பயன்படுத்து</string>
+    <string name="glossary_unreviewed_only">மதிப்பாய்வு செய்யாதவை மட்டும்</string>
 </resources>

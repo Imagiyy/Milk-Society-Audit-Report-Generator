@@ -397,4 +397,47 @@
     <string name="report_no_app_to_open">No viewer app installed on this device. Use Share to open the report elsewhere.</string>
     <string name="report_export_blocked_msg">Final report export is blocked while validation checks are failing.</string>
     <string name="report_export_success_msg">Report saved: %1$s</string>
+
+    <!-- Phase 5: Year-End Close, .msar Restore, App Lock & Security Settings -->
+    <string name="close_year_blocked_title">Cannot Close Audit Year</string>
+    <string name="close_year_blocked_body">All blocking validation checks must pass before locking and carrying balances forward:</string>
+    <string name="close_year_diff_title">Confirm Re-Carry-Forward to %1$s</string>
+    <string name="close_year_diff_intro">Next year already exists. Re-closing updates carried-forward opening balances and prior comparatives:</string>
+    <string name="close_year_diff_no_changes">No opening balance figure changed; prior comparative statements will still be refreshed.</string>
+    <string name="close_year_target_locked">Next year (%1$s) is currently locked. Reopen it before re-running carry-forward.</string>
+    <string name="close_year_confirm_btn">Close &amp; Carry Forward</string>
+    <string name="close_year_done_msg">Closed %1$s and carried balances forward to %2$s</string>
+    <string name="msar_conflict_title">Year Already Exists</string>
+    <string name="msar_conflict_body">Society %1$s already contains %2$s (%3$s). Overwrite that existing year or import as a separate copy?</string>
+    <string name="msar_overwrite_btn">Overwrite Existing</string>
+    <string name="msar_import_copy_btn">Import Copy</string>
+    <string name="msar_rolling_backups_title">Local Rolling Backups (Last 5)</string>
+    <string name="msar_rolling_none">No local rolling backups saved yet.</string>
+    <string name="msar_restore_btn">Restore</string>
+    <string name="db_integrity_warning">Database integrity check reported a problem. Export a .msar backup immediately.</string>
+    <string name="security_section_title">Security &amp; Privacy</string>
+    <string name="app_lock_enable_label">App Lock (PIN on launch &amp; timeout)</string>
+    <string name="app_lock_set_pin">Set PIN</string>
+    <string name="app_lock_change_pin">Change PIN</string>
+    <string name="app_lock_remove_pin">Remove PIN</string>
+    <string name="app_lock_biometric_label">Allow biometric unlock</string>
+    <string name="app_lock_timeout_label">Background lock timeout</string>
+    <string name="timeout_immediate">Immediately</string>
+    <string name="timeout_seconds">%1$d seconds</string>
+    <string name="timeout_minutes">%1$d minutes</string>
+    <string name="hide_recents_label">Hide screen preview in Recents (FLAG_SECURE)</string>
+    <string name="pin_setup_title">Configure App PIN (4–8 digits)</string>
+    <string name="pin_current_label">Current PIN</string>
+    <string name="pin_new_label">New PIN</string>
+    <string name="pin_confirm_label">Confirm PIN</string>
+    <string name="pin_error_digits">Enter 4 to 8 numeric digits.</string>
+    <string name="pin_error_mismatch">PIN entries do not match.</string>
+    <string name="pin_error_wrong">Incorrect PIN.</string>
+    <string name="pin_saved_msg">App Lock PIN updated</string>
+    <string name="pin_removed_msg">App Lock disabled and PIN cleared</string>
+    <string name="lock_gate_title">Milk Society Audit Locked</string>
+    <string name="lock_gate_subtitle">Enter your App Lock PIN to access society audit data.</string>
+    <string name="lock_unlock_btn">Unlock</string>
+    <string name="lock_biometric_btn">Use Biometric</string>
+    <string name="glossary_unreviewed_only">Show unreviewed only</string>
 </resources>

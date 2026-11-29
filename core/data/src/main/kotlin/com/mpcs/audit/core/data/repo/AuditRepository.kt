@@ -6,6 +6,8 @@ import com.mpcs.audit.core.data.db.ManualAdjustmentsEntity
 import com.mpcs.audit.core.data.db.UnionCalcConfigEntity
 import com.mpcs.audit.core.data.mapper.toDomain
 import com.mpcs.audit.core.data.mapper.toEntity
+import com.mpcs.audit.core.data.security.KeyStorePinProtector
+import com.mpcs.audit.core.data.security.PinHasher
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.bilingual.BilingualText
@@ -19,6 +21,9 @@ import com.mpcs.audit.core.model.domain.Society
 import com.mpcs.audit.core.model.domain.SystemHeadSeeds
 import com.mpcs.audit.core.model.types.Money
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.util.UUID
@@ -46,10 +51,36 @@ class AuditRepository @Inject constructor(
     private val headDao = db.headDao()
     private val dataDao = db.auditYearDataDao()
 
+    private val _databaseIntegrityOk = MutableStateFlow<Boolean?>(null)
+    val databaseIntegrityOk: StateFlow<Boolean?> = _databaseIntegrityOk.asStateFlow()
+
     fun observeSettings(defaultLanguage: AppLanguage): Flow<AppSettings> =
         settingsDao.observe().map { entity ->
             entity?.toDomain() ?: AppSettings(appLanguage = defaultLanguage)
         }
+
+    fun observeHasPinConfigured(): Flow<Boolean> =
+        settingsDao.observe().map { !it?.pinHash.isNullOrBlank() }
+
+    suspend fun hasPinConfigured(): Boolean = !settingsDao.get()?.pinHash.isNullOrBlank()
+
+    suspend fun setAppPin(pin: String) {
+        val pbkdf2 = PinHasher.hashPin(pin)
+        val wrapped = KeyStorePinProtector.protectRecord(pbkdf2)
+        val current = settingsDao.get()
+        val domain = current?.toDomain() ?: AppSettings()
+        settingsDao.upsert(domain.copy(appLockEnabled = true).toEntity(pinHash = wrapped))
+    }
+
+    suspend fun verifyAppPin(pin: String): Boolean {
+        val stored = settingsDao.get()?.pinHash ?: return false
+        return KeyStorePinProtector.verifyProtectedPin(pin, stored)
+    }
+
+    suspend fun clearAppPin() {
+        val current = settingsDao.get() ?: return
+        settingsDao.upsert(current.toDomain().copy(appLockEnabled = false, biometricEnabled = false).toEntity(pinHash = null))
+    }
 
     suspend fun getOrCreateSettings(defaultLanguage: AppLanguage): AppSettings {
         val existing = settingsDao.get()
@@ -141,6 +172,7 @@ class AuditRepository @Inject constructor(
         startDateIso: String,
         endDateIso: String,
         carriedForwardFromYearId: String? = null,
+        assumptionsOverride: AccountingAssumptions? = null,
     ): AuditYear {
         val cleanLabel = label.trim()
         require(cleanLabel.isNotEmpty()) { "Year label required" }
@@ -149,7 +181,7 @@ class AuditRepository @Inject constructor(
         if (yearDao.getBySocietyAndLabel(societyId, cleanLabel) != null) {
             throw DuplicateAuditYearException(cleanLabel)
         }
-        val defaultAssumptions = getOrCreateSettings(AppLanguage.EN).defaultAssumptions
+        val defaultAssumptions = assumptionsOverride ?: getOrCreateSettings(AppLanguage.EN).defaultAssumptions
         val now = System.currentTimeMillis()
         val year = AuditYear(
             id = UUID.randomUUID().toString(),
@@ -259,10 +291,14 @@ class AuditRepository @Inject constructor(
     }
 
     fun checkDatabaseIntegrity(): Boolean {
-        val cursor = db.openHelper.readableDatabase.query("PRAGMA quick_check")
-        return cursor.use {
-            it.moveToFirst() && it.getString(0).equals("ok", ignoreCase = true)
-        }
+        val ok = runCatching {
+            val cursor = db.openHelper.readableDatabase.query("PRAGMA quick_check")
+            cursor.use {
+                it.moveToFirst() && it.getString(0).equals("ok", ignoreCase = true)
+            }
+        }.getOrDefault(false)
+        _databaseIntegrityOk.value = ok
+        return ok
     }
 }
 

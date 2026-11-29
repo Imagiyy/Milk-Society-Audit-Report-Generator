@@ -11,6 +11,7 @@ import com.mpcs.audit.core.export.ExportFormat
 import com.mpcs.audit.core.export.ExportMode
 import com.mpcs.audit.core.export.ExportedReportFile
 import com.mpcs.audit.core.export.PdfAuditReportExporter
+import com.mpcs.audit.core.export.ReportCacheStorage
 import com.mpcs.audit.core.export.ReportExportRequest
 import com.mpcs.audit.core.export.XlsxAuditReportWriter
 import com.mpcs.audit.core.model.bilingual.AppLanguage
@@ -111,7 +112,7 @@ class ReportViewModel @Inject constructor(
                 val modeTag = if (canFinal) ExportMode.FINAL.name.lowercase() else ExportMode.DRAFT.name.lowercase()
                 val ext = if (format == ExportFormat.PDF) "pdf" else "xlsx"
                 val fileName = "MPCS_${safeCode}_${safeYear}_${modeTag}_${lang.tag}.$ext"
-                val outDir = File(appContext.filesDir, "reports")
+                val outDir = ReportCacheStorage.reportsDir(appContext)
                 val outFile = File(outDir, fileName)
 
                 val exported = withContext(ioDispatcher) {

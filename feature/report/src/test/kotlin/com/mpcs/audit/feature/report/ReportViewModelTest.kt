@@ -128,6 +128,10 @@ class ReportViewModelTest {
                 val ev = awaitItem() as ReportEvent.Exported
                 assertEquals(ExportMode.FINAL, ev.file.mode)
                 assertEquals(AppLanguage.TA, ev.file.language)
+                assertTrue(
+                    "Exported file must live under app cache reports dir: ${ev.file.file.absolutePath}",
+                    ev.file.file.absolutePath.startsWith(java.io.File(context.cacheDir, "reports").absolutePath),
+                )
                 ZipFile(ev.file.file).use { zip ->
                     val rcXml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet3.xml")).bufferedReader().readText()
                     assertTrue(rcXml.contains("வரவுகள்"))

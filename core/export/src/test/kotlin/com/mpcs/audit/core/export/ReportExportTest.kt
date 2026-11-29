@@ -56,7 +56,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.math.BigDecimal
 import java.util.zip.ZipFile
+import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -334,5 +336,153 @@ class ReportExportTest {
             assertTrue("Schedules SUM formula required", schXml.contains("<f>SUM("))
             assertTrue(schXml.contains("அட்டவணை 6"))
         }
+    }
+
+    @Test
+    fun `xlsx formula evaluator recomputes every formula across all sheets and matches cached values with zero mismatches`() {
+        val input = buildValidSocietyInput()
+        val result = AuditEngine.compute(input)
+        val xlsx = XlsxAuditReportWriter.export(
+            request = ReportExportRequest(input, result, AppLanguage.BILINGUAL),
+            outputFile = File(tempDir.root, "formula_check.xlsx"),
+        )
+
+        data class SheetCell(val ref: String, val formula: String?, val cached: BigDecimal?)
+
+        fun splitColRow(ref: String): Pair<Int, Int> {
+            val idx = ref.indexOfFirst { it.isDigit() }
+            val colStr = ref.substring(0, idx)
+            val row = ref.substring(idx).toInt()
+            var col = 0
+            for (ch in colStr) {
+                col = col * 26 + (ch - 'A' + 1)
+            }
+            return col to row
+        }
+
+        fun colName(colOneBased: Int): String {
+            var n = colOneBased
+            val sb = StringBuilder()
+            while (n > 0) {
+                val rem = (n - 1) % 26
+                sb.insert(0, ('A'.code + rem).toChar())
+                n = (n - 1) / 26
+            }
+            return sb.toString()
+        }
+
+        val dbf = DocumentBuilderFactory.newInstance()
+        val mismatches = mutableListOf<String>()
+        var totalFormulaCount = 0
+
+        ZipFile(xlsx.file).use { zip ->
+            val sheetEntries = zip.entries().asSequence()
+                .filter { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
+                .sortedBy { it.name }
+                .toList()
+            assertTrue(sheetEntries.size == 6)
+
+            for (entry in sheetEntries) {
+                val doc = zip.getInputStream(entry).use { dbf.newDocumentBuilder().parse(it) }
+                val cellNodes = doc.getElementsByTagName("c")
+                val cells = mutableMapOf<String, SheetCell>()
+
+                for (i in 0 until cellNodes.length) {
+                    val el = cellNodes.item(i) as org.w3c.dom.Element
+                    val ref = el.getAttribute("r")
+                    val fNode = el.getElementsByTagName("f").item(0)
+                    val vNode = el.getElementsByTagName("v").item(0)
+                    val formula = fNode?.textContent?.trim()?.takeIf { it.isNotEmpty() }
+                    val cached = vNode?.textContent?.trim()?.toBigDecimalOrNull()
+                    cells[ref] = SheetCell(ref, formula, cached)
+                }
+
+                val memo = mutableMapOf<String, BigDecimal>()
+                val visiting = mutableSetOf<String>()
+
+                fun evalRef(ref: String): BigDecimal {
+                    memo[ref]?.let { return it }
+                    val cell = cells[ref] ?: return BigDecimal.ZERO
+                    if (cell.formula == null) {
+                        val v = cell.cached ?: BigDecimal.ZERO
+                        memo[ref] = v
+                        return v
+                    }
+                    check(visiting.add(ref)) { "Cycle in formula at $ref" }
+                    fun evalExpr(expr: String): BigDecimal {
+                        val trimmed = expr.trim()
+                        if (trimmed.startsWith("SUM(") && trimmed.endsWith(")")) {
+                            val inner = trimmed.removePrefix("SUM(").removeSuffix(")")
+                            val (startRef, endRef) = inner.split(":")
+                            val (c1, r1) = splitColRow(startRef.trim())
+                            val (c2, r2) = splitColRow(endRef.trim())
+                            var sum = BigDecimal.ZERO
+                            for (c in minOf(c1, c2)..maxOf(c1, c2)) {
+                                for (r in minOf(r1, r2)..maxOf(r1, r2)) {
+                                    sum += evalRef("${colName(c)}$r")
+                                }
+                            }
+                            return sum
+                        }
+                        // Parse binary/chained + / - terms
+                        var acc = BigDecimal.ZERO
+                        var op = '+'
+                        val token = StringBuilder()
+                        fun flush() {
+                            val t = token.toString().trim()
+                            token.setLength(0)
+                            if (t.isEmpty()) return
+                            val v = if (t.first().isLetter()) evalRef(t) else t.toBigDecimal()
+                            acc = if (op == '+') acc + v else acc - v
+                        }
+                        for (ch in trimmed) {
+                            if ((ch == '+' || ch == '-') && token.isNotEmpty()) {
+                                flush()
+                                op = ch
+                            } else {
+                                token.append(ch)
+                            }
+                        }
+                        flush()
+                        return acc
+                    }
+
+                    val computed = evalExpr(cell.formula)
+                    visiting.remove(ref)
+                    memo[ref] = computed
+                    return computed
+                }
+
+                cells.values.filter { it.formula != null }.forEach { cell ->
+                    totalFormulaCount++
+                    val computed = evalRef(cell.ref)
+                    val cached = cell.cached
+                    if (cached == null || computed.compareTo(cached) != 0) {
+                        mismatches.add("${entry.name}!${cell.ref} [${cell.formula}]: evaluated=$computed != cached=$cached")
+                    }
+                }
+            }
+        }
+
+        println("XLSX Formula Verification: evaluated=$totalFormulaCount formulas across 6 sheets, mismatches=${mismatches.size}")
+        assertTrue("Expected formula cells in .xlsx workbook", totalFormulaCount > 20)
+        assertTrue("Formula mismatches found: $mismatches", mismatches.isEmpty())
+    }
+
+    @Test
+    fun `report cache storage deletes files older than 24h on cleanup and keeps fresh files`() {
+        val reportsDir = ReportCacheStorage.reportsDir(context)
+        reportsDir.listFiles()?.forEach { it.delete() }
+
+        val oldFile = File(reportsDir, "old_report.pdf").apply { writeText("old") }
+        val edgeFile = File(reportsDir, "fresh_edge.xlsx").apply { writeText("edge") }
+        val now = 1_750_000_000_000L
+        oldFile.setLastModified(now - ReportCacheStorage.DEFAULT_RETENTION_MS - 1_000L)
+        edgeFile.setLastModified(now - (12L * 60L * 60L * 1000L))
+
+        val deletedCount = ReportCacheStorage.deleteExpiredExports(context, nowMs = now)
+        assertEquals(1, deletedCount)
+        assertFalse(oldFile.exists())
+        assertTrue(edgeFile.exists())
     }
 }

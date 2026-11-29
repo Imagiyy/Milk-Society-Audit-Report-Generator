@@ -447,7 +447,7 @@ class Phase3BFlowTest {
             waitUntilDescVisible(UiR.string.close_year)
             composeRule.onAllNodesWithContentDescription(str(UiR.string.close_year)).onFirst().performClick()
             waitUntilTextVisible(str(UiR.string.status_closed))
-            composeRule.onAllNodesWithText(str(UiR.string.open_dashboard)).onFirst().performClick()
+            composeRule.onAllNodesWithText(str(UiR.string.open_dashboard)).onLast().performClick()
             waitUntilTextVisible(str(UiR.string.locked_year_banner))
 
             // Verify Read-Only in Union

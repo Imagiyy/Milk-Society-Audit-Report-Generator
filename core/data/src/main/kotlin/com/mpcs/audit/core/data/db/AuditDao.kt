@@ -54,6 +54,12 @@ interface AuditYearDao {
     @Query("SELECT * FROM audit_years WHERE societyId = :societyId AND label = :label")
     suspend fun getBySocietyAndLabel(societyId: String, label: String): AuditYearEntity?
 
+    @Query("SELECT * FROM audit_years WHERE societyId = :societyId ORDER BY endDateIso DESC, label DESC")
+    suspend fun getForSociety(societyId: String): List<AuditYearEntity>
+
+    @Query("SELECT * FROM audit_years WHERE carriedForwardFromYearId = :sourceYearId LIMIT 1")
+    suspend fun getCarriedForwardTarget(sourceYearId: String): AuditYearEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(entity: AuditYearEntity)
 
@@ -172,6 +178,9 @@ interface AuditYearDataDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertScheduleRowConfigs(items: List<ScheduleRowConfigEntity>)
+
+    @Query("DELETE FROM schedule_row_configs WHERE yearId = :yearId")
+    suspend fun deleteScheduleRowConfigsForYear(yearId: String)
 
     @Query("SELECT * FROM opening_balances WHERE yearId = :yearId")
     suspend fun getOpeningBalances(yearId: String): List<OpeningBalanceEntity>

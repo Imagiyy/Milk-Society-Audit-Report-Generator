@@ -3,18 +3,24 @@ package com.mpcs.audit.feature.society
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.backup.MsarRestorePreview
+import com.mpcs.audit.core.data.backup.RestoreConflictMode
+import com.mpcs.audit.core.data.backup.RollingBackupInfo
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.repo.DeletedSocietySnapshot
 import com.mpcs.audit.core.data.repo.DuplicateAuditYearException
 import com.mpcs.audit.core.data.repo.DuplicateSocietyCodeException
 import com.mpcs.audit.core.data.repo.YearLockedException
 import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
+import com.mpcs.audit.core.data.usecase.CloseYearBlockedException
+import com.mpcs.audit.core.data.usecase.CloseYearPreview
 import com.mpcs.audit.core.data.usecase.LiveAuditState
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AppSettings
 import com.mpcs.audit.core.model.domain.AuditYear
 import com.mpcs.audit.core.model.domain.AuditYearStatus
+import com.mpcs.audit.core.model.domain.CheckReport
 import com.mpcs.audit.core.model.domain.Society
 import com.mpcs.audit.core.ui.locale.AppLocaleManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +30,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -39,6 +46,7 @@ sealed interface SocietyUiEvent {
     data class SocietyDeleted(val societyCode: String) : SocietyUiEvent
     data class BackupResult(val success: Boolean, val detail: String? = null) : SocietyUiEvent
     data class ImportedYear(val societyId: String, val yearLabel: String) : SocietyUiEvent
+    data class ClosedAndCarriedForward(val sourceLabel: String, val targetLabel: String) : SocietyUiEvent
 }
 
 @HiltViewModel
@@ -52,6 +60,11 @@ class SocietyListViewModel @Inject constructor(
 
     private val _events = MutableSharedFlow<SocietyUiEvent>()
     val events = _events.asSharedFlow()
+
+    private val _pendingMsarPreview = MutableStateFlow<MsarRestorePreview?>(null)
+    val pendingMsarPreview: StateFlow<MsarRestorePreview?> = _pendingMsarPreview.asStateFlow()
+
+    val databaseIntegrityOk: StateFlow<Boolean?> = repository.databaseIntegrityOk
 
     val societies: StateFlow<List<Society>> = repository.observeSocieties()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -116,17 +129,43 @@ class SocietyListViewModel @Inject constructor(
         }
     }
 
-    fun importMsar(streamProvider: () -> InputStream?) {
+    fun inspectAndImportMsar(streamProvider: () -> InputStream?) {
         viewModelScope.launch {
             runCatching {
                 streamProvider()?.use { input ->
-                    backupManager.importYearFromMsar(input)
+                    backupManager.inspectMsar(input)
                 } ?: error("Cannot open file")
-            }.onSuccess { imported ->
-                _events.emit(SocietyUiEvent.ImportedYear(imported.societyId, imported.label))
+            }.onSuccess { preview ->
+                if (preview.hasConflict) {
+                    _pendingMsarPreview.value = preview
+                } else {
+                    restorePreview(preview, RestoreConflictMode.CREATE_NEW_OR_COPY)
+                }
             }.onFailure { err ->
                 _events.emit(SocietyUiEvent.BackupResult(false, err.message))
             }
+        }
+    }
+
+    fun confirmMsarRestore(mode: RestoreConflictMode) {
+        val preview = _pendingMsarPreview.value ?: return
+        _pendingMsarPreview.value = null
+        viewModelScope.launch {
+            restorePreview(preview, mode)
+        }
+    }
+
+    fun dismissMsarPreview() {
+        _pendingMsarPreview.value = null
+    }
+
+    private suspend fun restorePreview(preview: MsarRestorePreview, mode: RestoreConflictMode) {
+        runCatching {
+            backupManager.restoreFromPreview(preview, mode)
+        }.onSuccess { imported ->
+            _events.emit(SocietyUiEvent.ImportedYear(imported.societyId, imported.label))
+        }.onFailure { err ->
+            _events.emit(SocietyUiEvent.BackupResult(false, err.message))
         }
     }
 }
@@ -151,6 +190,7 @@ data class YearListState(
 class YearListViewModel @Inject constructor(
     private val repository: AuditRepository,
     private val backupManager: MsarBackupManager,
+    private val useCases: AuditWorkspaceUseCases,
 ) : ViewModel() {
 
     private val activeSocietyId = MutableStateFlow<String?>(null)
@@ -158,6 +198,12 @@ class YearListViewModel @Inject constructor(
 
     private val _events = MutableSharedFlow<SocietyUiEvent>()
     val events = _events.asSharedFlow()
+
+    private val _pendingClosePreview = MutableStateFlow<CloseYearPreview?>(null)
+    val pendingClosePreview: StateFlow<CloseYearPreview?> = _pendingClosePreview.asStateFlow()
+
+    private val _blockedCloseReport = MutableStateFlow<CheckReport?>(null)
+    val blockedCloseReport: StateFlow<CheckReport?> = _blockedCloseReport.asStateFlow()
 
     val state: StateFlow<YearListState> = combine(
         activeSociety,
@@ -232,6 +278,50 @@ class YearListViewModel @Inject constructor(
         }
     }
 
+    fun requestCloseYear(yearId: String) {
+        viewModelScope.launch {
+            runCatching {
+                val preview = useCases.previewCloseAndCarryForward(yearId)
+                when {
+                    preview.checkReport.hasBlockingFailures -> _blockedCloseReport.value = preview.checkReport
+                    preview.requiresDiffConfirm -> _pendingClosePreview.value = preview
+                    else -> {
+                        val res = useCases.closeYearAndCarryForward(yearId)
+                        _events.emit(SocietyUiEvent.ClosedAndCarriedForward(res.closedYear.label, res.targetYear.label))
+                    }
+                }
+            }.onFailure { err ->
+                if (err is CloseYearBlockedException) {
+                    _blockedCloseReport.value = err.checkReport
+                } else {
+                    _events.emit(SocietyUiEvent.ShowMessage(err.message ?: "Close year failed"))
+                }
+            }
+        }
+    }
+
+    fun confirmCloseYearFromPreview() {
+        val preview = _pendingClosePreview.value ?: return
+        _pendingClosePreview.value = null
+        viewModelScope.launch {
+            runCatching {
+                val res = useCases.closeYearAndCarryForward(preview.sourceYear.id)
+                _events.emit(SocietyUiEvent.ClosedAndCarriedForward(res.closedYear.label, res.targetYear.label))
+            }.onFailure { err ->
+                if (err is CloseYearBlockedException) {
+                    _blockedCloseReport.value = err.checkReport
+                } else {
+                    _events.emit(SocietyUiEvent.ShowMessage(err.message ?: "Close year failed"))
+                }
+            }
+        }
+    }
+
+    fun dismissCloseDialogs() {
+        _pendingClosePreview.value = null
+        _blockedCloseReport.value = null
+    }
+
     fun exportYearMsar(yearId: String, streamProvider: () -> OutputStream?) {
         viewModelScope.launch {
             runCatching {
@@ -250,13 +340,26 @@ class YearListViewModel @Inject constructor(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: AuditRepository,
+    private val backupManager: MsarBackupManager,
 ) : ViewModel() {
 
     private val defaultLang = AppLocaleManager.defaultLanguageFromSystem()
     private val boundYearId = MutableStateFlow<String?>(null)
 
+    private val _events = MutableSharedFlow<SocietyUiEvent>()
+    val events = _events.asSharedFlow()
+
     val settings: StateFlow<AppSettings> = repository.observeSettings(defaultLang)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings(appLanguage = defaultLang))
+
+    val hasPinConfigured: StateFlow<Boolean> = repository.observeHasPinConfigured()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _rollingBackups = MutableStateFlow<List<RollingBackupInfo>>(emptyList())
+    val rollingBackups: StateFlow<List<RollingBackupInfo>> = _rollingBackups.asStateFlow()
+
+    private val _pendingRollingPreview = MutableStateFlow<MsarRestorePreview?>(null)
+    val pendingRollingPreview: StateFlow<MsarRestorePreview?> = _pendingRollingPreview.asStateFlow()
 
     val activeYear: StateFlow<AuditYear?> = MutableStateFlow<AuditYear?>(null).also { out ->
         viewModelScope.launch {
@@ -270,8 +373,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    init {
+        refreshRollingBackups()
+    }
+
     fun bindYear(yearId: String?) {
         boundYearId.value = yearId
+    }
+
+    fun refreshRollingBackups() {
+        _rollingBackups.value = backupManager.listRollingBackups()
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {
@@ -279,6 +390,85 @@ class SettingsViewModel @Inject constructor(
             val updated = repository.updateSettings(transform)
             AppLocaleManager.applyAppLanguage(updated.appLanguage)
         }
+    }
+
+    fun toggleAppLock(enabled: Boolean) {
+        viewModelScope.launch {
+            val hasPin = repository.hasPinConfigured()
+            if (enabled && !hasPin) return@launch
+            repository.updateSettings { it.copy(appLockEnabled = enabled) }
+        }
+    }
+
+    fun toggleBiometric(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(biometricEnabled = enabled) }
+        }
+    }
+
+    fun setLockTimeoutSeconds(seconds: Int) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(lockTimeoutSeconds = seconds) }
+        }
+    }
+
+    fun toggleHideInRecents(hide: Boolean) {
+        viewModelScope.launch {
+            repository.updateSettings { it.copy(hideInRecents = hide) }
+        }
+    }
+
+    suspend fun savePin(currentPin: String?, newPin: String): Boolean {
+        if (repository.hasPinConfigured()) {
+            if (currentPin.isNullOrBlank() || !repository.verifyAppPin(currentPin)) {
+                return false
+            }
+        }
+        repository.setAppPin(newPin)
+        return true
+    }
+
+    fun removePin() {
+        viewModelScope.launch {
+            repository.clearAppPin()
+        }
+    }
+
+    fun inspectRollingBackup(info: RollingBackupInfo) {
+        viewModelScope.launch {
+            runCatching {
+                backupManager.inspectRollingBackup(info.file)
+            }.onSuccess { preview ->
+                if (preview.hasConflict) {
+                    _pendingRollingPreview.value = preview
+                } else {
+                    val restored = backupManager.restoreFromPreview(preview, RestoreConflictMode.CREATE_NEW_OR_COPY)
+                    refreshRollingBackups()
+                    _events.emit(SocietyUiEvent.ImportedYear(restored.societyId, restored.label))
+                }
+            }.onFailure { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+            }
+        }
+    }
+
+    fun confirmRollingRestore(mode: RestoreConflictMode) {
+        val preview = _pendingRollingPreview.value ?: return
+        _pendingRollingPreview.value = null
+        viewModelScope.launch {
+            runCatching {
+                backupManager.restoreFromPreview(preview, mode)
+            }.onSuccess { restored ->
+                refreshRollingBackups()
+                _events.emit(SocietyUiEvent.ImportedYear(restored.societyId, restored.label))
+            }.onFailure { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+            }
+        }
+    }
+
+    fun dismissRollingPreview() {
+        _pendingRollingPreview.value = null
     }
 
     fun updateAssumptions(assumptions: AccountingAssumptions) {

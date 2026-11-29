@@ -53,6 +53,8 @@ data class AppSettings(
     val hasCompletedLanguageOnboarding: Boolean = false,
     val appLockEnabled: Boolean = false,
     val biometricEnabled: Boolean = false,
+    val lockTimeoutSeconds: Int = 30,
+    val hideInRecents: Boolean = false,
     val defaultAssumptions: AccountingAssumptions = AccountingAssumptions(),
 )
 

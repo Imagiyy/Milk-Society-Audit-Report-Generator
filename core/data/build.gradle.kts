@@ -26,6 +26,12 @@ android {
             isIncludeAndroidResources = true
         }
     }
+
+    sourceSets {
+        named("test") {
+            assets.directories.add("$projectDir/schemas")
+        }
+    }
 }
 
 kotlin {

@@ -1,6 +1,7 @@
 package com.mpcs.audit.core.data.usecase
 
 import androidx.room.withTransaction
+import com.mpcs.audit.core.data.backup.MsarBackupManager
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.db.HeadMappingAliasEntity
 import com.mpcs.audit.core.data.db.UnionCalcConfigEntity
@@ -18,8 +19,10 @@ import com.mpcs.audit.core.model.bilingual.HeadSearchMatcher
 import com.mpcs.audit.core.model.domain.AuditInput
 import com.mpcs.audit.core.model.domain.AuditResult
 import com.mpcs.audit.core.model.domain.AuditYear
+import com.mpcs.audit.core.model.domain.AuditYearStatus
 import com.mpcs.audit.core.model.domain.BankCategory
 import com.mpcs.audit.core.model.domain.BankEntry
+import com.mpcs.audit.core.model.domain.CheckReport
 import com.mpcs.audit.core.model.domain.DayBookCategory
 import com.mpcs.audit.core.model.domain.DayBookEntry
 import com.mpcs.audit.core.model.domain.FixedDeposit
@@ -100,6 +103,38 @@ data class PriorYearImportSummary(
     val unmatchedOldHeads: List<UnmatchedOldHead>,
 )
 
+data class CarryForwardDiffItem(
+    val key: String,
+    val labelEn: String,
+    val labelTa: String,
+    val previousAmount: Money,
+    val newAmount: Money,
+)
+
+data class CloseYearPreview(
+    val sourceYear: AuditYear,
+    val checkReport: CheckReport,
+    val existingTargetYear: AuditYear?,
+    val targetLabel: String,
+    val targetStartIso: String,
+    val targetEndIso: String,
+    val isTargetLocked: Boolean,
+    val diffs: List<CarryForwardDiffItem>,
+) {
+    val canClose: Boolean get() = checkReport.canExportFinalReport && !isTargetLocked
+    val requiresDiffConfirm: Boolean get() = existingTargetYear != null
+}
+
+data class CloseYearResult(
+    val closedYear: AuditYear,
+    val targetYear: AuditYear,
+    val importSummary: PriorYearImportSummary,
+    val rollingBackupCreated: Boolean,
+)
+
+class CloseYearBlockedException(val checkReport: CheckReport) :
+    IllegalStateException("Cannot close audit year while blocking checks fail.")
+
 data class AutoDayBookRow(
     val id: String,
     val sourceScreenLabelEn: String,
@@ -118,7 +153,9 @@ data class AutoDayBookRow(
 class AuditWorkspaceUseCases @Inject constructor(
     private val db: AuditDatabase,
     private val repository: AuditRepository,
+    private val backupManager: MsarBackupManager?,
 ) {
+    constructor(db: AuditDatabase, repository: AuditRepository) : this(db, repository, null)
     private val yearDao = db.auditYearDao()
     private val societyDao = db.societyDao()
     private val headDao = db.headDao()
@@ -493,27 +530,29 @@ class AuditWorkspaceUseCases @Inject constructor(
             mapAndAddOpening(ScheduleId.SCH_7_RESERVES_FUNDS, OpeningKind.SCH7_RESERVE_OB, it.labelEn, it.labelTa, it.closingOrTotal)
         }
 
-        // Comparative prior statement lines
+        // Comparative prior statement lines across R&C, Trading, P&L, and Balance Sheet
         val priorLines = buildList {
-            sourceResult.rcReceipts.forEachIndexed { i, l ->
-                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.RC_RECEIPTS, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+            fun addStatements(type: PriorStatementType, lines: List<com.mpcs.audit.core.model.domain.StatementLineResult>) {
+                lines.forEachIndexed { i, l ->
+                    add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, type, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
+                }
             }
-            sourceResult.rcCharges.forEachIndexed { i, l ->
-                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.RC_CHARGES, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
-            }
-            sourceResult.bsLiabilities.forEachIndexed { i, l ->
-                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.BS_LIABILITIES, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
-            }
-            sourceResult.bsAssets.forEachIndexed { i, l ->
-                add(PriorYearStatementLine(UUID.randomUUID().toString(), targetYearId, PriorStatementType.BS_ASSETS, l.headId, l.lineKey, l.labelEn, l.labelTa, i + 1, l.currentAmount).toEntity())
-            }
+            addStatements(PriorStatementType.RC_RECEIPTS, sourceResult.rcReceipts)
+            addStatements(PriorStatementType.RC_CHARGES, sourceResult.rcCharges)
+            addStatements(PriorStatementType.TRADING_EXPENDITURE, sourceResult.tradingExpenditure)
+            addStatements(PriorStatementType.TRADING_INCOME, sourceResult.tradingIncome)
+            addStatements(PriorStatementType.PL_EXPENDITURE, sourceResult.plExpenditure)
+            addStatements(PriorStatementType.PL_INCOME, sourceResult.plIncome)
+            addStatements(PriorStatementType.BS_LIABILITIES, sourceResult.bsLiabilities)
+            addStatements(PriorStatementType.BS_ASSETS, sourceResult.bsAssets)
         }
 
-        // Carry forward Closing Stock -> Opening Stock, and active Fixed Deposits C/B -> O/B
+        // Carry forward Closing Stock -> Opening Stock, and active Fixed Deposits C/B -> O/B (preserving target FD activity)
         val importedOpeningStocks = sourceInput.stockItems
             .filter { !it.isOpening && !it.value.isZero }
             .map { st ->
-                val matchedHead = findMatchingHead(ScheduleId.SCH_5_SUNDRY_DEBTORS, st.nameEn, st.nameTa)
+                val matchedHead = targetHeads.firstOrNull { it.id == st.headId && it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }
+                    ?: findMatchingHead(ScheduleId.SCH_5_SUNDRY_DEBTORS, st.nameEn, st.nameTa)
                     ?: targetHeads.first { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }
                 st.copy(
                     id = UUID.randomUUID().toString(),
@@ -524,18 +563,40 @@ class AuditWorkspaceUseCases @Inject constructor(
             }
         val fdDefaultHead = targetHeads.firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }
             ?: targetHeads.first { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS }
-        val importedOpeningFds = sourceInput.fixedDeposits
-            .mapNotNull { fd ->
+        val existingTargetFds = dataDao.getFixedDeposits(targetYearId)
+        val existingFdByKey = existingTargetFds.associateBy { it.bankName to it.fdNumber }
+        val carriedKeys = mutableSetOf<Pair<String, String>>()
+        val mergedFds = buildList {
+            sourceInput.fixedDeposits.forEach { fd ->
                 val cb = fd.ob + fd.placed - fd.matured
-                if (cb.isZero) null else fd.copy(
-                    id = UUID.randomUUID().toString(),
-                    yearId = targetYearId,
-                    headId = fdDefaultHead.id,
-                    ob = cb,
-                    placed = Money.ZERO,
-                    matured = Money.ZERO,
-                ).toEntity()
+                val key = fd.bankName to fd.fdNumber
+                val existing = existingFdByKey[key]
+                if (!cb.isZero || (existing != null && (existing.placedPaise != 0L || existing.maturedPaise != 0L))) {
+                    carriedKeys.add(key)
+                    if (existing != null) {
+                        add(existing.copy(obPaise = cb.paise))
+                    } else {
+                        add(
+                            fd.copy(
+                                id = UUID.randomUUID().toString(),
+                                yearId = targetYearId,
+                                headId = fdDefaultHead.id,
+                                ob = cb,
+                                placed = Money.ZERO,
+                                matured = Money.ZERO,
+                            ).toEntity(),
+                        )
+                    }
+                }
             }
+            // Keep FDs newly created inside target year that already have placed/matured transactions
+            existingTargetFds.forEach { existing ->
+                val key = existing.bankName to existing.fdNumber
+                if (key !in carriedKeys && (existing.placedPaise != 0L || existing.maturedPaise != 0L)) {
+                    add(existing)
+                }
+            }
+        }
 
         db.withTransaction {
             dataDao.getOpeningBalances(targetYearId).forEach { dataDao.deleteOpeningBalanceById(it.id) }
@@ -545,10 +606,191 @@ class AuditWorkspaceUseCases @Inject constructor(
             dataDao.getStockItems(targetYearId).filter { it.isOpening }.forEach { dataDao.deleteStockItemById(it.id) }
             dataDao.upsertStockItems(importedOpeningStocks)
             dataDao.getFixedDeposits(targetYearId).forEach { dataDao.deleteFixedDepositById(it.id) }
-            dataDao.upsertFixedDeposits(importedOpeningFds)
+            dataDao.upsertFixedDeposits(mergedFds)
         }
 
         return PriorYearImportSummary(matchedCount = matched, unmatchedOldHeads = unmatched)
+    }
+
+    /**
+     * Previews Year-End Close & Carry-Forward (Section 13): runs checks on [sourceYearId], determines
+     * the target `N+1` year (or re-run target), and computes any opening-balance differences if `N+1`
+     * already exists (e.g., when a closed year was reopened, edited, and is being re-closed).
+     */
+    suspend fun previewCloseAndCarryForward(sourceYearId: String): CloseYearPreview {
+        val sourceInput = repository.loadAuditInput(sourceYearId)
+        val sourceResult = withContext(computeDispatcher) { AuditEngine.compute(sourceInput) }
+        val sourceYear = sourceInput.year
+        val (nextLabel, nextStartIso, nextEndIso) = nextYearLabelAndDates(sourceYear)
+
+        val existingTarget = (
+            yearDao.getCarriedForwardTarget(sourceYearId)
+                ?: yearDao.getBySocietyAndLabel(sourceYear.societyId, nextLabel)
+            )?.toDomain()
+
+        val diffs = if (existingTarget != null) {
+            val targetInput = repository.loadAuditInput(existingTarget.id)
+            computeCarryForwardDiffs(sourceInput, sourceResult, existingTarget, targetInput)
+        } else {
+            emptyList()
+        }
+
+        return CloseYearPreview(
+            sourceYear = sourceYear,
+            checkReport = sourceResult.checkReport,
+            existingTargetYear = existingTarget,
+            targetLabel = existingTarget?.label ?: nextLabel,
+            targetStartIso = existingTarget?.startDateIso ?: nextStartIso,
+            targetEndIso = existingTarget?.endDateIso ?: nextEndIso,
+            isTargetLocked = existingTarget?.isLocked == true,
+            diffs = diffs,
+        )
+    }
+
+    /**
+     * Executes full Section 13 Year-End Close:
+     * 1. Runs all validation checks and aborts with [CloseYearBlockedException] if any blocking check fails.
+     * 2. Locks [sourceYearId] (`AuditYearStatus.CLOSED`) and writes a rolling local backup snapshot.
+     * 3. Creates year `N+1` (or updates existing unlocked `N+1` idempotently) and carries forward all
+     *    opening balances, schedules, stock, fixed deposits, and comparative financial statements.
+     */
+    suspend fun closeYearAndCarryForward(sourceYearId: String): CloseYearResult {
+        val sourceInput = repository.loadAuditInput(sourceYearId)
+        val sourceResult = withContext(computeDispatcher) { AuditEngine.compute(sourceInput) }
+        if (sourceResult.checkReport.hasBlockingFailures) {
+            throw CloseYearBlockedException(sourceResult.checkReport)
+        }
+
+        val sourceYear = sourceInput.year
+        val (nextLabel, nextStartIso, nextEndIso) = nextYearLabelAndDates(sourceYear)
+        val existingTarget = (
+            yearDao.getCarriedForwardTarget(sourceYearId)
+                ?: yearDao.getBySocietyAndLabel(sourceYear.societyId, nextLabel)
+            )?.toDomain()
+
+        if (existingTarget != null && existingTarget.isLocked) {
+            throw YearLockedException(existingTarget.label)
+        }
+
+        val closedYear = if (sourceYear.isLocked) {
+            sourceYear
+        } else {
+            repository.setYearStatus(sourceYearId, AuditYearStatus.CLOSED)
+        }
+
+        val mgr = backupManager
+        val backupCreated = if (mgr != null) {
+            runCatching { mgr.createRollingSnapshotForYear(sourceYearId) }.isSuccess
+        } else {
+            false
+        }
+
+        val targetYear = existingTarget ?: repository.createAuditYear(
+            societyId = sourceYear.societyId,
+            label = nextLabel,
+            startDateIso = nextStartIso,
+            endDateIso = nextEndIso,
+            carriedForwardFromYearId = sourceYearId,
+            assumptionsOverride = sourceYear.assumptions,
+        )
+
+        val summary = importFromPreviousYear(targetYearId = targetYear.id, sourceYearId = sourceYearId)
+        return CloseYearResult(
+            closedYear = closedYear,
+            targetYear = targetYear,
+            importSummary = summary,
+            rollingBackupCreated = backupCreated,
+        )
+    }
+
+    private fun computeCarryForwardDiffs(
+        sourceInput: AuditInput,
+        sourceResult: AuditResult,
+        targetYear: AuditYear,
+        targetInput: AuditInput,
+    ): List<CarryForwardDiffItem> {
+        fun oldOb(kind: OpeningKind): Money =
+            targetInput.openingBalances.filter { it.kind == kind }.fold(Money.ZERO) { a, ob -> a + ob.amount }
+
+        val upEarlier = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER }?.currentAmount ?: Money.ZERO
+        val accLoss = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS }?.currentAmount ?: Money.ZERO
+        val (newUpOb, newLossOb) = if (targetYear.assumptions.netPriorProfitAndLossOnCarryForward) {
+            val netEq = (upEarlier + sourceResult.netProfit) - (accLoss + sourceResult.netLoss)
+            if (netEq >= Money.ZERO) netEq to Money.ZERO else Money.ZERO to -netEq
+        } else {
+            (upEarlier + sourceResult.netProfit) to (accLoss + sourceResult.netLoss)
+        }
+
+        val newScOb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_SHARE_CAPITAL }?.currentAmount ?: Money.ZERO
+        val newFaOb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET }?.currentAmount ?: Money.ZERO
+        val newProvOb = if (targetYear.assumptions.carryForwardExtendedBsItems) {
+            sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_PROVISIONS }?.currentAmount ?: Money.ZERO
+        } else {
+            Money.ZERO
+        }
+        val newOtherLiabOb = if (targetYear.assumptions.carryForwardExtendedBsItems) {
+            sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_OTHER_LIABILITIES }?.currentAmount ?: Money.ZERO
+        } else {
+            Money.ZERO
+        }
+        val oldStock = targetInput.stockItems.filter { it.isOpening }.fold(Money.ZERO) { a, s -> a + s.value }
+        val newStock = sourceInput.stockItems.filter { !it.isOpening }.fold(Money.ZERO) { a, s -> a + s.value }
+        val oldFd = targetInput.fixedDeposits.fold(Money.ZERO) { a, fd -> a + fd.ob }
+        val newFd = sourceInput.fixedDeposits.fold(Money.ZERO) { a, fd -> a + (fd.ob + fd.placed - fd.matured) }
+
+        val sch1B = sourceResult.schedules.getValue(ScheduleId.SCH_1_TRADING_EXPENSES).totalB
+        val sch2B = sourceResult.schedules.getValue(ScheduleId.SCH_2_EC_EXPENSES).totalB
+        val sch3B = sourceResult.schedules.getValue(ScheduleId.SCH_3_MISC_INCOME).totalB
+        val sch4Close = sourceResult.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).totalClosingOrTotal
+        val sch5Close = sourceResult.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS).totalClosingOrTotal
+        val sch6PayClose = sourceResult.schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE).rows
+            .filter { it.sch6HeadType == Sch6HeadType.PAYABLE }
+            .fold(Money.ZERO) { a, r -> a + r.closingOrTotal }
+        val sch7Close = sourceResult.schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS).totalClosingOrTotal
+
+        val candidates = listOf(
+            CarryForwardDiffItem("cash", "Cash in hand O/B", "கையில் உள்ள ரொக்கம்", oldOb(OpeningKind.CASH_OB), sourceResult.dayBookCashCb),
+            CarryForwardDiffItem("bank", "Cash at bank O/B", "வங்கி இருப்பு", oldOb(OpeningKind.BANK_OB), sourceResult.bankCb),
+            CarryForwardDiffItem("sc", "Share Capital O/B", "பங்கு மூலதனம்", oldOb(OpeningKind.SHARE_CAPITAL_OB), newScOb),
+            CarryForwardDiffItem("fa", "Fixed Assets O/B", "நிலையான சொத்துக்கள்", oldOb(OpeningKind.FIXED_ASSETS_OB), newFaOb),
+            CarryForwardDiffItem("up", "Undivided Profit O/B", "பிரிக்கப்படாத இலாபம்", oldOb(OpeningKind.UNDIVIDED_PROFIT_OB), newUpOb),
+            CarryForwardDiffItem("loss", "Accumulated Loss O/B", "திரண்ட நட்டம்", oldOb(OpeningKind.ACCUMULATED_LOSS_OB), newLossOb),
+            CarryForwardDiffItem("prov", "Provisions O/B", "ஒதுக்கீடுகள்", oldOb(OpeningKind.PROVISIONS_OB), newProvOb),
+            CarryForwardDiffItem("oth_liab", "Other Liabilities O/B", "பிற பொறுப்புகள்", oldOb(OpeningKind.OTHER_LIABILITIES_OB), newOtherLiabOb),
+            CarryForwardDiffItem("stock", "Opening Stock", "தொடக்கச் சரக்கு", oldStock, newStock),
+            CarryForwardDiffItem("fd", "Fixed Deposits O/B", "நிரந்தர வைப்புத் தொகை", oldFd, newFd),
+            CarryForwardDiffItem("sch1", "Schedule 1 Last-Year Due", "அட்டவணை 1 நிலுவை", oldOb(OpeningKind.SCH1_LAST_YEAR_DUE_C), sch1B),
+            CarryForwardDiffItem("sch2", "Schedule 2 Last-Year Due", "அட்டவணை 2 நிலுவை", oldOb(OpeningKind.SCH2_LAST_YEAR_DUE_C), sch2B),
+            CarryForwardDiffItem("sch3", "Schedule 3 Last-Year Due", "அட்டவணை 3 நிலுவை", oldOb(OpeningKind.SCH3_LAST_YEAR_DUE_C), sch3B),
+            CarryForwardDiffItem("sch4", "Schedule 4 Sundry Creditors O/B", "அட்டவணை 4 கடனாளி", oldOb(OpeningKind.SCH4_CREDITOR_OB), sch4Close),
+            CarryForwardDiffItem("sch5", "Schedule 5 Sundry Debtors O/B", "அட்டவணை 5 கடன்தாரர்", oldOb(OpeningKind.SCH5_DEBTOR_OB), sch5Close),
+            CarryForwardDiffItem("sch6", "Schedule 6 Payable O/B", "அட்டவணை 6 கொடுக்க வேண்டியது", oldOb(OpeningKind.SCH6_PAYABLE_OB), sch6PayClose),
+            CarryForwardDiffItem("sch7", "Schedule 7 Reserves O/B", "அட்டவணை 7 காப்பு நிதி", oldOb(OpeningKind.SCH7_RESERVE_OB), sch7Close),
+        )
+        return candidates.filter { it.previousAmount != it.newAmount }
+    }
+
+    private fun nextYearLabelAndDates(source: AuditYear): Triple<String, String, String> {
+        val startNext = java.time.LocalDate.parse(source.startDateIso).plusYears(1)
+        val endNext = java.time.LocalDate.parse(source.endDateIso).plusYears(1)
+        val shortRegex = Regex("""^(\d{4})-(\d{2})$""")
+        val fullRegex = Regex("""^(\d{4})-(\d{4})$""")
+        val nextLabel = when {
+            shortRegex.matches(source.label.trim()) -> {
+                val m = shortRegex.find(source.label.trim())!!
+                val y1 = m.groupValues[1].toInt() + 1
+                val y2 = (m.groupValues[2].toInt() + 1) % 100
+                "$y1-${y2.toString().padStart(2, '0')}"
+            }
+            fullRegex.matches(source.label.trim()) -> {
+                val m = fullRegex.find(source.label.trim())!!
+                val y1 = m.groupValues[1].toInt() + 1
+                val y2 = m.groupValues[2].toInt() + 1
+                "$y1-$y2"
+            }
+            else -> "${startNext.year}-${(endNext.year % 100).toString().padStart(2, '0')}"
+        }
+        return Triple(nextLabel, startNext.toString(), endNext.toString())
     }
 
     suspend fun resolveUnmatchedOldHead(

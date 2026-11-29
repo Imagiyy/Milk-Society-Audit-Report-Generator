@@ -21,6 +21,6 @@ object DataModule {
             context,
             AuditDatabase::class.java,
             "mpcs_audit.db",
-        ).build()
+        ).addMigrations(AuditDatabase.MIGRATION_1_2).build()
     }
 }
