@@ -35,6 +35,7 @@ enum class SourceScreen {
     UNION,
     SCHEDULES,
     STOCK_AND_MANUAL,
+    STATEMENTS,
 }
 
 @Serializable

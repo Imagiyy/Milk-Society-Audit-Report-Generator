@@ -87,6 +87,9 @@ object SystemHeadKeys {
     const val SCH7_CATTLE_DEV_FUND = "sys_sch7_cattle_dev_fund"
     const val SCH7_GENERAL_WELFARE_FUND = "sys_sch7_general_welfare_fund"
 
+    // Schedule 8
+    const val SCH8_FIXED_DEPOSIT = "sys_sch8_fixed_deposit"
+
     // Milk & Direct Heads
     const val MILK_PURCHASE_COW = "sys_milk_purchase_cow"
     const val MILK_PURCHASE_BUFFALO = "sys_milk_purchase_buffalo"
@@ -191,6 +194,9 @@ object SystemHeadSeeds {
         SeedSpec(SystemHeadKeys.SCH7_BUILDING_FUND, "head_building_fund", ScheduleId.SCH_7_RESERVES_FUNDS, HeadKind.RESERVE_FUND, 2),
         SeedSpec(SystemHeadKeys.SCH7_CATTLE_DEV_FUND, "head_cattle_dev_fund", ScheduleId.SCH_7_RESERVES_FUNDS, HeadKind.RESERVE_FUND, 3),
         SeedSpec(SystemHeadKeys.SCH7_GENERAL_WELFARE_FUND, "head_general_welfare_fund", ScheduleId.SCH_7_RESERVES_FUNDS, HeadKind.RESERVE_FUND, 4),
+
+        // Schedule 8
+        SeedSpec(SystemHeadKeys.SCH8_FIXED_DEPOSIT, "head_fixed_deposit", ScheduleId.SCH_8_FIXED_DEPOSITS, HeadKind.FIXED_DEPOSIT, 1),
 
         // Milk & Direct Heads
         SeedSpec(SystemHeadKeys.MILK_PURCHASE_COW, "head_cow_milk_purchase", ScheduleId.MILK_PURCHASE, HeadKind.MILK_PURCHASE, 1),

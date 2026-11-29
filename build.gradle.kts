@@ -1,6 +1,8 @@
 import java.io.File
 import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.toolchain.JavaLanguageVersion
+import org.gradle.jvm.toolchain.JavaToolchainService
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -23,18 +25,34 @@ val launcherHasJavac = File(System.getProperty("java.home"), "bin/javac").exists
 if (!launcherHasJavac) {
     val activeFeatureVersion = Runtime.version().feature()
     subprojects {
-        plugins.withId("java") {
+        plugins.withId("java-base") {
+            val toolchainService = extensions.getByType<JavaToolchainService>()
             extensions.configure<JavaPluginExtension> {
                 toolchain {
                     languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
                 }
             }
+            tasks.withType<JavaCompile>().configureEach {
+                javaCompiler.set(
+                    toolchainService.compilerFor {
+                        languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
+                    },
+                )
+            }
         }
         plugins.withId("com.android.base") {
+            val toolchainService = extensions.getByType<JavaToolchainService>()
             extensions.configure<JavaPluginExtension> {
                 toolchain {
                     languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
                 }
+            }
+            tasks.withType<JavaCompile>().configureEach {
+                javaCompiler.set(
+                    toolchainService.compilerFor {
+                        languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
+                    },
+                )
             }
         }
     }

@@ -8,6 +8,7 @@ local.properties
 
 # Android Studio / IntelliJ
 .idea/
+.vscode/
 *.iml
 .DS_Store
 

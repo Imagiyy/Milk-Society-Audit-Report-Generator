@@ -1,0 +1,510 @@
+package com.mpcs.audit.core.engine
+
+import com.mpcs.audit.core.model.domain.AuditInput
+import com.mpcs.audit.core.model.domain.AuditResult
+import com.mpcs.audit.core.model.domain.CheckReport
+import com.mpcs.audit.core.model.domain.OpeningKind
+import com.mpcs.audit.core.model.domain.PostingLine
+import com.mpcs.audit.core.model.domain.PostingTargetArea
+import com.mpcs.audit.core.model.domain.PriorStatementType
+import com.mpcs.audit.core.model.domain.ScheduleColumn
+import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.StatementLineKeys
+import com.mpcs.audit.core.model.domain.StatementLineResult
+import com.mpcs.audit.core.model.glossary.GeneratedGlossary
+import com.mpcs.audit.core.model.types.Money
+
+internal object StatementBuilder {
+
+    private fun gEn(key: String): String = GeneratedGlossary.byKey[key]?.textEn ?: key
+    private fun gTa(key: String): String = GeneratedGlossary.byKey[key]?.textTa ?: key
+
+    fun buildStatements(
+        input: AuditInput,
+        postingLines: List<PostingLine>,
+        built: BuiltSchedulesAndUnion,
+    ): AuditResult {
+        val headsById = input.heads.associateBy { it.id }
+        val schedules = built.schedules
+        val sch1 = schedules.getValue(ScheduleId.SCH_1_TRADING_EXPENSES)
+        val sch2 = schedules.getValue(ScheduleId.SCH_2_EC_EXPENSES)
+        val sch3 = schedules.getValue(ScheduleId.SCH_3_MISC_INCOME)
+        val sch4 = schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS)
+        val sch5 = schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS)
+        val sch6 = schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE)
+        val sch7 = schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS)
+        val sch8 = schedules.getValue(ScheduleId.SCH_8_FIXED_DEPOSITS)
+
+        fun openingTotal(kind: OpeningKind): Money =
+            input.openingBalances
+                .filter { it.kind == kind }
+                .fold(Money.ZERO) { acc, item -> acc + item.amount }
+
+        fun priorMap(type: PriorStatementType): Map<String, Money> =
+            input.priorYearStatements
+                .filter { it.statementType == type }
+                .associate { it.lineKey to it.amount }
+
+        val priorRcRec = priorMap(PriorStatementType.RC_RECEIPTS)
+        val priorRcChg = priorMap(PriorStatementType.RC_CHARGES)
+        val priorTrExp = priorMap(PriorStatementType.TRADING_EXPENDITURE)
+        val priorTrInc = priorMap(PriorStatementType.TRADING_INCOME)
+        val priorPlExp = priorMap(PriorStatementType.PL_EXPENDITURE)
+        val priorPlInc = priorMap(PriorStatementType.PL_INCOME)
+        val priorBsLiab = priorMap(PriorStatementType.BS_LIABILITIES)
+        val priorBsAsset = priorMap(PriorStatementType.BS_ASSETS)
+
+        fun lines(area: PostingTargetArea, col: ScheduleColumn? = null): List<PostingLine> =
+            postingLines.filter { it.targetArea == area && (col == null || it.targetColumn == col) }
+
+        fun List<PostingLine>.sumSigned(): Money =
+            fold(Money.ZERO) { acc, l -> acc + l.signedAmount }
+
+        // Day Book & Bank Cash Balances (7.4 & 7.6)
+        val cashOb = openingTotal(OpeningKind.CASH_OB)
+        val dbReceiptLines = lines(PostingTargetArea.DAYBOOK_RECEIPT)
+        val dbPaymentLines = lines(PostingTargetArea.DAYBOOK_PAYMENT)
+        val dbReceiptsTotal = dbReceiptLines.sumSigned()
+        val dbPaymentsTotal = dbPaymentLines.sumSigned()
+        val cashCb = cashOb + dbReceiptsTotal - dbPaymentsTotal
+
+        val bankOb = openingTotal(OpeningKind.BANK_OB)
+        val bankDebitLines = lines(PostingTargetArea.BANK_DEBIT_TOTAL)
+        val bankCreditLines = lines(PostingTargetArea.BANK_CREDIT_TOTAL)
+        val bankDebitsTotal = bankDebitLines.sumSigned()
+        val bankCreditsTotal = bankCreditLines.sumSigned()
+        val bankCb = bankOb + bankCreditsTotal - bankDebitsTotal
+
+        // Share Capital & Fixed Assets
+        val scRecLines = lines(PostingTargetArea.BS_SHARE_CAPITAL, ScheduleColumn.DIRECT_RECEIPT)
+        val scRetLines = lines(PostingTargetArea.BS_SHARE_CAPITAL, ScheduleColumn.DIRECT_PAYMENT)
+        val shareCapitalRec = scRecLines.sumSigned()
+        val shareCapitalRet = scRetLines.sumSigned()
+        val shareCapitalOb = openingTotal(OpeningKind.SHARE_CAPITAL_OB)
+        val shareCapitalCb = shareCapitalOb + shareCapitalRec - shareCapitalRet
+
+        val faPurchLines = lines(PostingTargetArea.BS_FIXED_ASSETS)
+        val faPurchased = faPurchLines.sumSigned()
+        val faOb = openingTotal(OpeningKind.FIXED_ASSETS_OB)
+        val faCb = faOb + faPurchased - input.manualAdjustments.depreciation
+
+        // Sales & Purchases (head-wise from posting lines)
+        fun aggregateByHead(area: PostingTargetArea, prefix: String, prior: Map<String, Money>): List<StatementLineResult> {
+            val grouped = lines(area).groupBy { it.headId ?: "" }
+            return grouped.entries.mapNotNull { (hid, grp) ->
+                val amt = grp.sumSigned()
+                if (amt.isZero) return@mapNotNull null
+                val head = headsById[hid]
+                val key = "$prefix$hid"
+                StatementLineResult(
+                    lineKey = key,
+                    labelEn = head?.nameEn ?: hid,
+                    labelTa = head?.nameTa ?: hid,
+                    currentAmount = amt,
+                    priorAmount = prior[key] ?: Money.ZERO,
+                    headId = hid.ifBlank { null },
+                    tracePostingLineIds = grp.map { it.id },
+                )
+            }
+        }
+
+        val rcSalesHeadLines = aggregateByHead(PostingTargetArea.RC_RECEIPTS_SALES, "rc_sale_", priorRcRec)
+        val rcPurchaseHeadLines = aggregateByHead(PostingTargetArea.RC_CHARGES_PURCHASES, "rc_purch_", priorRcChg)
+
+        // 1. Receipts & Charges (Section 9)
+        val rcReceipts = buildList {
+            if (!shareCapitalRec.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_share_capital", gEn("head_share_capital"), gTa("head_share_capital"),
+                        shareCapitalRec, priorRcRec["rc_rec_share_capital"] ?: Money.ZERO,
+                        tracePostingLineIds = scRecLines.map { it.id },
+                    ),
+                )
+            }
+            sch3.rows.forEach { row ->
+                if (!row.colA.isZero) {
+                    val key = "rc_rec_sch3_${row.headId}"
+                    add(
+                        StatementLineResult(
+                            key, row.labelEn, row.labelTa, row.colA,
+                            priorRcRec[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
+                        ),
+                    )
+                }
+            }
+            addAll(rcSalesHeadLines)
+            add(
+                StatementLineResult(
+                    "rc_rec_adj_creditors",
+                    "${gEn("sec_adjustment_entries")} – ${gEn("sec_sundry_creditors")}",
+                    "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_creditors")}",
+                    sch4.totalB,
+                    priorRcRec["rc_rec_adj_creditors"] ?: Money.ZERO,
+                    tracePostingLineIds = sch4.rows.flatMap { it.tracePostingLineIds },
+                ),
+            )
+            add(
+                StatementLineResult(
+                    "rc_rec_adj_debtors",
+                    "${gEn("sec_adjustment_entries")} – ${gEn("sec_sundry_debtors")}",
+                    "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_debtors")}",
+                    sch5.totalC,
+                    priorRcRec["rc_rec_adj_debtors"] ?: Money.ZERO,
+                    tracePostingLineIds = sch5.rows.flatMap { it.tracePostingLineIds },
+                ),
+            )
+            add(
+                StatementLineResult(
+                    "rc_rec_from_bank",
+                    gEn("sec_amount_received_from_bank"),
+                    gTa("sec_amount_received_from_bank"),
+                    bankDebitsTotal,
+                    priorRcRec["rc_rec_from_bank"] ?: Money.ZERO,
+                    tracePostingLineIds = bankDebitLines.map { it.id },
+                ),
+            )
+            if (!sch8.totalC.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_fd_received",
+                        gEn("line_fixed_deposit_received"),
+                        gTa("line_fixed_deposit_received"),
+                        sch8.totalC,
+                        priorRcRec["rc_rec_fd_received"] ?: Money.ZERO,
+                        tracePostingLineIds = sch8.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
+            }
+            if (!sch6.totalB.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_divided_share",
+                        gEn("line_divided_share"),
+                        gTa("line_divided_share"),
+                        sch6.totalB,
+                        priorRcRec["rc_rec_divided_share"] ?: Money.ZERO,
+                    ),
+                )
+            }
+            add(
+                StatementLineResult(
+                    "rc_rec_cash_ob",
+                    "${gEn("lbl_opening_balance")} – ${gEn("line_cash_in_hand")}",
+                    "${gTa("lbl_opening_balance")} – ${gTa("line_cash_in_hand")}",
+                    cashOb,
+                    priorRcRec["rc_rec_cash_ob"] ?: Money.ZERO,
+                ),
+            )
+        }
+
+        val rcCharges = buildList {
+            if (!shareCapitalRet.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_share_capital_ret",
+                        "${gEn("head_share_capital")} (Returned)",
+                        "${gTa("head_share_capital")} (திருப்பியது)",
+                        shareCapitalRet,
+                        priorRcChg["rc_chg_share_capital_ret"] ?: Money.ZERO,
+                        tracePostingLineIds = scRetLines.map { it.id },
+                    ),
+                )
+            }
+            addAll(rcPurchaseHeadLines)
+            sch1.rows.forEach { row ->
+                if (!row.colA.isZero) {
+                    val key = "rc_chg_sch1_${row.headId}"
+                    add(
+                        StatementLineResult(
+                            key, row.labelEn, row.labelTa, row.colA,
+                            priorRcChg[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
+                        ),
+                    )
+                }
+            }
+            sch2.rows.forEach { row ->
+                if (!row.colA.isZero) {
+                    val key = "rc_chg_sch2_${row.headId}"
+                    add(
+                        StatementLineResult(
+                            key, row.labelEn, row.labelTa, row.colA,
+                            priorRcChg[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
+                        ),
+                    )
+                }
+            }
+            add(
+                StatementLineResult(
+                    "rc_chg_adj_creditors",
+                    "${gEn("sec_adjustment_entries")} – ${gEn("sec_sundry_creditors")}",
+                    "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_creditors")}",
+                    sch4.totalC,
+                    priorRcChg["rc_chg_adj_creditors"] ?: Money.ZERO,
+                    tracePostingLineIds = sch4.rows.flatMap { it.tracePostingLineIds },
+                ),
+            )
+            add(
+                StatementLineResult(
+                    "rc_chg_adj_debtors",
+                    "${gEn("sec_adjustment_entries")} – ${gEn("sec_sundry_debtors")}",
+                    "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_debtors")}",
+                    sch5.totalB,
+                    priorRcChg["rc_chg_adj_debtors"] ?: Money.ZERO,
+                    tracePostingLineIds = sch5.rows.flatMap { it.tracePostingLineIds },
+                ),
+            )
+            add(
+                StatementLineResult(
+                    "rc_chg_to_bank",
+                    gEn("sec_amount_deposited_in_bank"),
+                    gTa("sec_amount_deposited_in_bank"),
+                    bankCreditsTotal,
+                    priorRcChg["rc_chg_to_bank"] ?: Money.ZERO,
+                    tracePostingLineIds = bankCreditLines.map { it.id },
+                ),
+            )
+            if (!sch8.totalB.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_fd_paid",
+                        gEn("line_fixed_deposit_paid"),
+                        gTa("line_fixed_deposit_paid"),
+                        sch8.totalB,
+                        priorRcChg["rc_chg_fd_paid"] ?: Money.ZERO,
+                        tracePostingLineIds = sch8.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
+            }
+            if (!sch6.totalB.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_divided_share",
+                        gEn("line_divided_share"),
+                        gTa("line_divided_share"),
+                        sch6.totalB,
+                        priorRcChg["rc_chg_divided_share"] ?: Money.ZERO,
+                    ),
+                )
+            }
+            if (!sch6.totalC.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_divided_profit_paid",
+                        gEn("line_divided_profit_paid"),
+                        gTa("line_divided_profit_paid"),
+                        sch6.totalC,
+                        priorRcChg["rc_chg_divided_profit_paid"] ?: Money.ZERO,
+                        tracePostingLineIds = sch6.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
+            }
+            if (!sch7.totalC.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_funds_utilised",
+                        gEn("line_funds_utilised"),
+                        gTa("line_funds_utilised"),
+                        sch7.totalC,
+                        priorRcChg["rc_chg_funds_utilised"] ?: Money.ZERO,
+                        tracePostingLineIds = sch7.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
+            }
+            if (!faPurchased.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_fixed_assets",
+                        gEn("line_fixed_assets_purchased"),
+                        gTa("line_fixed_assets_purchased"),
+                        faPurchased,
+                        priorRcChg["rc_chg_fixed_assets"] ?: Money.ZERO,
+                        tracePostingLineIds = faPurchLines.map { it.id },
+                    ),
+                )
+            }
+            add(
+                StatementLineResult(
+                    "rc_chg_cash_cb",
+                    "${gEn("lbl_closing_balance")} – ${gEn("line_cash_in_hand")}",
+                    "${gTa("lbl_closing_balance")} – ${gTa("line_cash_in_hand")}",
+                    cashCb,
+                    priorRcChg["rc_chg_cash_cb"] ?: Money.ZERO,
+                ),
+            )
+        }
+
+        val rcReceiptsTotal = rcReceipts.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+        val rcChargesTotal = rcCharges.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+
+        // 2. Trading Account (Section 10)
+        val openingStockTotal = input.stockItems.filter { it.isOpening }.fold(Money.ZERO) { acc, s -> acc + s.value }
+        val closingStockTotal = input.stockItems.filter { !it.isOpening }.fold(Money.ZERO) { acc, s -> acc + s.value }
+        val purchasesTotal = rcPurchaseHeadLines.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+        val salesTotal = rcSalesHeadLines.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+        val tradeExpensesTotal = sch1.totalClosingOrTotal
+
+        val tradingExpBeforeProfit = openingStockTotal + purchasesTotal + tradeExpensesTotal
+        val tradingIncBeforeLoss = salesTotal + closingStockTotal
+        val grossProfit = if (tradingIncBeforeLoss >= tradingExpBeforeProfit) tradingIncBeforeLoss - tradingExpBeforeProfit else Money.ZERO
+        val grossLoss = if (tradingExpBeforeProfit > tradingIncBeforeLoss) tradingExpBeforeProfit - tradingIncBeforeLoss else Money.ZERO
+
+        val tradingExp = buildList {
+            add(StatementLineResult("tr_opening_stock", gEn("line_opening_stock"), gTa("line_opening_stock"), openingStockTotal, priorTrExp["tr_opening_stock"] ?: Money.ZERO))
+            add(StatementLineResult("tr_purchases", gEn("sec_purchases"), gTa("sec_purchases"), purchasesTotal, priorTrExp["tr_purchases"] ?: Money.ZERO, tracePostingLineIds = rcPurchaseHeadLines.flatMap { it.tracePostingLineIds }))
+            add(StatementLineResult("tr_trade_expenses", gEn("sec_trade_expenses"), gTa("sec_trade_expenses"), tradeExpensesTotal, priorTrExp["tr_trade_expenses"] ?: Money.ZERO, tracePostingLineIds = sch1.rows.flatMap { it.tracePostingLineIds }))
+            if (grossProfit.isPositive) {
+                add(StatementLineResult("tr_gross_profit", gEn("line_gross_profit_cd"), gTa("line_gross_profit_cd"), grossProfit, priorTrExp["tr_gross_profit"] ?: Money.ZERO))
+            }
+        }
+        val tradingInc = buildList {
+            add(StatementLineResult("tr_sales", gEn("sec_sales"), gTa("sec_sales"), salesTotal, priorTrInc["tr_sales"] ?: Money.ZERO, tracePostingLineIds = rcSalesHeadLines.flatMap { it.tracePostingLineIds }))
+            add(StatementLineResult("tr_closing_stock", gEn("line_closing_stock"), gTa("line_closing_stock"), closingStockTotal, priorTrInc["tr_closing_stock"] ?: Money.ZERO))
+            if (grossLoss.isPositive) {
+                add(StatementLineResult("tr_gross_loss", gEn("line_gross_loss_cd"), gTa("line_gross_loss_cd"), grossLoss, priorTrInc["tr_gross_loss"] ?: Money.ZERO))
+            }
+        }
+        val tradingTotal = tradingExp.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+
+        // 3. Profit & Loss Account (Section 11)
+        val ecExpensesTotal = sch2.totalClosingOrTotal
+        val miscIncomeTotal = sch3.totalClosingOrTotal
+        val depreciation = input.manualAdjustments.depreciation
+        val otherProvisions = input.manualAdjustments.otherProvisions
+
+        val plExpBeforeProfit = ecExpensesTotal + depreciation + otherProvisions + grossLoss
+        val plIncBeforeLoss = grossProfit + miscIncomeTotal
+        val netProfit = if (plIncBeforeLoss >= plExpBeforeProfit) plIncBeforeLoss - plExpBeforeProfit else Money.ZERO
+        val netLoss = if (plExpBeforeProfit > plIncBeforeLoss) plExpBeforeProfit - plIncBeforeLoss else Money.ZERO
+
+        val plExp = buildList {
+            if (grossLoss.isPositive) {
+                add(StatementLineResult("pl_gross_loss_bd", gEn("line_gross_loss_bd"), gTa("line_gross_loss_bd"), grossLoss, priorPlExp["pl_gross_loss_bd"] ?: Money.ZERO))
+            }
+            add(StatementLineResult("pl_ec_expenses", gEn("sec_ec_expenses"), gTa("sec_ec_expenses"), ecExpensesTotal, priorPlExp["pl_ec_expenses"] ?: Money.ZERO, tracePostingLineIds = sch2.rows.flatMap { it.tracePostingLineIds }))
+            if (!depreciation.isZero) {
+                add(StatementLineResult("pl_depreciation", gEn("line_depreciation_fixed_assets"), gTa("line_depreciation_fixed_assets"), depreciation, priorPlExp["pl_depreciation"] ?: Money.ZERO))
+            }
+            if (!otherProvisions.isZero) {
+                add(StatementLineResult("pl_other_provisions", gEn("line_other_provisions"), gTa("line_other_provisions"), otherProvisions, priorPlExp["pl_other_provisions"] ?: Money.ZERO))
+            }
+            if (netProfit.isPositive) {
+                add(StatementLineResult("pl_net_profit", gEn("line_net_profit_cd"), gTa("line_net_profit_cd"), netProfit, priorPlExp["pl_net_profit"] ?: Money.ZERO))
+            }
+        }
+        val plInc = buildList {
+            if (grossProfit.isPositive) {
+                add(StatementLineResult("pl_gross_profit_bd", gEn("line_gross_profit_bd"), gTa("line_gross_profit_bd"), grossProfit, priorPlInc["pl_gross_profit_bd"] ?: Money.ZERO))
+            }
+            add(StatementLineResult("pl_misc_income", gEn("sec_misc_income"), gTa("sec_misc_income"), miscIncomeTotal, priorPlInc["pl_misc_income"] ?: Money.ZERO, tracePostingLineIds = sch3.rows.flatMap { it.tracePostingLineIds }))
+            if (netLoss.isPositive) {
+                add(StatementLineResult("pl_net_loss", gEn("line_net_loss_cd"), gTa("line_net_loss_cd"), netLoss, priorPlInc["pl_net_loss"] ?: Money.ZERO))
+            }
+        }
+        val plTotal = plExp.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+
+        // 4. Balance Sheet (Section 12 — keeps earlier Undivided Profit, Net Profit, Accum Loss, Net Loss separate)
+        val provisionsTotal = openingTotal(OpeningKind.PROVISIONS_OB) + otherProvisions
+        val otherLiabilitiesTotal = openingTotal(OpeningKind.OTHER_LIABILITIES_OB) + input.manualAdjustments.otherLiabilities
+        val undividedProfitEarlier = openingTotal(OpeningKind.UNDIVIDED_PROFIT_OB) - sch6.totalB
+        val outstandingExpenses = sch1.totalB + sch2.totalB
+        val incomeReceivable = sch3.totalB
+        val accumulatedLossOb = openingTotal(OpeningKind.ACCUMULATED_LOSS_OB)
+
+        val bsLiabilities = buildList {
+            add(StatementLineResult(StatementLineKeys.BS_LIAB_SHARE_CAPITAL, gEn("head_share_capital"), gTa("head_share_capital"), shareCapitalCb, priorBsLiab[StatementLineKeys.BS_LIAB_SHARE_CAPITAL] ?: Money.ZERO))
+            sch7.rows.forEach { row ->
+                val key = StatementLineKeys.BS_LIAB_RESERVE_PREFIX + row.headId
+                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsLiab[key] ?: Money.ZERO, headId = row.headId))
+            }
+            sch6.rows.filter { it.sch6HeadType == com.mpcs.audit.core.model.domain.Sch6HeadType.PAYABLE && !it.closingOrTotal.isZero }.forEach { row ->
+                val key = StatementLineKeys.BS_LIAB_NET_PROFIT_SHARE_PREFIX + row.headId
+                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsLiab[key] ?: Money.ZERO, headId = row.headId))
+            }
+            sch4.rows.filter { !it.closingOrTotal.isZero }.forEach { row ->
+                val key = StatementLineKeys.BS_LIAB_CREDITOR_PREFIX + row.headId
+                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsLiab[key] ?: Money.ZERO, headId = row.headId))
+            }
+            if (!outstandingExpenses.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_LIAB_OUTSTANDING_EXPENSES, gEn("line_outstanding_expenses"), gTa("line_outstanding_expenses"), outstandingExpenses, priorBsLiab[StatementLineKeys.BS_LIAB_OUTSTANDING_EXPENSES] ?: Money.ZERO))
+            }
+            if (!provisionsTotal.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_LIAB_PROVISIONS, gEn("line_provisions"), gTa("line_provisions"), provisionsTotal, priorBsLiab[StatementLineKeys.BS_LIAB_PROVISIONS] ?: Money.ZERO))
+            }
+            if (!undividedProfitEarlier.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER, gEn("line_undivided_profit_earlier"), gTa("line_undivided_profit_earlier"), undividedProfitEarlier, priorBsLiab[StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER] ?: Money.ZERO))
+            }
+            if (netProfit.isPositive) {
+                add(StatementLineResult(StatementLineKeys.BS_LIAB_NET_PROFIT_YEAR, gEn("line_net_profit_year"), gTa("line_net_profit_year"), netProfit, priorBsLiab[StatementLineKeys.BS_LIAB_NET_PROFIT_YEAR] ?: Money.ZERO))
+            }
+            if (!otherLiabilitiesTotal.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_LIAB_OTHER_LIABILITIES, gEn("line_other_liabilities"), gTa("line_other_liabilities"), otherLiabilitiesTotal, priorBsLiab[StatementLineKeys.BS_LIAB_OTHER_LIABILITIES] ?: Money.ZERO))
+            }
+        }
+
+        val bsAssets = buildList {
+            add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_IN_HAND, gEn("line_cash_in_hand"), gTa("line_cash_in_hand"), cashCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_IN_HAND] ?: Money.ZERO))
+            add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_AT_BANK, gEn("line_cash_at_bank"), gTa("line_cash_at_bank"), bankCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_AT_BANK] ?: Money.ZERO))
+            add(StatementLineResult(StatementLineKeys.BS_ASSET_FIXED_DEPOSITS, gEn("sch_8_title"), gTa("sch_8_title"), sch8.totalClosingOrTotal, priorBsAsset[StatementLineKeys.BS_ASSET_FIXED_DEPOSITS] ?: Money.ZERO))
+            sch5.rows.filter { !it.closingOrTotal.isZero }.forEach { row ->
+                val key = StatementLineKeys.BS_ASSET_DEBTOR_PREFIX + row.headId
+                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsAsset[key] ?: Money.ZERO, headId = row.headId))
+            }
+            if (!incomeReceivable.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_INCOME_RECEIVABLE, gEn("line_income_receivable"), gTa("line_income_receivable"), incomeReceivable, priorBsAsset[StatementLineKeys.BS_ASSET_INCOME_RECEIVABLE] ?: Money.ZERO))
+            }
+            if (!closingStockTotal.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_CLOSING_STOCK, gEn("line_closing_stock"), gTa("line_closing_stock"), closingStockTotal, priorBsAsset[StatementLineKeys.BS_ASSET_CLOSING_STOCK] ?: Money.ZERO))
+            }
+            if (!faCb.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET, gEn("line_fixed_assets_net"), gTa("line_fixed_assets_net"), faCb, priorBsAsset[StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET] ?: Money.ZERO))
+            }
+            if (!accumulatedLossOb.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS, "Accumulated Loss", "திரண்ட நட்டம்", accumulatedLossOb, priorBsAsset[StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS] ?: Money.ZERO))
+            }
+            if (netLoss.isPositive) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_NET_LOSS_YEAR, gEn("line_net_loss_accumulated"), gTa("line_net_loss_accumulated"), netLoss, priorBsAsset[StatementLineKeys.BS_ASSET_NET_LOSS_YEAR] ?: Money.ZERO))
+            }
+        }
+
+        val bsLiabilitiesTotal = bsLiabilities.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+        val bsAssetsTotal = bsAssets.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+
+        val preliminary = AuditResult(
+            postingLines = postingLines,
+            schedules = schedules,
+            rcReceipts = rcReceipts,
+            rcCharges = rcCharges,
+            rcReceiptsTotal = rcReceiptsTotal,
+            rcChargesTotal = rcChargesTotal,
+            tradingExpenditure = tradingExp,
+            tradingIncome = tradingInc,
+            tradingTotal = tradingTotal,
+            grossProfit = grossProfit,
+            grossLoss = grossLoss,
+            plExpenditure = plExp,
+            plIncome = plInc,
+            plTotal = plTotal,
+            netProfit = netProfit,
+            netLoss = netLoss,
+            bsLiabilities = bsLiabilities,
+            bsAssets = bsAssets,
+            bsLiabilitiesTotal = bsLiabilitiesTotal,
+            bsAssetsTotal = bsAssetsTotal,
+            dayBookCashOb = cashOb,
+            dayBookReceiptsTotal = dbReceiptsTotal,
+            dayBookPaymentsTotal = dbPaymentsTotal,
+            dayBookCashCb = cashCb,
+            bankOb = bankOb,
+            bankDebitsTotal = bankDebitsTotal,
+            bankCreditsTotal = bankCreditsTotal,
+            bankCb = bankCb,
+            unionReconciliation = built.unionReconciliation,
+            checkReport = CheckReport(emptyList()),
+        )
+
+        val checkReport = CheckEngine.evaluate(input, preliminary, built.unmappedRetainedSch6HeadIds)
+        return preliminary.copy(checkReport = checkReport)
+    }
+}
+

@@ -28,3 +28,11 @@ tasks.test {
     useJUnitPlatform()
 }
 
+tasks.register<JavaExec>("generatePostingRulesDoc") {
+    group = "documentation"
+    description = "Generates posting_rules.md directly from PostingRuleTable"
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.mpcs.audit.core.engine.PostingRulesDocGenerator")
+    args(rootProject.file("posting_rules.md").absolutePath)
+}
+

@@ -8,3 +8,4 @@
 - **Noto Sans** (`noto_sans_regular.ttf`, `noto_sans_bold.ttf`)
   - Copyright 2022 The Noto Project Authors (`https://github.com/notofonts/latin-greek-cyrillic`)
   - Licensed under the **SIL Open Font License, Version 1.1** (`licenses/OFL-Noto-Fonts.txt`)
+

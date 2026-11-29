@@ -85,6 +85,7 @@ head_members_dividend,head_sch6,"Dividend on Members' Shares","உறுப்�
 head_members_bonus,head_sch6,"Members' Bonus","உறுப்பினர் மிகை ஊதியம்",false
 
 # Milk Purchase & Sale Heads (Section 7.2 & 7.3)
+head_fixed_deposit,head_sch8,"Fixed Deposit","நிரந்தர வைப்புத் தொகை",false
 head_cow_milk_purchase,head_milk,"Cow milk purchase","பசும்பால் கொள்முதல்",false
 head_buffalo_milk_purchase,head_milk,"Buffalo milk purchase","எருமைப்பால் கொள்முதல்",false
 head_local_milk_sale,head_milk,"Local milk sales","உள்ளூர் பால் விற்பனை",false
