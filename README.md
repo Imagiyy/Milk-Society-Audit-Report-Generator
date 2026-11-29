@@ -103,7 +103,13 @@ Release builds enable R8 code shrinking (`isMinifyEnabled = true`), resource shr
 
 ### Physical Android Device Testing (USB) & Release Smoke Checklist
 
-See [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md) for the complete step-by-step phone verification protocol and Pass/Fail log.
+See [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md) for the complete step-by-step phone verification protocol and Pass/Fail log, [ACCOUNTANT_REVIEW.md](ACCOUNTANT_REVIEW.md) for bilingual cooperative auditor sign-off questions (`Q1–Q12`), and [REAL_DATA_COMPARISON.md](REAL_DATA_COMPARISON.md) for line-by-line reconciliation against a signed audit report.
+
+- **Ready-to-import fake sample society (pass-all-checks):**
+  ```bash
+  adb push samples/SAMPLE_000_Demo_Society_2024-25.msar /sdcard/Download/
+  ```
+  Then open the Societies screen → **Import .msar Backup** → select `SAMPLE_000_Demo_Society_2024-25.msar` (`DEMO 000`, `2024-25`).
 
 1. Connect phone with **USB Debugging** enabled (`adb devices -l` shows `device`).
 2. Run the 5 split Phase 3B tests (replacing or complementing emulator runs):

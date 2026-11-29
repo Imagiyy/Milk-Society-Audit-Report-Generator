@@ -22,6 +22,7 @@ signing.properties
 
 # Real society audit backups & local databases (Rule 10: never commit real society data)
 *.msar
+!samples/SAMPLE_*.msar
 *.db
 *.db-shm
 *.db-wal
