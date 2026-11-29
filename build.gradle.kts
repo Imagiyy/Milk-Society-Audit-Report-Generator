@@ -1,3 +1,7 @@
+import java.io.File
+import org.gradle.api.plugins.JavaPluginExtension
+import org.gradle.jvm.toolchain.JavaLanguageVersion
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -8,7 +12,30 @@ plugins {
     alias(libs.plugins.hilt) apply false
 }
 
-// Glossary & bilingual build-time guard tasks are registered here so CI / ./gradlew check
-// verifies glossary completeness, values/ vs values-ta/ key parity, and no hardcoded UI text.
+// Glossary & bilingual build-time guard tasks
 apply(from = file("gradle/glossary-codegen.gradle.kts"))
 
+// Reproducible toolchain fallback: if Gradle is launched from a headless JRE without javac,
+// automatically select a matching full JDK via Gradle Java Toolchains (no manual JAVA_HOME needed).
+val launcherHasJavac = File(System.getProperty("java.home"), "bin/javac").exists() ||
+    File(System.getProperty("java.home"), "bin/javac.exe").exists()
+
+if (!launcherHasJavac) {
+    val activeFeatureVersion = Runtime.version().feature()
+    subprojects {
+        plugins.withId("java") {
+            extensions.configure<JavaPluginExtension> {
+                toolchain {
+                    languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
+                }
+            }
+        }
+        plugins.withId("com.android.base") {
+            extensions.configure<JavaPluginExtension> {
+                toolchain {
+                    languageVersion.set(JavaLanguageVersion.of(activeFeatureVersion))
+                }
+            }
+        }
+    }
+}

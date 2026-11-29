@@ -71,6 +71,9 @@
     <string name="glossary_unreviewed_count">%1$d terms pending auditor review</string>
     <string name="needs_auditor_review">Needs auditor review</string>
     <string name="reviewed_label">Approved</string>
+    <string name="open_source_licenses_title">Font &amp; Open Source Licenses</string>
+    <string name="open_source_licenses_summary">Noto Sans Tamil &amp; Noto Sans — SIL Open Font License 1.1</string>
+    <string name="close">Close</string>
 
     <string name="backup_export_msar">Export .msar Backup</string>
     <string name="backup_restore_msar">Import .msar Backup</string>

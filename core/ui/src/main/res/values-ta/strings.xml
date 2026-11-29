@@ -71,6 +71,9 @@
     <string name="glossary_unreviewed_count">%1$d சொற்கள் தணிக்கையாளர் சரிபார்ப்புக்கு நிலுவையில் உள்ளன</string>
     <string name="needs_auditor_review">தணிக்கையாளர் சரிபார்ப்பு தேவை</string>
     <string name="reviewed_label">சரிபார்க்கப்பட்டது</string>
+    <string name="open_source_licenses_title">எழுத்துரு &amp; திறந்த மூல உரிமங்கள்</string>
+    <string name="open_source_licenses_summary">Noto Sans Tamil &amp; Noto Sans — SIL Open Font License 1.1</string>
+    <string name="close">மூடு</string>
 
     <string name="backup_export_msar">.msar காப்புப் பிரதியை ஏற்றுமதி செய்க</string>
     <string name="backup_restore_msar">.msar காப்புப் பிரதியை இறக்குமதி செய்க</string>

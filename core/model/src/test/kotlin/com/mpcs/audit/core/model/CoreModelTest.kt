@@ -105,5 +105,12 @@ class CoreModelTest {
         assertEquals(9, sch6.size)
         assertTrue(sch6.all { it.retainedOrPayable != null })
     }
+
+    @Test
+    fun `all glossary rows start unreviewed awaiting auditor approval`() {
+        val terms = com.mpcs.audit.core.model.glossary.GeneratedGlossary.terms
+        assertTrue(terms.isNotEmpty())
+        assertTrue(terms.all { !it.reviewed })
+    }
 }
 

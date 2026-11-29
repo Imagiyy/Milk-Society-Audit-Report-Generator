@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Settings
@@ -995,12 +998,56 @@ fun SettingsAndAssumptionsScreen(
             }
 
             item {
+                var showLicenses by remember { mutableStateOf(false) }
+                val context = LocalContext.current
                 OutlinedButton(
                     onClick = onOpenGlossaryReview,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Default.Translate, contentDescription = null)
                     Text(text = stringResource(R.string.glossary_review_title))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showLicenses = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Info, contentDescription = null)
+                    Text(text = stringResource(R.string.open_source_licenses_title))
+                }
+                if (showLicenses) {
+                    val licenseText = remember {
+                        context.resources.openRawResource(R.raw.ofl_noto_fonts)
+                            .bufferedReader(Charsets.UTF_8)
+                            .use { it.readText() }
+                    }
+                    AlertDialog(
+                        onDismissRequest = { showLicenses = false },
+                        title = { Text(text = stringResource(R.string.open_source_licenses_title)) },
+                        text = {
+                            Column(
+                                modifier = Modifier
+                                    .height(320.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.open_source_licenses_summary),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                @Suppress("HardcodedText")
+                                Text(
+                                    text = licenseText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showLicenses = false }) {
+                                Text(text = stringResource(R.string.close))
+                            }
+                        },
+                    )
                 }
             }
         }
