@@ -35,6 +35,7 @@ data class AppSettingsEntity(
     val biometricEnabled: Boolean,
     val lockTimeoutSeconds: Int = 30,
     val hideInRecents: Boolean = false,
+    val hideInRecentsUserSet: Boolean = false,
     val defaultAssumptionsJson: String,
 )
 

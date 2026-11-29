@@ -1,8 +1,12 @@
 package com.mpcs.audit.core.data.di
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import androidx.room.Room
 import com.mpcs.audit.core.data.db.AuditDatabase
+import com.mpcs.audit.core.data.security.AndroidKeyStorePinProtector
+import com.mpcs.audit.core.data.security.BuildSecurityConfig
+import com.mpcs.audit.core.data.security.PinKeyProtector
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -21,6 +25,20 @@ object DataModule {
             context,
             AuditDatabase::class.java,
             "mpcs_audit.db",
-        ).addMigrations(AuditDatabase.MIGRATION_1_2).build()
+        ).addMigrations(
+            AuditDatabase.MIGRATION_1_2,
+            AuditDatabase.MIGRATION_2_3,
+        ).build()
     }
+
+    @Provides
+    @Singleton
+    fun providePinKeyProtector(): PinKeyProtector = AndroidKeyStorePinProtector
+
+    @Provides
+    @Singleton
+    fun provideBuildSecurityConfig(@ApplicationContext context: Context): BuildSecurityConfig =
+        BuildSecurityConfig(
+            isDebugBuild = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+        )
 }

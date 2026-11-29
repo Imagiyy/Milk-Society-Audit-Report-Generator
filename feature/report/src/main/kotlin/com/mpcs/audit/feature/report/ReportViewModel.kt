@@ -9,6 +9,7 @@ import com.mpcs.audit.core.data.usecase.LiveAuditState
 import com.mpcs.audit.core.export.ExportBlockedException
 import com.mpcs.audit.core.export.ExportFormat
 import com.mpcs.audit.core.export.ExportMode
+import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.ExportedReportFile
 import com.mpcs.audit.core.export.PdfAuditReportExporter
 import com.mpcs.audit.core.export.ReportCacheStorage
@@ -63,6 +64,9 @@ class ReportViewModel @Inject constructor(
     private val _selectedReportLanguage = MutableStateFlow<AppLanguage?>(null)
     val selectedReportLanguage = _selectedReportLanguage.asStateFlow()
 
+    private val _selectedScope = MutableStateFlow<ExportScope>(ExportScope.FullBundle)
+    val selectedScope = _selectedScope.asStateFlow()
+
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating = _isGenerating.asStateFlow()
 
@@ -85,7 +89,15 @@ class ReportViewModel @Inject constructor(
         }
     }
 
-    fun exportReport(format: ExportFormat, allowDraft: Boolean) {
+    fun selectExportScope(scope: ExportScope) {
+        _selectedScope.value = scope
+    }
+
+    fun exportReport(
+        format: ExportFormat,
+        allowDraft: Boolean,
+        scope: ExportScope = _selectedScope.value,
+    ) {
         val state = liveState.value ?: return
         val settings = appSettings.value
         val lang = _selectedReportLanguage.value ?: settings.reportLanguage
@@ -106,12 +118,13 @@ class ReportViewModel @Inject constructor(
                     reportLanguage = lang,
                     settings = settings,
                     allowDraftWhenFailingChecks = allowDraft,
+                    scope = scope,
                 )
                 val safeCode = state.input.society.code.replace(Regex("[^A-Za-z0-9_-]"), "_")
                 val safeYear = state.input.year.label.replace(Regex("[^A-Za-z0-9_-]"), "_")
                 val modeTag = if (canFinal) ExportMode.FINAL.name.lowercase() else ExportMode.DRAFT.name.lowercase()
                 val ext = if (format == ExportFormat.PDF) "pdf" else "xlsx"
-                val fileName = "MPCS_${safeCode}_${safeYear}_${modeTag}_${lang.tag}.$ext"
+                val fileName = "MPCS_${safeCode}_${safeYear}_${scope.fileSlug}_${modeTag}_${lang.tag}.$ext"
                 val outDir = ReportCacheStorage.reportsDir(appContext)
                 val outFile = File(outDir, fileName)
 

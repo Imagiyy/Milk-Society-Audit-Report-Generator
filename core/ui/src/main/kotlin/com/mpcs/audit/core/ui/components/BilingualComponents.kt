@@ -140,7 +140,7 @@ fun TopBarLanguageToggle(
                         style = MaterialTheme.typography.labelMedium,
                     )
                 },
-                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             )
         }
     }
@@ -157,17 +157,22 @@ fun LiveCheckStatusBadge(
         CheckStatus.WARNING -> AuditPalette.StatusWarnAmber to R.string.badge_warnings
         CheckStatus.FAIL -> AuditPalette.StatusFailRed to R.string.badge_blocked
     }
+    val badgeLabel = stringResource(textRes)
     Surface(
         modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(RoundedCornerShape(16.dp))
+            .semantics(mergeDescendants = true) {
+                contentDescription = badgeLabel
+            }
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         color = bg,
     ) {
         Text(
-            text = stringResource(textRes),
+            text = badgeLabel,
             color = Color.White,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
         )
     }
 }
@@ -225,7 +230,7 @@ fun PersistentAuditFooter(
                 Button(
                     onClick = onExportClick,
                     enabled = checkStatus != CheckStatus.FAIL,
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) {
                     Text(text = stringResource(R.string.export_report))
                 }

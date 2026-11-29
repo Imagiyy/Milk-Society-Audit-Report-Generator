@@ -29,7 +29,7 @@ object AuditPalette {
     val PrimaryBlue = Color(0xFF155E75)
     val SecondaryTeal = Color(0xFF0F766E)
     val StatusPassGreen = Color(0xFF15803D)
-    val StatusWarnAmber = Color(0xFFB45309)
+    val StatusWarnAmber = Color(0xFF92400E)
     val StatusFailRed = Color(0xFFB91C1C)
     val SurfaceBackground = Color(0xFFF8FAFC)
     val CardSurface = Color(0xFFFFFFFF)

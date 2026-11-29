@@ -102,6 +102,8 @@ import com.mpcs.audit.core.ui.R
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.PersistentAuditFooter
+import com.mpcs.audit.core.ui.components.ScreenHelpIconButton
+import com.mpcs.audit.core.ui.components.ScreenHelpTopic
 import com.mpcs.audit.core.ui.components.TamilSafeTextField
 import com.mpcs.audit.core.ui.components.TopBarLanguageToggle
 import com.mpcs.audit.core.ui.components.WorkspaceSection
@@ -120,6 +122,7 @@ fun SocietyListScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val databaseIntegrityOk by viewModel.databaseIntegrityOk.collectAsStateWithLifecycle()
     val pendingMsarPreview by viewModel.pendingMsarPreview.collectAsStateWithLifecycle()
+    val promptBackupPassword by viewModel.promptBackupPassword.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -161,7 +164,8 @@ fun SocietyListScreen(
                     }
                 }
                 is SocietyUiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
-                is SocietyUiEvent.ClosedAndCarriedForward -> Unit
+                is SocietyUiEvent.ClosedAndCarriedForward,
+                is SocietyUiEvent.ReopenBlockedByClosedSuccessor -> Unit
             }
         }
     }
@@ -193,10 +197,17 @@ fun SocietyListScreen(
                                 onSelect = { viewModel.selectLanguage(it) },
                             )
                         }
-                        IconButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
+                        IconButton(
+                            onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.Default.FileUpload, contentDescription = stringResource(R.string.backup_restore_msar))
                         }
-                        IconButton(onClick = onOpenSettings) {
+                        ScreenHelpIconButton(topic = ScreenHelpTopic.SOCIETY_LIST)
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
                         }
                     },
@@ -312,6 +323,13 @@ fun SocietyListScreen(
                 }
             }
         }
+    }
+
+    if (promptBackupPassword) {
+        MsarPasswordPromptDialog(
+            onSubmit = { pwd -> viewModel.submitBackupPassword(pwd) },
+            onDismiss = { viewModel.dismissPasswordPrompt() },
+        )
     }
 
     pendingMsarPreview?.let { preview ->
@@ -458,27 +476,33 @@ fun YearListScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val pendingClosePreview by viewModel.pendingClosePreview.collectAsStateWithLifecycle()
     val blockedCloseReport by viewModel.blockedCloseReport.collectAsStateWithLifecycle()
+    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var pendingReopenYear by remember { mutableStateOf<AuditYear?>(null) }
+    var exportOptionsYear by remember { mutableStateOf<AuditYear?>(null) }
     var pendingExportYearId by remember { mutableStateOf<String?>(null) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         val yearId = pendingExportYearId
+        val pwd = pendingExportPassword
         pendingExportYearId = null
+        pendingExportPassword = null
         if (uri != null && yearId != null) {
-            viewModel.exportYearMsar(yearId) { context.contentResolver.openOutputStream(uri) }
+            viewModel.exportYearMsar(yearId, pwd) { context.contentResolver.openOutputStream(uri) }
         }
     }
 
     val backupSuccess = stringResource(R.string.backup_success)
     val backupFail = stringResource(R.string.backup_failed)
     val closedDoneTemplate = stringResource(R.string.close_year_done_msg)
+    val reopenBlockedTemplate = stringResource(R.string.reopen_blocked_closed_successor)
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
@@ -489,6 +513,9 @@ fun YearListScreen(
                 }
                 is SocietyUiEvent.ClosedAndCarriedForward -> {
                     snackbarHostState.showSnackbar(String.format(closedDoneTemplate, event.sourceLabel, event.targetLabel))
+                }
+                is SocietyUiEvent.ReopenBlockedByClosedSuccessor -> {
+                    snackbarHostState.showSnackbar(String.format(reopenBlockedTemplate, event.yearLabel, event.successorLabel))
                 }
                 is SocietyUiEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
                 else -> Unit
@@ -525,6 +552,7 @@ fun YearListScreen(
                         if (!isCompactPhone) {
                             TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
                         }
+                        ScreenHelpIconButton(topic = ScreenHelpTopic.YEAR_LIST)
                     },
                 )
                 if (isCompactPhone) {
@@ -611,9 +639,7 @@ fun YearListScreen(
                                     Text(text = stringResource(R.string.open_dashboard))
                                 }
                                 OutlinedButton(onClick = {
-                                    val socCode = state.society?.code?.replace(" ", "_") ?: "society"
-                                    pendingExportYearId = year.id
-                                    exportLauncher.launch("${socCode}_${year.label}.msar")
+                                    exportOptionsYear = year
                                 }) {
                                     Icon(Icons.Default.FileDownload, contentDescription = null)
                                     Text(text = stringResource(R.string.backup_export_msar))
@@ -660,6 +686,20 @@ fun YearListScreen(
         )
     }
 
+    exportOptionsYear?.let { year ->
+        MsarExportOptionsDialog(
+            defaultEncrypt = appLockEnabled,
+            onConfirm = { password ->
+                val socCode = state.society?.code?.replace(" ", "_") ?: "society"
+                pendingExportYearId = year.id
+                pendingExportPassword = password
+                exportOptionsYear = null
+                exportLauncher.launch("${socCode}_${year.label}.msar")
+            },
+            onDismiss = { exportOptionsYear = null },
+        )
+    }
+
     pendingReopenYear?.let { year ->
         AlertDialog(
             onDismissRequest = { pendingReopenYear = null },
@@ -667,7 +707,7 @@ fun YearListScreen(
             text = { Text(text = stringResource(R.string.confirm_reopen_body)) },
             confirmButton = {
                 Button(onClick = {
-                    viewModel.setYearStatus(year.id, AuditYearStatus.DRAFT)
+                    viewModel.reopenYear(year.id)
                     pendingReopenYear = null
                 }) {
                     Text(text = stringResource(R.string.reopen_year))
@@ -930,11 +970,17 @@ fun SettingsAndAssumptionsScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
                     }
                 },
                 title = { Text(text = stringResource(R.string.settings_title)) },
+                actions = {
+                    ScreenHelpIconButton(topic = ScreenHelpTopic.SETTINGS)
+                },
             )
         },
     ) { padding ->
@@ -1580,7 +1626,7 @@ private fun CloseYearDiffPreviewDialog(
 private fun PinSetupDialog(
     hasExistingPin: Boolean,
     onDismiss: () -> Unit,
-    onSave: suspend (currentPin: String?, newPin: String) -> Boolean,
+    onSave: suspend (currentPin: String?, newPin: String) -> PinSaveResult,
     onSuccess: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -1636,17 +1682,133 @@ private fun PinSetupDialog(
                         newPin.length !in 4..8 -> errorRes = R.string.pin_error_digits
                         newPin != confirmPin -> errorRes = R.string.pin_error_mismatch
                         else -> scope.launch {
-                            val ok = onSave(currentPin.takeIf { hasExistingPin }, newPin)
-                            if (ok) {
-                                onSuccess()
-                            } else {
-                                errorRes = R.string.pin_error_wrong
+                            when (onSave(currentPin.takeIf { hasExistingPin }, newPin)) {
+                                PinSaveResult.Success -> onSuccess()
+                                PinSaveResult.WrongCurrentPin -> errorRes = R.string.pin_error_wrong
+                                is PinSaveResult.KeystoreUnavailable -> errorRes = R.string.pin_error_keystore
                             }
                         }
                     }
                 },
             ) {
                 Text(text = stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MsarExportOptionsDialog(
+    defaultEncrypt: Boolean,
+    onConfirm: (password: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var encrypt by remember { mutableStateOf(defaultEncrypt) }
+    var pwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var errorRes by remember { mutableStateOf<Int?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.msar_export_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.msar_encrypt_switch_label),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = encrypt,
+                        onCheckedChange = { encrypt = it; errorRes = null },
+                    )
+                }
+                if (encrypt) {
+                    OutlinedTextField(
+                        value = pwd,
+                        onValueChange = { pwd = it; errorRes = null },
+                        label = { Text(text = stringResource(R.string.msar_password_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = confirmPwd,
+                        onValueChange = { confirmPwd = it; errorRes = null },
+                        label = { Text(text = stringResource(R.string.msar_password_confirm_label)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                    )
+                }
+                errorRes?.let { res ->
+                    Text(
+                        text = stringResource(res),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (!encrypt) {
+                        onConfirm(null)
+                    } else if (pwd.length < 4) {
+                        errorRes = R.string.msar_password_short
+                    } else if (pwd != confirmPwd) {
+                        errorRes = R.string.msar_password_mismatch
+                    } else {
+                        onConfirm(pwd)
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.backup_export_msar))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun MsarPasswordPromptDialog(
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var pwd by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.msar_password_prompt_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = stringResource(R.string.msar_password_prompt_body))
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it },
+                    label = { Text(text = stringResource(R.string.msar_password_label)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = pwd.length >= 4,
+                onClick = { onSubmit(pwd) },
+            ) {
+                Text(text = stringResource(R.string.msar_decrypt_btn))
             }
         },
         dismissButton = {

@@ -1,13 +1,16 @@
 package com.mpcs.audit.core.data.repo
 
+import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.db.ManualAdjustmentsEntity
 import com.mpcs.audit.core.data.db.UnionCalcConfigEntity
 import com.mpcs.audit.core.data.mapper.toDomain
 import com.mpcs.audit.core.data.mapper.toEntity
-import com.mpcs.audit.core.data.security.KeyStorePinProtector
+import com.mpcs.audit.core.data.security.BuildSecurityConfig
+import com.mpcs.audit.core.data.security.FailingPinProtector
 import com.mpcs.audit.core.data.security.PinHasher
+import com.mpcs.audit.core.data.security.PinKeyProtector
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.bilingual.BilingualText
@@ -33,6 +36,8 @@ import javax.inject.Singleton
 class DuplicateSocietyCodeException(val code: String) : IllegalArgumentException("Duplicate society code: $code")
 class DuplicateAuditYearException(val label: String) : IllegalArgumentException("Duplicate audit year: $label")
 class YearLockedException(val label: String) : IllegalStateException("Audit year $label is closed and locked")
+class ReopenBlockedByClosedSuccessorException(val yearLabel: String, val successorLabel: String) :
+    IllegalStateException("Cannot reopen $yearLabel because carried-forward year $successorLabel is closed.")
 class HeadInUseException(val headNameEn: String, val dependants: List<String>) :
     IllegalStateException("Head '$headNameEn' is referenced by: ${dependants.joinToString()}")
 
@@ -44,7 +49,16 @@ data class DeletedSocietySnapshot(
 @Singleton
 class AuditRepository @Inject constructor(
     private val db: AuditDatabase,
+    private val pinProtector: PinKeyProtector,
+    private val securityConfig: BuildSecurityConfig,
 ) {
+    @VisibleForTesting
+    constructor(db: AuditDatabase) : this(
+        db = db,
+        pinProtector = FailingPinProtector,
+        securityConfig = BuildSecurityConfig(isDebugBuild = true),
+    )
+
     private val societyDao = db.societyDao()
     private val settingsDao = db.settingsDao()
     private val yearDao = db.auditYearDao()
@@ -54,9 +68,21 @@ class AuditRepository @Inject constructor(
     private val _databaseIntegrityOk = MutableStateFlow<Boolean?>(null)
     val databaseIntegrityOk: StateFlow<Boolean?> = _databaseIntegrityOk.asStateFlow()
 
+    private fun resolveEffectiveSettings(raw: AppSettings): AppSettings =
+        if (raw.hideInRecentsUserSet) {
+            raw
+        } else {
+            raw.copy(hideInRecents = securityConfig.defaultHideInRecents)
+        }
+
     fun observeSettings(defaultLanguage: AppLanguage): Flow<AppSettings> =
         settingsDao.observe().map { entity ->
-            entity?.toDomain() ?: AppSettings(appLanguage = defaultLanguage)
+            resolveEffectiveSettings(
+                entity?.toDomain() ?: AppSettings(
+                    appLanguage = defaultLanguage,
+                    hideInRecents = securityConfig.defaultHideInRecents,
+                ),
+            )
         }
 
     fun observeHasPinConfigured(): Flow<Boolean> =
@@ -66,34 +92,42 @@ class AuditRepository @Inject constructor(
 
     suspend fun setAppPin(pin: String) {
         val pbkdf2 = PinHasher.hashPin(pin)
-        val wrapped = KeyStorePinProtector.protectRecord(pbkdf2)
+        // Strict hardware Keystore wrapping; throws KeystoreUnavailableException before any DB write.
+        val wrapped = pinProtector.protectRecord(pbkdf2)
         val current = settingsDao.get()
-        val domain = current?.toDomain() ?: AppSettings()
+        val domain = resolveEffectiveSettings(current?.toDomain() ?: AppSettings(hideInRecents = securityConfig.defaultHideInRecents))
         settingsDao.upsert(domain.copy(appLockEnabled = true).toEntity(pinHash = wrapped))
     }
 
     suspend fun verifyAppPin(pin: String): Boolean {
         val stored = settingsDao.get()?.pinHash ?: return false
-        return KeyStorePinProtector.verifyProtectedPin(pin, stored)
+        return pinProtector.verifyProtectedPin(pin, stored)
     }
 
     suspend fun clearAppPin() {
         val current = settingsDao.get() ?: return
-        settingsDao.upsert(current.toDomain().copy(appLockEnabled = false, biometricEnabled = false).toEntity(pinHash = null))
+        val domain = resolveEffectiveSettings(current.toDomain())
+        settingsDao.upsert(domain.copy(appLockEnabled = false, biometricEnabled = false).toEntity(pinHash = null))
     }
 
     suspend fun getOrCreateSettings(defaultLanguage: AppLanguage): AppSettings {
         val existing = settingsDao.get()
-        if (existing != null) return existing.toDomain()
-        val initial = AppSettings(appLanguage = defaultLanguage)
+        if (existing != null) return resolveEffectiveSettings(existing.toDomain())
+        val initial = AppSettings(
+            appLanguage = defaultLanguage,
+            hideInRecents = securityConfig.defaultHideInRecents,
+        )
         settingsDao.upsert(initial.toEntity())
         return initial
     }
 
     suspend fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
         val current = settingsDao.get()
-        val domain = current?.toDomain() ?: AppSettings()
-        val updated = transform(domain)
+        val domain = resolveEffectiveSettings(current?.toDomain() ?: AppSettings(hideInRecents = securityConfig.defaultHideInRecents))
+        var updated = transform(domain)
+        if (updated.hideInRecents != domain.hideInRecents) {
+            updated = updated.copy(hideInRecentsUserSet = true)
+        }
         settingsDao.upsert(updated.toEntity(pinHash = current?.pinHash))
         return updated
     }
@@ -230,6 +264,12 @@ class AuditRepository @Inject constructor(
 
     suspend fun setYearStatus(yearId: String, status: AuditYearStatus): AuditYear {
         val existing = requireNotNull(yearDao.getById(yearId)?.toDomain()) { "Year $yearId not found" }
+        if (existing.status == AuditYearStatus.CLOSED && status == AuditYearStatus.DRAFT) {
+            val successor = yearDao.getCarriedForwardTarget(yearId)?.toDomain()
+            if (successor != null && successor.isLocked) {
+                throw ReopenBlockedByClosedSuccessorException(existing.label, successor.label)
+            }
+        }
         val updated = existing.copy(
             status = status,
             updatedAtEpochMs = System.currentTimeMillis(),
@@ -237,6 +277,8 @@ class AuditRepository @Inject constructor(
         yearDao.update(updated.toEntity())
         return updated
     }
+
+    suspend fun reopenAuditYear(yearId: String): AuditYear = setYearStatus(yearId, AuditYearStatus.DRAFT)
 
     suspend fun deleteYear(yearId: String): AuditYear? {
         val existing = yearDao.getById(yearId)?.toDomain() ?: return null

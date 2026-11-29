@@ -7,16 +7,20 @@ import com.mpcs.audit.core.data.backup.MsarBackupManager
 import com.mpcs.audit.core.data.backup.RestoreConflictMode
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.security.AndroidKeyStorePinProtector
+import com.mpcs.audit.core.data.security.BuildSecurityConfig
 import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AuditYearStatus
 import com.mpcs.audit.core.model.domain.OpeningKind
 import com.mpcs.audit.core.model.types.Money
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -52,8 +56,9 @@ class SocietyViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, AuditDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = AuditRepository(db)
-        backupManager = MsarBackupManager(context, db, repository)
+        val protector = JvmTestPinKeyProtector()
+        repository = AuditRepository(db, protector, BuildSecurityConfig(isDebugBuild = true))
+        backupManager = MsarBackupManager(context, db, repository, protector)
         useCases = AuditWorkspaceUseCases(db, repository, backupManager)
     }
 
@@ -166,11 +171,11 @@ class SocietyViewModelTest {
         awaitCondition { settingsVm.activeYear.value?.id == year.id }
 
         assertFalse(settingsVm.hasPinConfigured.value)
-        assertTrue(settingsVm.savePin(null, "4321"))
+        assertEquals(PinSaveResult.Success, settingsVm.savePin(null, "4321"))
         awaitCondition { repository.hasPinConfigured() }
         assertTrue(repository.verifyAppPin("4321"))
-        assertFalse(settingsVm.savePin("9999", "5678"))
-        assertTrue(settingsVm.savePin("4321", "5678"))
+        assertEquals(PinSaveResult.WrongCurrentPin, settingsVm.savePin("9999", "5678"))
+        assertEquals(PinSaveResult.Success, settingsVm.savePin("4321", "5678"))
 
         settingsVm.setLockTimeoutSeconds(120)
         awaitCondition { repository.getOrCreateSettings(AppLanguage.EN).lockTimeoutSeconds == 120 }
@@ -190,6 +195,53 @@ class SocietyViewModelTest {
         settingsVm.updateAssumptions(AccountingAssumptions(netPriorProfitAndLossOnCarryForward = !originalAssumptions.netPriorProfitAndLossOnCarryForward))
         delay(80)
         assertEquals(originalAssumptions, repository.observeYear(year.id).first()!!.assumptions)
+    }
+
+    @Test
+    fun `settings PIN returns KeystoreUnavailable when hardware Keystore fails`() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val failingRepo = AuditRepository(db, AndroidKeyStorePinProtector, BuildSecurityConfig(isDebugBuild = false))
+        val failingBackup = MsarBackupManager(context, db, failingRepo, AndroidKeyStorePinProtector)
+        val settingsVm = SettingsViewModel(failingRepo, failingBackup)
+
+        val saveRes = settingsVm.savePin(null, "1234")
+        assertTrue(saveRes is PinSaveResult.KeystoreUnavailable)
+        assertFalse(failingRepo.hasPinConfigured())
+    }
+
+    @Test
+    fun `year reopen emits ReopenBlockedByClosedSuccessor when N+1 is closed and encrypted import prompts password`() = runBlocking {
+        val society = repository.createSociety("TPD 803", "Lock Flow", "பூட்டு ஓட்டம்")
+        val y1 = repository.createAuditYear(society.id, "2024-25", "2024-04-01", "2025-03-31")
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money(200_00L))
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.SHARE_CAPITAL_OB, Money(200_00L))
+
+        val r1 = useCases.closeYearAndCarryForward(y1.id)
+        useCases.closeYearAndCarryForward(r1.targetYear.id)
+
+        val yearVm = YearListViewModel(repository, backupManager, useCases)
+        yearVm.bindSociety(society.id)
+        var blockedEvent: SocietyUiEvent.ReopenBlockedByClosedSuccessor? = null
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            blockedEvent = yearVm.events.first { it is SocietyUiEvent.ReopenBlockedByClosedSuccessor } as SocietyUiEvent.ReopenBlockedByClosedSuccessor
+        }
+        yearVm.reopenYear(y1.id)
+        awaitCondition { blockedEvent != null }
+        job.cancel()
+        assertEquals("2024-25", blockedEvent!!.yearLabel)
+        assertEquals("2025-26", blockedEvent!!.successorLabel)
+
+        // Export encrypted .msar -> importing prompts for password -> submitting unlocks preview conflict
+        val encrypted = ByteArrayOutputStream().also { out ->
+            backupManager.exportYearToMsar(y1.id, out, password = "AuditPass99")
+        }.toByteArray()
+        val socVm = SocietyListViewModel(repository, backupManager)
+        socVm.inspectAndImportMsar { ByteArrayInputStream(encrypted) }
+        awaitCondition { socVm.promptBackupPassword.value }
+        socVm.submitBackupPassword("AuditPass99")
+        val preview = withTimeout(5_000) { socVm.pendingMsarPreview.first { it != null } }!!
+        assertFalse(socVm.promptBackupPassword.value)
+        assertEquals("2024-25", preview.manifest.yearLabel)
     }
 }
 

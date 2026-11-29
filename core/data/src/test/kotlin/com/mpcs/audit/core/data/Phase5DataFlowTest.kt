@@ -8,14 +8,23 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mpcs.audit.core.data.backup.InvalidMsarException
 import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.backup.MsarCrypto
+import com.mpcs.audit.core.data.backup.MsarDecryptionException
 import com.mpcs.audit.core.data.backup.MsarManifest
+import com.mpcs.audit.core.data.backup.MsarPasswordRequiredException
+import com.mpcs.audit.core.data.backup.MsarWireFormat
 import com.mpcs.audit.core.data.backup.RestoreConflictMode
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.mapper.dataJson
 import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.repo.ReopenBlockedByClosedSuccessorException
+import com.mpcs.audit.core.data.security.AndroidKeyStorePinProtector
 import com.mpcs.audit.core.data.security.AppLockSessionState
+import com.mpcs.audit.core.data.security.BuildSecurityConfig
+import com.mpcs.audit.core.data.security.KeystoreUnavailableException
 import com.mpcs.audit.core.data.security.LockTimeoutEvaluator
 import com.mpcs.audit.core.data.security.PinHasher
+import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
 import com.mpcs.audit.core.data.usecase.CloseYearBlockedException
 import com.mpcs.audit.core.engine.AuditEngine
@@ -89,8 +98,9 @@ class Phase5DataFlowTest {
         db = Room.inMemoryDatabaseBuilder(context, AuditDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        repository = AuditRepository(db)
-        backupManager = MsarBackupManager(context, db, repository)
+        val protector = JvmTestPinKeyProtector()
+        repository = AuditRepository(db, protector, BuildSecurityConfig(isDebugBuild = true))
+        backupManager = MsarBackupManager(context, db, repository, protector)
         useCases = AuditWorkspaceUseCases(db, repository, backupManager)
     }
 
@@ -332,7 +342,7 @@ class Phase5DataFlowTest {
         repository.clearAppPin()
         assertFalse(repository.hasPinConfigured())
 
-        // 2. Verify Room Migration(1, 2) executes cleanly on an existing v1 database
+        // 2. Verify Room Migration(1, 2) + Migration(2, 3) execute cleanly on an existing v1 database
         val helper = MigrationTestHelper(
             InstrumentationRegistry.getInstrumentation(),
             AuditDatabase::class.java,
@@ -344,13 +354,149 @@ class Phase5DataFlowTest {
                 "INSERT INTO app_settings (id, appLanguageTag, reportLanguageTag, showTamilNumerals, currencyStyle, negativeStyle, hasCompletedLanguageOnboarding, appLockEnabled, pinHash, biometricEnabled, defaultAssumptionsJson) VALUES (1, 'en', 'ta-u-en', 0, 'SYMBOL', 'BRACKETS', 1, 0, NULL, 0, '{}')",
             )
         }
-        val migrated = helper.runMigrationsAndValidate("mig-test-db", 2, true, AuditDatabase.MIGRATION_1_2)
-        migrated.query("SELECT lockTimeoutSeconds, hideInRecents FROM app_settings WHERE id = 1").use { c ->
+        val migrated = helper.runMigrationsAndValidate(
+            "mig-test-db",
+            3,
+            true,
+            AuditDatabase.MIGRATION_1_2,
+            AuditDatabase.MIGRATION_2_3,
+        )
+        migrated.query("SELECT lockTimeoutSeconds, hideInRecents, hideInRecentsUserSet FROM app_settings WHERE id = 1").use { c ->
             assertTrue(c.moveToFirst())
             assertEquals(30, c.getInt(0))
             assertEquals(0, c.getInt(1))
+            assertEquals(0, c.getInt(2))
         }
         migrated.close()
+    }
+
+    @Test
+    fun `hideInRecents defaults ON in release builds and OFF in debug while Keystore failure refuses PIN without fallback`() = runBlocking {
+        // Release default = true, Debug default = false
+        val relRepo = AuditRepository(db, AndroidKeyStorePinProtector, BuildSecurityConfig(isDebugBuild = false))
+        assertTrue(relRepo.getOrCreateSettings(AppLanguage.EN).hideInRecents)
+
+        val dbgRepo = AuditRepository(db, AndroidKeyStorePinProtector, BuildSecurityConfig(isDebugBuild = true))
+        assertFalse(dbgRepo.getOrCreateSettings(AppLanguage.EN).hideInRecents)
+
+        // Explicit user toggle overrides release default persistently
+        relRepo.updateSettings { it.copy(hideInRecents = false) }
+        assertFalse(relRepo.getOrCreateSettings(AppLanguage.EN).hideInRecents)
+
+        // Production AndroidKeyStorePinProtector on JVM has no AndroidKeyStore -> must refuse to store PIN cleanly
+        var keystoreFailed = false
+        try {
+            relRepo.setAppPin("9876")
+        } catch (_: KeystoreUnavailableException) {
+            keystoreFailed = true
+        }
+        assertTrue("Production Keystore protector must fail with no fallback", keystoreFailed)
+        assertFalse(relRepo.hasPinConfigured())
+        assertFalse(relRepo.getOrCreateSettings(AppLanguage.EN).appLockEnabled)
+    }
+
+    @Test
+    fun `password-encrypted msar rejects wrong password and tampered bytes and rolling backups encrypt when app lock is ON`() = runBlocking {
+        val soc = repository.createSociety("TPD 812", "Crypto Society", "மறைகுறியீட்டுச் சங்கம்")
+        val y1 = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.CASH_OB, Money.ofRupees(25_000))
+        useCases.saveScalarOpeningBalance(y1.id, OpeningKind.SHARE_CAPITAL_OB, Money.ofRupees(25_000))
+
+        // Enable App Lock -> rolling local backups must be Keystore-encrypted
+        repository.setAppPin("7788")
+        assertTrue(repository.getOrCreateSettings(AppLanguage.EN).appLockEnabled)
+
+        val encryptedBytes = ByteArrayOutputStream().also { out ->
+            backupManager.exportYearToMsar(y1.id, out, password = "SecretMilk#2025")
+        }.toByteArray()
+        assertEquals(MsarWireFormat.PASSWORD_ENCRYPTED, MsarCrypto.detectFormat(encryptedBytes))
+
+        // Rolling backup created on export must be Keystore-encrypted (MSARKS01, not raw JSON)
+        val rolling = backupManager.listRollingBackups()
+        assertEquals(1, rolling.size)
+        val rollingFileBytes = rolling.first().file.readBytes()
+        assertEquals(MsarWireFormat.KEYSTORE_ENCRYPTED, MsarCrypto.detectFormat(rollingFileBytes))
+        assertTrue(rolling.first().file.name.endsWith(".msar.enc"))
+        val rollingPreview = backupManager.inspectRollingBackup(rolling.first().file)
+        assertEquals(soc.code, rollingPreview.manifest.societyCode)
+
+        // Missing password prompts cleanly
+        var pwdRequired = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(encryptedBytes), password = null)
+        } catch (_: MsarPasswordRequiredException) {
+            pwdRequired = true
+        }
+        assertTrue(pwdRequired)
+
+        // Wrong password fails cleanly
+        var wrongPwdFailed = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(encryptedBytes), password = "WrongPassword")
+        } catch (_: MsarDecryptionException) {
+            wrongPwdFailed = true
+        }
+        assertTrue(wrongPwdFailed)
+
+        // Tampered header byte (inside AAD-protected 41-byte header) fails cleanly
+        val tamperedHeader = encryptedBytes.copyOf()
+        tamperedHeader[12] = (tamperedHeader[12].toInt() xor 0x01).toByte()
+        var headerTamperFailed = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(tamperedHeader), password = "SecretMilk#2025")
+        } catch (_: MsarDecryptionException) {
+            headerTamperFailed = true
+        }
+        assertTrue(headerTamperFailed)
+
+        // Tampered ciphertext byte fails cleanly
+        val tamperedBody = encryptedBytes.copyOf()
+        tamperedBody[tamperedBody.lastIndex - 5] = (tamperedBody[tamperedBody.lastIndex - 5].toInt() xor 0xFF).toByte()
+        var bodyTamperFailed = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(tamperedBody), password = "SecretMilk#2025")
+        } catch (_: MsarDecryptionException) {
+            bodyTamperFailed = true
+        }
+        assertTrue(bodyTamperFailed)
+
+        // Correct password restores faithfully
+        val okPreview = backupManager.inspectMsar(ByteArrayInputStream(encryptedBytes), password = "SecretMilk#2025")
+        assertEquals("2024-25", okPreview.manifest.yearLabel)
+    }
+
+    @Test
+    fun `reopening year N is blocked when successor N+1 is closed and allowed once N+1 is reopened`() = runBlocking {
+        val soc = repository.createSociety("TPD 813", "Reopen Guard", "திறப்புத் தடை")
+        val y1 = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+        populateBalancedYear(soc.id, y1.id)
+
+        val close1 = useCases.closeYearAndCarryForward(y1.id)
+        val y2 = close1.targetYear
+        assertEquals(AuditYearStatus.CLOSED, close1.closedYear.status)
+        assertEquals(AuditYearStatus.DRAFT, y2.status)
+
+        // Carry pending Union due into y2 so Check #5 balances before closing y2
+        useCases.saveUnionPendingDue(y2.id, Money.ofRupees(15_000))
+        val close2 = useCases.closeYearAndCarryForward(y2.id)
+        assertEquals(AuditYearStatus.CLOSED, close2.closedYear.status)
+
+        // Attempt to reopen N while N+1 is CLOSED -> blocked
+        var blocked = false
+        try {
+            repository.reopenAuditYear(y1.id)
+        } catch (ex: ReopenBlockedByClosedSuccessorException) {
+            blocked = true
+            assertEquals("2024-25", ex.yearLabel)
+            assertEquals("2025-26", ex.successorLabel)
+        }
+        assertTrue(blocked)
+        assertEquals(AuditYearStatus.CLOSED, repository.observeYear(y1.id).first()?.status)
+
+        // Reopen N+1 first -> now reopening N succeeds cleanly
+        repository.reopenAuditYear(y2.id)
+        repository.reopenAuditYear(y1.id)
+        assertEquals(AuditYearStatus.DRAFT, repository.observeYear(y1.id).first()?.status)
     }
 }
 

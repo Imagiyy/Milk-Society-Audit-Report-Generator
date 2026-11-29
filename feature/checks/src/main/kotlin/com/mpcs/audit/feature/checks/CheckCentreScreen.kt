@@ -520,7 +520,7 @@ private fun ValidationCheckCard(
                 ) {
                     OutlinedButton(
                         onClick = { onDeepLink(destScreen, destSched) },
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowForward,
@@ -537,7 +537,7 @@ private fun ValidationCheckCard(
                     if (item.requiresConfirmation) {
                         Button(
                             onClick = onJumpToNegParty,
-                            modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(text = stringResource(R.string.neg_party_confirm_btn))
                         }
@@ -546,7 +546,7 @@ private fun ValidationCheckCard(
                     if (item.checkId == CheckIds.CHK_WARN_TRANSLATIONS) {
                         OutlinedButton(
                             onClick = onJumpToTranslations,
-                            modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text(text = stringResource(R.string.translation_fix_btn))
                         }
@@ -661,7 +661,7 @@ private fun NegativePartyCard(
                     Button(
                         enabled = !isLocked,
                         onClick = onConfirm,
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -671,7 +671,7 @@ private fun NegativePartyCard(
                     OutlinedButton(
                         enabled = !isLocked,
                         onClick = onClear,
-                        modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Icon(Icons.Default.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))

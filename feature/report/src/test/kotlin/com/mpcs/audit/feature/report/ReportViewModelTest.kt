@@ -137,6 +137,13 @@ class ReportViewModelTest {
                     assertTrue(rcXml.contains("வரவுகள்"))
                     assertFalse(rcXml.contains("Total – Receipts"))
                 }
+
+                // Individual statement export (Profit & Loss)
+                viewModel.selectExportScope(com.mpcs.audit.core.export.ExportScope.ProfitAndLoss)
+                viewModel.exportReport(ExportFormat.XLSX, allowDraft = false)
+                val singleEv = awaitItem() as ReportEvent.Exported
+                assertEquals(1, singleEv.file.pageCount)
+                assertTrue(singleEv.file.file.name.contains("_pl_"))
                 cancelAndIgnoreRemainingEvents()
             }
             cancelAndIgnoreRemainingEvents()

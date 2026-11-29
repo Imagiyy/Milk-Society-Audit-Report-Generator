@@ -37,6 +37,7 @@ data class AuditReportDocument(
     val balanceSheet: ReportComparativeStatement,
     val schedules: List<ReportScheduleSection>,
     val settings: AppSettings,
+    val scope: ExportScope = ExportScope.FullBundle,
 ) {
     fun fmt(money: Money): String = IndianNumberFormatter.formatMoney(
         money = money,
@@ -309,6 +310,7 @@ object AuditReportDocumentBuilder {
             balanceSheet = bsStmt,
             schedules = schedulesList,
             settings = request.settings,
+            scope = request.scope,
         )
     }
 

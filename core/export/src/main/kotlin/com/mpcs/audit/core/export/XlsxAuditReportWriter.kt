@@ -190,102 +190,132 @@ object XlsxAuditReportWriter {
             lang = lang,
         )
 
-        // Sheet 6: Schedules 1 to 8 with A+B, Closing formulas, SUM totals
-        val schRows = buildList {
-            addAll(headerRows(t("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang)))
-            doc.schedules.forEach { sch ->
-                add(listOf(XCell.Str(sch.title, STYLE_SUBTITLE)))
-                add(
-                    listOf(
-                        XCell.Str(t("Sl No", "வ. எண்", lang), STYLE_HEADER_BLUE),
-                        XCell.Str(t("LF No", "பே.எண்", lang), STYLE_HEADER_BLUE),
-                        XCell.Str(t("Particulars", "விவரம்", lang), STYLE_HEADER_BLUE),
-                        XCell.Str(sch.colATitle.replace('\n', ' '), STYLE_HEADER_BLUE),
-                        XCell.Str(sch.colBTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
-                        XCell.Str(sch.colAPlusBTitle, STYLE_HEADER_BLUE),
-                        XCell.Str(sch.colCTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
-                        XCell.Str(sch.closingTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
-                    ),
-                )
-                val dataStartRow = size + 1 // 1-based Excel row index
-                sch.rows.forEach { r ->
-                    val excelRow = size + 1
-                    val closingCell: XCell = if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
-                        r.sch6HeadType == Sch6HeadType.RETAINED
-                    ) {
-                        XCell.Num(Money.ZERO.toRupeesBigDecimal())
-                    } else {
-                        XCell.Formula("F$excelRow-G$excelRow", r.closingOrTotal.toRupeesBigDecimal())
+        // Sheet 6: Schedules 1 to 8 (or individual schedule) with A+B, Closing formulas, SUM totals
+        fun buildSchedulesSheet(
+            sheetName: String,
+            sheetHeaderTitle: String,
+            schedules: List<ReportScheduleSection>,
+        ): SheetDef {
+            val schRows = buildList {
+                addAll(headerRows(sheetHeaderTitle))
+                schedules.forEach { sch ->
+                    if (schedules.size > 1) {
+                        add(listOf(XCell.Str(sch.title, STYLE_SUBTITLE)))
                     }
                     add(
                         listOf(
-                            XCell.Num(BigDecimal.valueOf(r.slNo.toLong()), STYLE_INT),
-                            XCell.Str(r.lfNumber, STYLE_DEFAULT),
-                            XCell.Str(r.headLabel),
-                            XCell.Num(r.colA.toRupeesBigDecimal()),
-                            XCell.Num(r.colB.toRupeesBigDecimal()),
-                            XCell.Formula("D$excelRow+E$excelRow", r.colAPlusB.toRupeesBigDecimal()),
-                            XCell.Num(r.colC.toRupeesBigDecimal()),
-                            closingCell,
+                            XCell.Str(t("Sl No", "வ. எண்", lang), STYLE_HEADER_BLUE),
+                            XCell.Str(t("LF No", "பே.எண்", lang), STYLE_HEADER_BLUE),
+                            XCell.Str(t("Particulars", "விவரம்", lang), STYLE_HEADER_BLUE),
+                            XCell.Str(sch.colATitle.replace('\n', ' '), STYLE_HEADER_BLUE),
+                            XCell.Str(sch.colBTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
+                            XCell.Str(sch.colAPlusBTitle, STYLE_HEADER_BLUE),
+                            XCell.Str(sch.colCTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
+                            XCell.Str(sch.closingTitle.replace('\n', ' '), STYLE_HEADER_BLUE),
                         ),
                     )
-                }
-                val dataEndRow = size
-                fun sumOrZero(colLetter: String, fallback: Money): XCell = if (dataEndRow >= dataStartRow) {
-                    XCell.Formula("SUM($colLetter$dataStartRow:$colLetter$dataEndRow)", fallback.toRupeesBigDecimal(), STYLE_TOTAL_MONEY)
-                } else {
-                    XCell.Num(fallback.toRupeesBigDecimal(), STYLE_TOTAL_MONEY)
-                }
+                    val dataStartRow = size + 1 // 1-based Excel row index
+                    sch.rows.forEach { r ->
+                        val excelRow = size + 1
+                        val closingCell: XCell = if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
+                            r.sch6HeadType == Sch6HeadType.RETAINED
+                        ) {
+                            XCell.Num(Money.ZERO.toRupeesBigDecimal())
+                        } else {
+                            XCell.Formula("F$excelRow-G$excelRow", r.closingOrTotal.toRupeesBigDecimal())
+                        }
+                        add(
+                            listOf(
+                                XCell.Num(BigDecimal.valueOf(r.slNo.toLong()), STYLE_INT),
+                                XCell.Str(r.lfNumber, STYLE_DEFAULT),
+                                XCell.Str(r.headLabel),
+                                XCell.Num(r.colA.toRupeesBigDecimal()),
+                                XCell.Num(r.colB.toRupeesBigDecimal()),
+                                XCell.Formula("D$excelRow+E$excelRow", r.colAPlusB.toRupeesBigDecimal()),
+                                XCell.Num(r.colC.toRupeesBigDecimal()),
+                                closingCell,
+                            ),
+                        )
+                    }
+                    val dataEndRow = size
+                    fun sumOrZero(colLetter: String, fallback: Money): XCell = if (dataEndRow >= dataStartRow) {
+                        XCell.Formula("SUM($colLetter$dataStartRow:$colLetter$dataEndRow)", fallback.toRupeesBigDecimal(), STYLE_TOTAL_MONEY)
+                    } else {
+                        XCell.Num(fallback.toRupeesBigDecimal(), STYLE_TOTAL_MONEY)
+                    }
 
-                add(
-                    listOf(
-                        XCell.Str("", STYLE_TOTAL_TEXT),
-                        XCell.Str("", STYLE_TOTAL_TEXT),
-                        XCell.Str(
-                            if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
-                                t("Total (Payable Closing)", "மொத்தம் (கொடுபட வேண்டிய இறுதி)", lang)
-                            } else {
-                                t("Total", "மொத்தம்", lang)
-                            },
-                            STYLE_TOTAL_TEXT,
-                        ),
-                        sumOrZero("D", sch.totalA),
-                        sumOrZero("E", sch.totalB),
-                        sumOrZero("F", sch.totalAPlusB),
-                        sumOrZero("G", sch.totalC),
-                        sumOrZero("H", sch.totalClosingOrTotal),
-                    ),
-                )
-                if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
-                    val totRow = size
                     add(
                         listOf(
-                            XCell.Str(""), XCell.Str(""),
-                            XCell.Str(t("Retained Heads Transferred (→ Schedule 7)", "தக்கவைத்த நிதி மாற்றம் (→ அட்டவணை 7)", lang)),
-                            XCell.Str(""), XCell.Str(""), XCell.Str(""), XCell.Str(""),
-                            XCell.Num(sch.sch6RetainedTransferred.toRupeesBigDecimal()),
+                            XCell.Str("", STYLE_TOTAL_TEXT),
+                            XCell.Str("", STYLE_TOTAL_TEXT),
+                            XCell.Str(
+                                if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                                    t("Total (Payable Closing)", "மொத்தம் (கொடுபட வேண்டிய இறுதி)", lang)
+                                } else {
+                                    t("Total", "மொத்தம்", lang)
+                                },
+                                STYLE_TOTAL_TEXT,
+                            ),
+                            sumOrZero("D", sch.totalA),
+                            sumOrZero("E", sch.totalB),
+                            sumOrZero("F", sch.totalAPlusB),
+                            sumOrZero("G", sch.totalC),
+                            sumOrZero("H", sch.totalClosingOrTotal),
                         ),
                     )
-                    add(
-                        listOf(
-                            XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT),
-                            XCell.Str(t("Reconciled Net (A + B - C)", "சமன்படுத்தப்பட்ட நிகரம் (A + B - C)", lang), STYLE_TOTAL_TEXT),
-                            XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT),
-                            XCell.Formula("F$totRow-G$totRow", sch.sch6ReconciledNet.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
-                        ),
-                    )
+                    if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                        val totRow = size
+                        add(
+                            listOf(
+                                XCell.Str(""), XCell.Str(""),
+                                XCell.Str(t("Retained Heads Transferred (→ Schedule 7)", "தக்கவைத்த நிதி மாற்றம் (→ அட்டவணை 7)", lang)),
+                                XCell.Str(""), XCell.Str(""), XCell.Str(""), XCell.Str(""),
+                                XCell.Num(sch.sch6RetainedTransferred.toRupeesBigDecimal()),
+                            ),
+                        )
+                        add(
+                            listOf(
+                                XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT),
+                                XCell.Str(t("Reconciled Net (A + B - C)", "சமன்படுத்தப்பட்ட நிகரம் (A + B - C)", lang), STYLE_TOTAL_TEXT),
+                                XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT), XCell.Str("", STYLE_TOTAL_TEXT),
+                                XCell.Formula("F$totRow-G$totRow", sch.sch6ReconciledNet.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
+                            ),
+                        )
+                    }
+                    add(listOf(XCell.Str("")))
                 }
-                add(listOf(XCell.Str("")))
+            }
+            return SheetDef(
+                name = sheetName,
+                freezeRows = if (schedules.size > 1) 3 else 4,
+                colWidths = listOf(8, 10, 38, 18, 18, 18, 18, 20),
+                rows = schRows,
+            )
+        }
+
+        return when (doc.scope) {
+            ExportScope.FullBundle -> listOf(
+                sheet1,
+                sheet2,
+                rcSheet,
+                tradingPlSheet,
+                bsSheet,
+                buildSchedulesSheet("Schedules_1_8", t("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang), doc.schedules),
+            )
+            ExportScope.UnionSheet -> listOf(sheet2)
+            ExportScope.ReceiptsAndCharges -> listOf(rcSheet)
+            ExportScope.TradingAccount -> listOf(
+                buildStatementSheet("Trading", doc, listOf(doc.tradingStatement), lang),
+            )
+            ExportScope.ProfitAndLoss -> listOf(
+                buildStatementSheet("Profit_and_Loss", doc, listOf(doc.plStatement), lang),
+            )
+            ExportScope.BalanceSheet -> listOf(bsSheet)
+            is ExportScope.Schedule -> {
+                val target = doc.schedules.first { it.scheduleId == doc.scope.scheduleId }
+                listOf(buildSchedulesSheet("Schedule_${doc.scope.scheduleId.scheduleNumber()}", target.title, listOf(target)))
             }
         }
-        val sheet6 = SheetDef(
-            name = "Schedules_1_8",
-            freezeRows = 3,
-            colWidths = listOf(8, 10, 38, 18, 18, 18, 18, 20),
-            rows = schRows,
-        )
-
-        return listOf(sheet1, sheet2, rcSheet, tradingPlSheet, bsSheet, sheet6)
     }
 
     private fun buildStatementSheet(

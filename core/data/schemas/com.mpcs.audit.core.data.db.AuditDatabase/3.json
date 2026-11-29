@@ -1,0 +1,1994 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "25ee0f69a674266a4f1a8e8371c48c7a",
+    "entities": [
+      {
+        "tableName": "societies",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `code` TEXT NOT NULL, `normalizedCode` TEXT NOT NULL, `nameEn` TEXT NOT NULL, `nameTa` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "normalizedCode",
+            "columnName": "normalizedCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameEn",
+            "columnName": "nameEn",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTa",
+            "columnName": "nameTa",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_societies_normalizedCode",
+            "unique": true,
+            "columnNames": [
+              "normalizedCode"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_societies_normalizedCode` ON `${TABLE_NAME}` (`normalizedCode`)"
+          }
+        ]
+      },
+      {
+        "tableName": "app_settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `appLanguageTag` TEXT NOT NULL, `reportLanguageTag` TEXT NOT NULL, `showTamilNumerals` INTEGER NOT NULL, `currencyStyle` TEXT NOT NULL, `negativeStyle` TEXT NOT NULL, `hasCompletedLanguageOnboarding` INTEGER NOT NULL, `appLockEnabled` INTEGER NOT NULL, `pinHash` TEXT, `biometricEnabled` INTEGER NOT NULL, `lockTimeoutSeconds` INTEGER NOT NULL, `hideInRecents` INTEGER NOT NULL, `hideInRecentsUserSet` INTEGER NOT NULL, `defaultAssumptionsJson` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLanguageTag",
+            "columnName": "appLanguageTag",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reportLanguageTag",
+            "columnName": "reportLanguageTag",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "showTamilNumerals",
+            "columnName": "showTamilNumerals",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "currencyStyle",
+            "columnName": "currencyStyle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "negativeStyle",
+            "columnName": "negativeStyle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hasCompletedLanguageOnboarding",
+            "columnName": "hasCompletedLanguageOnboarding",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "appLockEnabled",
+            "columnName": "appLockEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pinHash",
+            "columnName": "pinHash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "biometricEnabled",
+            "columnName": "biometricEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lockTimeoutSeconds",
+            "columnName": "lockTimeoutSeconds",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hideInRecents",
+            "columnName": "hideInRecents",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hideInRecentsUserSet",
+            "columnName": "hideInRecentsUserSet",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "defaultAssumptionsJson",
+            "columnName": "defaultAssumptionsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "audit_years",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `societyId` TEXT NOT NULL, `label` TEXT NOT NULL, `startDateIso` TEXT NOT NULL, `endDateIso` TEXT NOT NULL, `status` TEXT NOT NULL, `carriedForwardFromYearId` TEXT, `sch6BaseOverridePaise` INTEGER, `assumptionsJson` TEXT NOT NULL, `createdAtEpochMs` INTEGER NOT NULL, `updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`societyId`) REFERENCES `societies`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`carriedForwardFromYearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "societyId",
+            "columnName": "societyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startDateIso",
+            "columnName": "startDateIso",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endDateIso",
+            "columnName": "endDateIso",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "carriedForwardFromYearId",
+            "columnName": "carriedForwardFromYearId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sch6BaseOverridePaise",
+            "columnName": "sch6BaseOverridePaise",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "assumptionsJson",
+            "columnName": "assumptionsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMs",
+            "columnName": "createdAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMs",
+            "columnName": "updatedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_audit_years_societyId_label",
+            "unique": true,
+            "columnNames": [
+              "societyId",
+              "label"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_audit_years_societyId_label` ON `${TABLE_NAME}` (`societyId`, `label`)"
+          },
+          {
+            "name": "index_audit_years_carriedForwardFromYearId",
+            "unique": false,
+            "columnNames": [
+              "carriedForwardFromYearId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_audit_years_carriedForwardFromYearId` ON `${TABLE_NAME}` (`carriedForwardFromYearId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "societies",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "societyId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "audit_years",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "carriedForwardFromYearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "heads",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `societyId` TEXT NOT NULL, `systemKey` TEXT, `conceptGroupId` TEXT, `nameEn` TEXT NOT NULL, `nameTa` TEXT NOT NULL, `schedule` TEXT NOT NULL, `kind` TEXT NOT NULL, `isSystem` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `retainedOrPayable` TEXT, `matchKey` TEXT NOT NULL, `aliasesJson` TEXT NOT NULL, `translationMissing` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`societyId`) REFERENCES `societies`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "societyId",
+            "columnName": "societyId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "systemKey",
+            "columnName": "systemKey",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "conceptGroupId",
+            "columnName": "conceptGroupId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nameEn",
+            "columnName": "nameEn",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTa",
+            "columnName": "nameTa",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "schedule",
+            "columnName": "schedule",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isSystem",
+            "columnName": "isSystem",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sortOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "retainedOrPayable",
+            "columnName": "retainedOrPayable",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "matchKey",
+            "columnName": "matchKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "aliasesJson",
+            "columnName": "aliasesJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "translationMissing",
+            "columnName": "translationMissing",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_heads_societyId_schedule",
+            "unique": false,
+            "columnNames": [
+              "societyId",
+              "schedule"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_heads_societyId_schedule` ON `${TABLE_NAME}` (`societyId`, `schedule`)"
+          },
+          {
+            "name": "index_heads_societyId_systemKey",
+            "unique": true,
+            "columnNames": [
+              "societyId",
+              "systemKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_heads_societyId_systemKey` ON `${TABLE_NAME}` (`societyId`, `systemKey`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "societies",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "societyId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "schedule_row_configs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`yearId` TEXT NOT NULL, `schedule` TEXT NOT NULL, `headId` TEXT NOT NULL, `lfNumber` TEXT NOT NULL, `displayOrder` INTEGER NOT NULL, PRIMARY KEY(`yearId`, `schedule`, `headId`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "schedule",
+            "columnName": "schedule",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lfNumber",
+            "columnName": "lfNumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "displayOrder",
+            "columnName": "displayOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "yearId",
+            "schedule",
+            "headId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_schedule_row_configs_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_schedule_row_configs_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "head_mapping_aliases",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `sourceMatchKey` TEXT NOT NULL, `mappedHeadId` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`mappedHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceMatchKey",
+            "columnName": "sourceMatchKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mappedHeadId",
+            "columnName": "mappedHeadId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_head_mapping_aliases_yearId_sourceMatchKey",
+            "unique": true,
+            "columnNames": [
+              "yearId",
+              "sourceMatchKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_head_mapping_aliases_yearId_sourceMatchKey` ON `${TABLE_NAME}` (`yearId`, `sourceMatchKey`)"
+          },
+          {
+            "name": "index_head_mapping_aliases_mappedHeadId",
+            "unique": false,
+            "columnNames": [
+              "mappedHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_head_mapping_aliases_mappedHeadId` ON `${TABLE_NAME}` (`mappedHeadId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "mappedHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "opening_balances",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `kind` TEXT NOT NULL, `headId` TEXT, `amountPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_opening_balances_yearId_kind",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "kind"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_opening_balances_yearId_kind` ON `${TABLE_NAME}` (`yearId`, `kind`)"
+          },
+          {
+            "name": "index_opening_balances_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_opening_balances_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "prior_year_statement_lines",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `statementType` TEXT NOT NULL, `headId` TEXT, `lineKey` TEXT NOT NULL, `labelEn` TEXT NOT NULL, `labelTa` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `amountPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "statementType",
+            "columnName": "statementType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lineKey",
+            "columnName": "lineKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "labelEn",
+            "columnName": "labelEn",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "labelTa",
+            "columnName": "labelTa",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sortOrder",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_prior_year_statement_lines_yearId_statementType",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "statementType"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_prior_year_statement_lines_yearId_statementType` ON `${TABLE_NAME}` (`yearId`, `statementType`)"
+          },
+          {
+            "name": "index_prior_year_statement_lines_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_prior_year_statement_lines_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "milk_purchases",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `headId` TEXT NOT NULL, `targetCreditorHeadId` TEXT NOT NULL, `centiLitres` INTEGER NOT NULL, `amountPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`targetCreditorHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetCreditorHeadId",
+            "columnName": "targetCreditorHeadId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "centiLitres",
+            "columnName": "centiLitres",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_milk_purchases_yearId",
+            "unique": false,
+            "columnNames": [
+              "yearId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_purchases_yearId` ON `${TABLE_NAME}` (`yearId`)"
+          },
+          {
+            "name": "index_milk_purchases_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_purchases_headId` ON `${TABLE_NAME}` (`headId`)"
+          },
+          {
+            "name": "index_milk_purchases_targetCreditorHeadId",
+            "unique": false,
+            "columnNames": [
+              "targetCreditorHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_purchases_targetCreditorHeadId` ON `${TABLE_NAME}` (`targetCreditorHeadId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "targetCreditorHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "milk_sales",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `saleType` TEXT NOT NULL, `headId` TEXT NOT NULL, `customCounterTarget` TEXT, `customCounterHeadId` TEXT, `centiLitres` INTEGER NOT NULL, `amountPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`customCounterHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "saleType",
+            "columnName": "saleType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customCounterTarget",
+            "columnName": "customCounterTarget",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customCounterHeadId",
+            "columnName": "customCounterHeadId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "centiLitres",
+            "columnName": "centiLitres",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_milk_sales_yearId",
+            "unique": false,
+            "columnNames": [
+              "yearId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_sales_yearId` ON `${TABLE_NAME}` (`yearId`)"
+          },
+          {
+            "name": "index_milk_sales_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_sales_headId` ON `${TABLE_NAME}` (`headId`)"
+          },
+          {
+            "name": "index_milk_sales_customCounterHeadId",
+            "unique": false,
+            "columnNames": [
+              "customCounterHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_milk_sales_customCounterHeadId` ON `${TABLE_NAME}` (`customCounterHeadId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "customCounterHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "day_book_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `part` TEXT NOT NULL, `category` TEXT NOT NULL, `headId` TEXT NOT NULL, `customTargetSchedule` TEXT, `customTargetColumn` TEXT, `amountPaise` INTEGER NOT NULL, `note` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "part",
+            "columnName": "part",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customTargetSchedule",
+            "columnName": "customTargetSchedule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customTargetColumn",
+            "columnName": "customTargetColumn",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_day_book_entries_yearId_part",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "part"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_day_book_entries_yearId_part` ON `${TABLE_NAME}` (`yearId`, `part`)"
+          },
+          {
+            "name": "index_day_book_entries_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_day_book_entries_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "bank_entries",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `side` TEXT NOT NULL, `category` TEXT NOT NULL, `headId` TEXT NOT NULL, `customTargetSchedule` TEXT, `customTargetColumn` TEXT, `amountPaise` INTEGER NOT NULL, `note` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "side",
+            "columnName": "side",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customTargetSchedule",
+            "columnName": "customTargetSchedule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customTargetColumn",
+            "columnName": "customTargetColumn",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_bank_entries_yearId_side",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "side"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_entries_yearId_side` ON `${TABLE_NAME}` (`yearId`, `side`)"
+          },
+          {
+            "name": "index_bank_entries_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_bank_entries_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "union_calc_configs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`yearId` TEXT NOT NULL, `pendingDuePaise` INTEGER NOT NULL, PRIMARY KEY(`yearId`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pendingDuePaise",
+            "columnName": "pendingDuePaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "yearId"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "union_lines",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `section` TEXT NOT NULL, `direction` TEXT NOT NULL, `category` TEXT NOT NULL, `headId` TEXT NOT NULL, `amountPaise` INTEGER NOT NULL, `splitNumerator` INTEGER, `splitDenominator` INTEGER, `memberHeadId` TEXT, `societyHeadId` TEXT, `customTargetSchedule` TEXT, `customTargetHeadId` TEXT, `customTargetColumn` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`memberHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`societyHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`customTargetHeadId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "section",
+            "columnName": "section",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "splitNumerator",
+            "columnName": "splitNumerator",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "splitDenominator",
+            "columnName": "splitDenominator",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "memberHeadId",
+            "columnName": "memberHeadId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "societyHeadId",
+            "columnName": "societyHeadId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customTargetSchedule",
+            "columnName": "customTargetSchedule",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customTargetHeadId",
+            "columnName": "customTargetHeadId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "customTargetColumn",
+            "columnName": "customTargetColumn",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_union_lines_yearId_section_direction",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "section",
+              "direction"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_union_lines_yearId_section_direction` ON `${TABLE_NAME}` (`yearId`, `section`, `direction`)"
+          },
+          {
+            "name": "index_union_lines_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_union_lines_headId` ON `${TABLE_NAME}` (`headId`)"
+          },
+          {
+            "name": "index_union_lines_memberHeadId",
+            "unique": false,
+            "columnNames": [
+              "memberHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_union_lines_memberHeadId` ON `${TABLE_NAME}` (`memberHeadId`)"
+          },
+          {
+            "name": "index_union_lines_societyHeadId",
+            "unique": false,
+            "columnNames": [
+              "societyHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_union_lines_societyHeadId` ON `${TABLE_NAME}` (`societyHeadId`)"
+          },
+          {
+            "name": "index_union_lines_customTargetHeadId",
+            "unique": false,
+            "columnNames": [
+              "customTargetHeadId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_union_lines_customTargetHeadId` ON `${TABLE_NAME}` (`customTargetHeadId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "memberHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "societyHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "customTargetHeadId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "schedule_inputs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `schedule` TEXT NOT NULL, `headId` TEXT NOT NULL, `column` TEXT NOT NULL, `amountPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "schedule",
+            "columnName": "schedule",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "column",
+            "columnName": "column",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "amountPaise",
+            "columnName": "amountPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_schedule_inputs_yearId_schedule_headId_column",
+            "unique": true,
+            "columnNames": [
+              "yearId",
+              "schedule",
+              "headId",
+              "column"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_schedule_inputs_yearId_schedule_headId_column` ON `${TABLE_NAME}` (`yearId`, `schedule`, `headId`, `column`)"
+          },
+          {
+            "name": "index_schedule_inputs_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_schedule_inputs_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "schedule6_rows",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `headId` TEXT NOT NULL, `mode` TEXT NOT NULL, `valueScaled` INTEGER NOT NULL, `headType` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mode",
+            "columnName": "mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valueScaled",
+            "columnName": "valueScaled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headType",
+            "columnName": "headType",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_schedule6_rows_yearId_headId",
+            "unique": true,
+            "columnNames": [
+              "yearId",
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_schedule6_rows_yearId_headId` ON `${TABLE_NAME}` (`yearId`, `headId`)"
+          },
+          {
+            "name": "index_schedule6_rows_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_schedule6_rows_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "stock_items",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `headId` TEXT NOT NULL, `nameEn` TEXT NOT NULL, `nameTa` TEXT NOT NULL, `quantityScaled` INTEGER NOT NULL, `ratePaise` INTEGER NOT NULL, `valuePaise` INTEGER NOT NULL, `isOverrideValue` INTEGER NOT NULL, `isOpening` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameEn",
+            "columnName": "nameEn",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nameTa",
+            "columnName": "nameTa",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quantityScaled",
+            "columnName": "quantityScaled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ratePaise",
+            "columnName": "ratePaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "valuePaise",
+            "columnName": "valuePaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOverrideValue",
+            "columnName": "isOverrideValue",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isOpening",
+            "columnName": "isOpening",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_stock_items_yearId_isOpening",
+            "unique": false,
+            "columnNames": [
+              "yearId",
+              "isOpening"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stock_items_yearId_isOpening` ON `${TABLE_NAME}` (`yearId`, `isOpening`)"
+          },
+          {
+            "name": "index_stock_items_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_stock_items_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "fixed_deposits",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `headId` TEXT NOT NULL, `bankName` TEXT NOT NULL, `fdNumber` TEXT NOT NULL, `obPaise` INTEGER NOT NULL, `placedPaise` INTEGER NOT NULL, `maturedPaise` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`headId`) REFERENCES `heads`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "headId",
+            "columnName": "headId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bankName",
+            "columnName": "bankName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fdNumber",
+            "columnName": "fdNumber",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "obPaise",
+            "columnName": "obPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "placedPaise",
+            "columnName": "placedPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maturedPaise",
+            "columnName": "maturedPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_fixed_deposits_yearId",
+            "unique": false,
+            "columnNames": [
+              "yearId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_fixed_deposits_yearId` ON `${TABLE_NAME}` (`yearId`)"
+          },
+          {
+            "name": "index_fixed_deposits_headId",
+            "unique": false,
+            "columnNames": [
+              "headId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_fixed_deposits_headId` ON `${TABLE_NAME}` (`headId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "heads",
+            "onDelete": "RESTRICT",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "headId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "manual_adjustments",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`yearId` TEXT NOT NULL, `depreciationPaise` INTEGER NOT NULL, `otherProvisionsPaise` INTEGER NOT NULL, `otherLiabilitiesPaise` INTEGER NOT NULL, PRIMARY KEY(`yearId`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "depreciationPaise",
+            "columnName": "depreciationPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherProvisionsPaise",
+            "columnName": "otherProvisionsPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "otherLiabilitiesPaise",
+            "columnName": "otherLiabilitiesPaise",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "yearId"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "validation_confirmations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `yearId` TEXT NOT NULL, `checkId` TEXT NOT NULL, `targetKey` TEXT NOT NULL, `snapshotSignature` TEXT NOT NULL, `confirmedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`yearId`) REFERENCES `audit_years`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "yearId",
+            "columnName": "yearId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkId",
+            "columnName": "checkId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "targetKey",
+            "columnName": "targetKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "snapshotSignature",
+            "columnName": "snapshotSignature",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "confirmedAtEpochMs",
+            "columnName": "confirmedAtEpochMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_validation_confirmations_yearId_checkId_targetKey",
+            "unique": true,
+            "columnNames": [
+              "yearId",
+              "checkId",
+              "targetKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_validation_confirmations_yearId_checkId_targetKey` ON `${TABLE_NAME}` (`yearId`, `checkId`, `targetKey`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "audit_years",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "yearId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '25ee0f69a674266a4f1a8e8371c48c7a')"
+    ]
+  }
+}

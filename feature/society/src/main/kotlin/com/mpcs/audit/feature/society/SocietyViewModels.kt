@@ -3,6 +3,7 @@ package com.mpcs.audit.feature.society
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.backup.MsarPasswordRequiredException
 import com.mpcs.audit.core.data.backup.MsarRestorePreview
 import com.mpcs.audit.core.data.backup.RestoreConflictMode
 import com.mpcs.audit.core.data.backup.RollingBackupInfo
@@ -10,7 +11,9 @@ import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.repo.DeletedSocietySnapshot
 import com.mpcs.audit.core.data.repo.DuplicateAuditYearException
 import com.mpcs.audit.core.data.repo.DuplicateSocietyCodeException
+import com.mpcs.audit.core.data.repo.ReopenBlockedByClosedSuccessorException
 import com.mpcs.audit.core.data.repo.YearLockedException
+import com.mpcs.audit.core.data.security.KeystoreUnavailableException
 import com.mpcs.audit.core.data.usecase.AuditWorkspaceUseCases
 import com.mpcs.audit.core.data.usecase.CloseYearBlockedException
 import com.mpcs.audit.core.data.usecase.CloseYearPreview
@@ -34,8 +37,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.LocalDate
@@ -47,6 +52,13 @@ sealed interface SocietyUiEvent {
     data class BackupResult(val success: Boolean, val detail: String? = null) : SocietyUiEvent
     data class ImportedYear(val societyId: String, val yearLabel: String) : SocietyUiEvent
     data class ClosedAndCarriedForward(val sourceLabel: String, val targetLabel: String) : SocietyUiEvent
+    data class ReopenBlockedByClosedSuccessor(val yearLabel: String, val successorLabel: String) : SocietyUiEvent
+}
+
+sealed interface PinSaveResult {
+    data object Success : PinSaveResult
+    data object WrongCurrentPin : PinSaveResult
+    data class KeystoreUnavailable(val detail: String) : PinSaveResult
 }
 
 @HiltViewModel
@@ -63,6 +75,10 @@ class SocietyListViewModel @Inject constructor(
 
     private val _pendingMsarPreview = MutableStateFlow<MsarRestorePreview?>(null)
     val pendingMsarPreview: StateFlow<MsarRestorePreview?> = _pendingMsarPreview.asStateFlow()
+
+    private var pendingEncryptedMsarBytes: ByteArray? = null
+    private val _promptBackupPassword = MutableStateFlow(false)
+    val promptBackupPassword: StateFlow<Boolean> = _promptBackupPassword.asStateFlow()
 
     val databaseIntegrityOk: StateFlow<Boolean?> = repository.databaseIntegrityOk
 
@@ -131,17 +147,48 @@ class SocietyListViewModel @Inject constructor(
 
     fun inspectAndImportMsar(streamProvider: () -> InputStream?) {
         viewModelScope.launch {
-            runCatching {
-                streamProvider()?.use { input ->
-                    backupManager.inspectMsar(input)
-                } ?: error("Cannot open file")
-            }.onSuccess { preview ->
-                if (preview.hasConflict) {
-                    _pendingMsarPreview.value = preview
-                } else {
-                    restorePreview(preview, RestoreConflictMode.CREATE_NEW_OR_COPY)
+            val rawBytes = runCatching {
+                streamProvider()?.use { it.readBytes() } ?: error("Cannot open file")
+            }.getOrElse { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+                return@launch
+            }
+            tryInspectBytes(rawBytes, password = null)
+        }
+    }
+
+    fun submitBackupPassword(password: String) {
+        val bytes = pendingEncryptedMsarBytes ?: return
+        viewModelScope.launch {
+            tryInspectBytes(bytes, password = password)
+        }
+    }
+
+    fun dismissPasswordPrompt() {
+        pendingEncryptedMsarBytes = null
+        _promptBackupPassword.value = false
+    }
+
+    private suspend fun tryInspectBytes(rawBytes: ByteArray, password: String?) {
+        runCatching {
+            backupManager.inspectMsar(ByteArrayInputStream(rawBytes), password)
+        }.onSuccess { preview ->
+            pendingEncryptedMsarBytes = null
+            _promptBackupPassword.value = false
+            if (preview.hasConflict) {
+                _pendingMsarPreview.value = preview
+            } else {
+                restorePreview(preview, RestoreConflictMode.CREATE_NEW_OR_COPY)
+            }
+        }.onFailure { err ->
+            if (err is MsarPasswordRequiredException) {
+                pendingEncryptedMsarBytes = rawBytes
+                _promptBackupPassword.value = true
+            } else {
+                if (password == null) {
+                    pendingEncryptedMsarBytes = null
+                    _promptBackupPassword.value = false
                 }
-            }.onFailure { err ->
                 _events.emit(SocietyUiEvent.BackupResult(false, err.message))
             }
         }
@@ -272,10 +319,26 @@ class YearListViewModel @Inject constructor(
         }
     }
 
+    val appLockEnabled: StateFlow<Boolean> = repository.observeSettings(AppLocaleManager.defaultLanguageFromSystem())
+        .map { it.appLockEnabled }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     fun setYearStatus(yearId: String, status: AuditYearStatus) {
         viewModelScope.launch {
-            repository.setYearStatus(yearId, status)
+            runCatching {
+                repository.setYearStatus(yearId, status)
+            }.onFailure { err ->
+                if (err is ReopenBlockedByClosedSuccessorException) {
+                    _events.emit(SocietyUiEvent.ReopenBlockedByClosedSuccessor(err.yearLabel, err.successorLabel))
+                } else {
+                    _events.emit(SocietyUiEvent.ShowMessage(err.message ?: "Status update failed"))
+                }
+            }
         }
+    }
+
+    fun reopenYear(yearId: String) {
+        setYearStatus(yearId, AuditYearStatus.DRAFT)
     }
 
     fun requestCloseYear(yearId: String) {
@@ -322,11 +385,15 @@ class YearListViewModel @Inject constructor(
         _blockedCloseReport.value = null
     }
 
-    fun exportYearMsar(yearId: String, streamProvider: () -> OutputStream?) {
+    fun exportYearMsar(
+        yearId: String,
+        password: String? = null,
+        streamProvider: () -> OutputStream?,
+    ) {
         viewModelScope.launch {
             runCatching {
                 streamProvider()?.use { out ->
-                    backupManager.exportYearToMsar(yearId, out)
+                    backupManager.exportYearToMsar(yearId, out, password)
                 } ?: error("Cannot write file")
             }.onSuccess {
                 _events.emit(SocietyUiEvent.BackupResult(true))
@@ -418,14 +485,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    suspend fun savePin(currentPin: String?, newPin: String): Boolean {
+    suspend fun savePin(currentPin: String?, newPin: String): PinSaveResult {
         if (repository.hasPinConfigured()) {
             if (currentPin.isNullOrBlank() || !repository.verifyAppPin(currentPin)) {
-                return false
+                return PinSaveResult.WrongCurrentPin
             }
         }
-        repository.setAppPin(newPin)
-        return true
+        return try {
+            repository.setAppPin(newPin)
+            PinSaveResult.Success
+        } catch (ex: KeystoreUnavailableException) {
+            PinSaveResult.KeystoreUnavailable(ex.message ?: "Keystore unavailable")
+        }
     }
 
     fun removePin() {

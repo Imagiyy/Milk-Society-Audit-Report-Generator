@@ -99,7 +99,10 @@ fun AuditWorkspaceScaffold(
                             .padding(horizontal = 4.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconButton(onClick = onNavigateBack) {
+                        IconButton(
+                            onClick = onNavigateBack,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cancel))
                         }
                         Text(
@@ -112,7 +115,11 @@ fun AuditWorkspaceScaffold(
                         if (!moveLangToggleBelowAppBar) {
                             TopBarLanguageToggle(current = appLanguage, onSelect = onSelectLanguage)
                         }
-                        IconButton(onClick = onOpenSettings) {
+                        ScreenHelpIconButton(topic = ScreenHelpTopic.fromWorkspaceSection(activeSection))
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
                         }
                     }

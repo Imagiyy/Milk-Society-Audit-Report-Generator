@@ -1,6 +1,7 @@
 package com.mpcs.audit.core.data.backup
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.db.UnionCalcConfigEntity
@@ -8,6 +9,8 @@ import com.mpcs.audit.core.data.mapper.dataJson
 import com.mpcs.audit.core.data.mapper.toDomain
 import com.mpcs.audit.core.data.mapper.toEntity
 import com.mpcs.audit.core.data.repo.AuditRepository
+import com.mpcs.audit.core.data.security.FailingPinProtector
+import com.mpcs.audit.core.data.security.PinKeyProtector
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.bilingual.BilingualText
 import com.mpcs.audit.core.model.domain.AuditInput
@@ -17,8 +20,9 @@ import com.mpcs.audit.core.model.domain.Society
 import com.mpcs.audit.core.model.domain.SystemHeadSeeds
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
@@ -67,7 +71,15 @@ class MsarBackupManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val db: AuditDatabase,
     private val repository: AuditRepository,
+    private val pinProtector: PinKeyProtector,
 ) {
+    @VisibleForTesting
+    constructor(
+        context: Context,
+        db: AuditDatabase,
+        repository: AuditRepository,
+    ) : this(context, db, repository, FailingPinProtector)
+
     private val societyDao = db.societyDao()
     private val yearDao = db.auditYearDao()
     private val headDao = db.headDao()
@@ -78,7 +90,11 @@ class MsarBackupManager @Inject constructor(
         private val backupSeq = java.util.concurrent.atomic.AtomicLong(1L)
     }
 
-    suspend fun exportYearToMsar(yearId: String, outputStream: OutputStream): PortableAuditBundle {
+    suspend fun exportYearToMsar(
+        yearId: String,
+        outputStream: OutputStream,
+        password: String? = null,
+    ): PortableAuditBundle {
         val settings = repository.getOrCreateSettings(AppLanguage.EN)
         val input = repository.loadAuditInput(yearId)
         val exportedAt = Instant.now().toString()
@@ -95,28 +111,51 @@ class MsarBackupManager @Inject constructor(
             yearLabel = input.year.label,
             exportedAtIso = exportedAt,
         )
-        ZipOutputStream(outputStream).use { zip ->
-            zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_MANIFEST_ENTRY))
-            zip.write(dataJson.encodeToString(MsarManifest.serializer(), manifest).toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
+        val zipBytes = ByteArrayOutputStream().also { baos ->
+            ZipOutputStream(baos).use { zip ->
+                zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_MANIFEST_ENTRY))
+                zip.write(dataJson.encodeToString(MsarManifest.serializer(), manifest).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
 
-            zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_JSON_ENTRY))
-            zip.write(dataJson.encodeToString(PortableAuditBundle.serializer(), bundle).toByteArray(Charsets.UTF_8))
-            zip.closeEntry()
+                zip.putNextEntry(ZipEntry(PortableAuditBundle.ARCHIVE_JSON_ENTRY))
+                zip.write(dataJson.encodeToString(PortableAuditBundle.serializer(), bundle).toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+
+        val payload = if (!password.isNullOrBlank()) {
+            MsarCrypto.encryptWithPassword(zipBytes, password)
+        } else {
+            zipBytes
         }
-        saveRollingLocalBackup(yearId, bundle)
+        outputStream.write(payload)
+        outputStream.flush()
+
+        saveRollingLocalBackup(yearId, bundle, encrypt = settings.appLockEnabled)
         return bundle
     }
 
     /**
-     * Parses and validates a `.msar` archive's schema version and checks if the same society-year
-     * already exists in the local database so the UI can confirm before overwriting.
+     * Parses and validates a `.msar` archive's schema version (handling password-encrypted `MSARENC1`,
+     * Keystore-encrypted `MSARKS01`, and plain zip formats) and checks if the same society-year exists locally.
      */
-    suspend fun inspectMsar(inputStream: InputStream): MsarRestorePreview {
+    suspend fun inspectMsar(inputStream: InputStream, password: String? = null): MsarRestorePreview {
+        val rawBytes = inputStream.readBytes()
+        val zipBytes = when (MsarCrypto.detectFormat(rawBytes)) {
+            MsarWireFormat.PASSWORD_ENCRYPTED -> {
+                if (password.isNullOrBlank()) {
+                    throw MsarPasswordRequiredException()
+                }
+                MsarCrypto.decryptWithPassword(rawBytes, password)
+            }
+            MsarWireFormat.KEYSTORE_ENCRYPTED -> MsarCrypto.decryptWithKeystore(rawBytes, pinProtector)
+            MsarWireFormat.PLAIN_ZIP -> rawBytes
+        }
+
         var manifestJsonText: String? = null
         var bundleJsonText: String? = null
         runCatching {
-            ZipInputStream(inputStream).use { zip ->
+            ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
                     when (entry.name) {
@@ -175,8 +214,9 @@ class MsarBackupManager @Inject constructor(
     suspend fun importYearFromMsar(
         inputStream: InputStream,
         conflictMode: RestoreConflictMode = RestoreConflictMode.CREATE_NEW_OR_COPY,
+        password: String? = null,
     ): AuditYear {
-        val preview = inspectMsar(inputStream)
+        val preview = inspectMsar(inputStream, password)
         return restoreFromPreview(preview, conflictMode)
     }
 
@@ -375,15 +415,28 @@ class MsarBackupManager @Inject constructor(
 
     /**
      * Retains at most the latest 5 rolling local backups in app-private storage (Section 15).
+     * When App Lock is enabled (`encrypt = true`), encrypts snapshots with Android Keystore AES-256-GCM (`MSARKS01`).
      */
-    fun saveRollingLocalBackup(yearId: String, bundle: PortableAuditBundle): File {
+    fun saveRollingLocalBackup(
+        yearId: String,
+        bundle: PortableAuditBundle,
+        encrypt: Boolean = false,
+    ): File {
         val dir = File(context.filesDir, "rolling_backups").apply { mkdirs() }
         val seq = backupSeq.getAndIncrement().toString().padStart(12, '0')
         val ts = System.currentTimeMillis().toString().padStart(15, '0')
-        val file = File(dir, "backup_${ts}_${seq}_${yearId}.json")
-        file.writeText(dataJson.encodeToString(PortableAuditBundle.serializer(), bundle), Charsets.UTF_8)
+        val jsonBytes = dataJson.encodeToString(PortableAuditBundle.serializer(), bundle).toByteArray(Charsets.UTF_8)
+        val file = if (encrypt) {
+            File(dir, "backup_${ts}_${seq}_${yearId}.msar.enc").apply {
+                writeBytes(MsarCrypto.encryptWithKeystore(jsonBytes, pinProtector))
+            }
+        } else {
+            File(dir, "backup_${ts}_${seq}_${yearId}.json").apply {
+                writeBytes(jsonBytes)
+            }
+        }
         val existing = dir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".msar.enc")) }
             ?.sortedByDescending { it.name }
             .orEmpty()
         existing.drop(MAX_ROLLING_BACKUPS).forEach { it.delete() }
@@ -400,18 +453,18 @@ class MsarBackupManager @Inject constructor(
             reportLanguageTag = settings.reportLanguage.tag,
             input = input,
         )
-        return saveRollingLocalBackup(yearId, bundle)
+        return saveRollingLocalBackup(yearId, bundle, encrypt = settings.appLockEnabled)
     }
 
     fun listRollingBackups(): List<RollingBackupInfo> {
         val dir = File(context.filesDir, "rolling_backups")
         if (!dir.exists()) return emptyList()
         return dir.listFiles()
-            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".msar.enc")) }
             ?.sortedByDescending { it.name }
             ?.mapNotNull { file ->
                 runCatching {
-                    val bundle = dataJson.decodeFromString(PortableAuditBundle.serializer(), file.readText(Charsets.UTF_8))
+                    val bundle = decodeRollingBundle(file)
                     RollingBackupInfo(
                         file = file,
                         yearId = bundle.input.year.id,
@@ -426,10 +479,12 @@ class MsarBackupManager @Inject constructor(
     }
 
     suspend fun inspectRollingBackup(file: File): MsarRestorePreview {
-        val raw = FileInputStream(file).bufferedReader(Charsets.UTF_8).use { it.readText() }
         val bundle = runCatching {
-            dataJson.decodeFromString(PortableAuditBundle.serializer(), raw)
-        }.getOrElse { throw InvalidMsarException("Corrupt local rolling backup", it) }
+            decodeRollingBundle(file)
+        }.getOrElse { err ->
+            if (err is MsarDecryptionException) throw err
+            throw InvalidMsarException("Corrupt local rolling backup: ${err.message}", err)
+        }
         validateSchemaVersion(bundle.schemaVersion, bundle.schemaVersion)
         val normalizedCode = BilingualText.normalizeNfc(bundle.input.society.code).trim().uppercase()
         val existingSoc = societyDao.getByNormalizedCode(normalizedCode)?.toDomain()
@@ -447,5 +502,15 @@ class MsarBackupManager @Inject constructor(
             existingSociety = existingSoc,
             existingYear = existingYear,
         )
+    }
+
+    private fun decodeRollingBundle(file: File): PortableAuditBundle {
+        val rawBytes = file.readBytes()
+        val jsonBytes = when (MsarCrypto.detectFormat(rawBytes)) {
+            MsarWireFormat.KEYSTORE_ENCRYPTED -> MsarCrypto.decryptWithKeystore(rawBytes, pinProtector)
+            MsarWireFormat.PLAIN_ZIP -> rawBytes
+            MsarWireFormat.PASSWORD_ENCRYPTED -> throw MsarPasswordRequiredException()
+        }
+        return dataJson.decodeFromString(PortableAuditBundle.serializer(), jsonBytes.toString(Charsets.UTF_8))
     }
 }

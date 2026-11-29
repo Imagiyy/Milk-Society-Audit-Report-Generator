@@ -273,7 +273,7 @@ fun UnionCalculationScreen(
                                     containerColor = Color.White,
                                     contentColor = AuditPalette.StatusFailRed,
                                 ),
-                                modifier = Modifier.defaultMinSize(minHeight = 40.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(text = stringResource(R.string.union_fix_in_bank))
                             }

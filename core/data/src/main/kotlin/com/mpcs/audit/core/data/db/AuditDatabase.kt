@@ -28,7 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ManualAdjustmentsEntity::class,
         ValidationConfirmationEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AuditDatabase : RoomDatabase() {
@@ -43,6 +43,12 @@ abstract class AuditDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE app_settings ADD COLUMN lockTimeoutSeconds INTEGER NOT NULL DEFAULT 30")
                 db.execSQL("ALTER TABLE app_settings ADD COLUMN hideInRecents INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE app_settings ADD COLUMN hideInRecentsUserSet INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

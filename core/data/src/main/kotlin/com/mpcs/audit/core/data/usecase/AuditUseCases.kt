@@ -1,5 +1,6 @@
 package com.mpcs.audit.core.data.usecase
 
+import android.os.Trace
 import androidx.room.withTransaction
 import com.mpcs.audit.core.data.backup.MsarBackupManager
 import com.mpcs.audit.core.data.db.AuditDatabase
@@ -163,12 +164,15 @@ class AuditWorkspaceUseCases @Inject constructor(
 
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
 
+    private val _lastRecomputeElapsedMs = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val lastRecomputeElapsedMs: kotlinx.coroutines.flow.StateFlow<Long> = _lastRecomputeElapsedMs
+
     fun observeHeads(societyId: String): Flow<List<Head>> =
         headDao.observeForSociety(societyId).map { list -> list.map { it.toDomain() } }
 
     /**
      * Observes all database tables for [yearId], debounces updates (150ms), and recomputes
-     * [AuditEngine.compute] strictly off the main thread on [computeDispatcher].
+     * [AuditEngine.compute] strictly off the main thread on [computeDispatcher] with system [Trace].
      */
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
     fun observeLiveAudit(yearId: String, debounceMs: Long = 150L): Flow<LiveAuditState> {
@@ -183,7 +187,14 @@ class AuditWorkspaceUseCases @Inject constructor(
                         emit(LiveAuditState(input = input, result = prev, isRecalculating = true))
                     }
                     val computed = withContext(computeDispatcher) {
-                        AuditEngine.compute(input)
+                        val t0 = System.nanoTime()
+                        Trace.beginSection("mpcs:AuditEngine.compute")
+                        try {
+                            AuditEngine.compute(input)
+                        } finally {
+                            _lastRecomputeElapsedMs.value = (System.nanoTime() - t0) / 1_000_000L
+                            Trace.endSection()
+                        }
                     }
                     lastResult = computed
                     emit(LiveAuditState(input = input, result = computed, isRecalculating = false))

@@ -338,15 +338,7 @@ class ReportExportTest {
         }
     }
 
-    @Test
-    fun `xlsx formula evaluator recomputes every formula across all sheets and matches cached values with zero mismatches`() {
-        val input = buildValidSocietyInput()
-        val result = AuditEngine.compute(input)
-        val xlsx = XlsxAuditReportWriter.export(
-            request = ReportExportRequest(input, result, AppLanguage.BILINGUAL),
-            outputFile = File(tempDir.root, "formula_check.xlsx"),
-        )
-
+    private fun verifyXlsxFormulas(xlsxFile: File, expectedSheetCount: Int): Int {
         data class SheetCell(val ref: String, val formula: String?, val cached: BigDecimal?)
 
         fun splitColRow(ref: String): Pair<Int, Int> {
@@ -375,12 +367,12 @@ class ReportExportTest {
         val mismatches = mutableListOf<String>()
         var totalFormulaCount = 0
 
-        ZipFile(xlsx.file).use { zip ->
+        ZipFile(xlsxFile).use { zip ->
             val sheetEntries = zip.entries().asSequence()
                 .filter { it.name.startsWith("xl/worksheets/sheet") && it.name.endsWith(".xml") }
                 .sortedBy { it.name }
                 .toList()
-            assertTrue(sheetEntries.size == 6)
+            assertEquals(expectedSheetCount, sheetEntries.size)
 
             for (entry in sheetEntries) {
                 val doc = zip.getInputStream(entry).use { dbf.newDocumentBuilder().parse(it) }
@@ -424,7 +416,6 @@ class ReportExportTest {
                             }
                             return sum
                         }
-                        // Parse binary/chained + / - terms
                         var acc = BigDecimal.ZERO
                         var op = '+'
                         val token = StringBuilder()
@@ -463,10 +454,58 @@ class ReportExportTest {
                 }
             }
         }
+        assertTrue("Formula mismatches found in ${xlsxFile.name}: $mismatches", mismatches.isEmpty())
+        return totalFormulaCount
+    }
 
-        println("XLSX Formula Verification: evaluated=$totalFormulaCount formulas across 6 sheets, mismatches=${mismatches.size}")
+    @Test
+    fun `xlsx formula evaluator recomputes every formula across all sheets and matches cached values with zero mismatches`() {
+        val input = buildValidSocietyInput()
+        val result = AuditEngine.compute(input)
+        val xlsx = XlsxAuditReportWriter.export(
+            request = ReportExportRequest(input, result, AppLanguage.BILINGUAL),
+            outputFile = File(tempDir.root, "formula_check.xlsx"),
+        )
+        val totalFormulaCount = verifyXlsxFormulas(xlsx.file, expectedSheetCount = 6)
+        println("XLSX Formula Verification: evaluated=$totalFormulaCount formulas across 6 sheets, mismatches=0")
         assertTrue("Expected formula cells in .xlsx workbook", totalFormulaCount > 20)
-        assertTrue("Formula mismatches found: $mismatches", mismatches.isEmpty())
+    }
+
+    @Test
+    fun `every individual statement schedule and union sheet exports as both PDF and formula-verified Excel`() {
+        val input = buildValidSocietyInput()
+        val result = AuditEngine.compute(input)
+        val individualScopes: List<Pair<ExportScope, String>> = listOf(
+            ExportScope.ReceiptsAndCharges to "Receipts",
+            ExportScope.TradingAccount to "Trading",
+            ExportScope.ProfitAndLoss to "Profit",
+            ExportScope.BalanceSheet to "Balance Sheet",
+            ExportScope.UnionSheet to "Union",
+        ) + AUDIT_SCHEDULE_IDS.mapIndexed { idx, id ->
+            ExportScope.Schedule(id) to "Schedule ${idx + 1}"
+        }
+
+        individualScopes.forEach { (scope, expectedSnippet) ->
+            val pdfOut = PdfAuditReportExporter.export(
+                context = context,
+                request = ReportExportRequest(input, result, AppLanguage.BILINGUAL, scope = scope),
+                outputFile = File(tempDir.root, "single_${scope.fileSlug}.pdf"),
+            )
+            assertTrue("${scope.fileSlug} PDF must have >=1 page", pdfOut.pageCount >= 1)
+            assertTrue("${scope.fileSlug} PDF missing section text $expectedSnippet", pdfOut.pdfPages.flatMap { it.lines }.any { it.contains(expectedSnippet) })
+
+            val xlsxOut = XlsxAuditReportWriter.export(
+                request = ReportExportRequest(input, result, AppLanguage.BILINGUAL, scope = scope),
+                outputFile = File(tempDir.root, "single_${scope.fileSlug}.xlsx"),
+            )
+            assertEquals("${scope.fileSlug} XLSX must contain 1 worksheet", 1, xlsxOut.pageCount)
+            verifyXlsxFormulas(xlsxOut.file, expectedSheetCount = 1)
+            ZipFile(xlsxOut.file).use { zip ->
+                val sheetXml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet1.xml")).bufferedReader().readText()
+                assertTrue("${scope.fileSlug} missing frozen header", sheetXml.contains("""state="frozen""""))
+                assertTrue("${scope.fileSlug} missing content $expectedSnippet", sheetXml.contains(expectedSnippet))
+            }
+        }
     }
 
     @Test

@@ -51,9 +51,12 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mpcs.audit.core.export.AUDIT_SCHEDULE_IDS
 import com.mpcs.audit.core.export.ExportFormat
 import com.mpcs.audit.core.export.ExportMode
+import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.ExportedReportFile
+import com.mpcs.audit.core.export.scheduleNumber
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.ui.R
@@ -77,6 +80,7 @@ fun ReportExportScreen(
     val liveState by viewModel.liveState.collectAsStateWithLifecycle()
     val settings by viewModel.appSettings.collectAsStateWithLifecycle()
     val overrideLang by viewModel.selectedReportLanguage.collectAsStateWithLifecycle()
+    val selectedScope by viewModel.selectedScope.collectAsStateWithLifecycle()
     val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
     val generatedFiles by viewModel.generatedFiles.collectAsStateWithLifecycle()
     val reportLanguage = overrideLang ?: settings.reportLanguage
@@ -209,7 +213,7 @@ fun ReportExportScreen(
                         if (!canExportFinal) {
                             OutlinedButton(
                                 onClick = { onNavigateSection(WorkspaceSection.CHECKS) },
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Text(text = stringResource(R.string.report_review_failing_checks))
                             }
@@ -256,7 +260,46 @@ fun ReportExportScreen(
                                     selected = reportLanguage == lang,
                                     onClick = { viewModel.selectReportLanguage(lang) },
                                     label = { Text(text = stringResource(resId)) },
-                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2b. Scope selector (Full Bundle or Individual Statement / Schedule / Union Sheet)
+            item(key = "scope_selector") {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.export_scope_section),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        val scopeOptions = listOf(
+                            ExportScope.FullBundle to stringResource(R.string.export_scope_full),
+                            ExportScope.ReceiptsAndCharges to stringResource(R.string.export_scope_rc),
+                            ExportScope.TradingAccount to stringResource(R.string.export_scope_trading),
+                            ExportScope.ProfitAndLoss to stringResource(R.string.export_scope_pl),
+                            ExportScope.BalanceSheet to stringResource(R.string.export_scope_bs),
+                            ExportScope.UnionSheet to stringResource(R.string.export_scope_union),
+                        ) + AUDIT_SCHEDULE_IDS.map { sch ->
+                            ExportScope.Schedule(sch) to stringResource(R.string.export_scope_schedule_n, sch.scheduleNumber())
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            scopeOptions.forEach { (scopeItem, labelText) ->
+                                FilterChip(
+                                    selected = selectedScope == scopeItem,
+                                    onClick = { viewModel.selectExportScope(scopeItem) },
+                                    label = { Text(text = labelText) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 )
                             }
                         }

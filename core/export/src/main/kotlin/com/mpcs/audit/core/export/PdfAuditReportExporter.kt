@@ -339,94 +339,100 @@ object PdfAuditReportExporter {
 
         val lang = doc.language
         val portraitContentW = PORTRAIT_W - MARGIN * 2f
-
-        // 1. Cover Banner + Validation Checks Summary (Page 1, Portrait)
-        val checksTitle = AuditReportDocumentBuilder.label("Validation Summary", "சரிபார்ப்புச் சுருக்கம்", lang, singleLine = true)
-        val p1 = startPage(PORTRAIT_W, PORTRAIT_H, checksTitle)
         val bannerBg = if (doc.mode == ExportMode.DRAFT) DRAFT_BANNER_BG else FINAL_BANNER_BG
         val bannerFg = if (doc.mode == ExportMode.DRAFT) DRAFT_BANNER_TEXT else FINAL_BANNER_TEXT
-        val bannerElem = DrawElement.Banner(doc.bannerText, bannerBg, bannerFg, 26f)
-        p1.elements.add(bannerElem)
-        yCursor += bannerElem.h + 6f
 
-        emitTable(
-            sectionTitle = checksTitle,
-            subTitle = null,
-            headerCells = listOf(
-                AuditReportDocumentBuilder.label("Check", "சரிபார்ப்பு", lang, singleLine = true),
-                AuditReportDocumentBuilder.label("Status", "நிலை", lang, singleLine = true),
-                AuditReportDocumentBuilder.label("Difference", "வேறுபாடு", lang, singleLine = true),
-                AuditReportDocumentBuilder.label("Message", "விவரம்", lang, singleLine = true),
-            ),
-            colWidths = listOf(portraitContentW * 0.30f, portraitContentW * 0.13f, portraitContentW * 0.18f, portraitContentW * 0.39f),
-            alignments = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER, Layout.Alignment.ALIGN_OPPOSITE, Layout.Alignment.ALIGN_NORMAL),
-            rows = doc.checkRows.map {
-                listOf(it.title, it.status.name, doc.fmt(it.difference), it.message) to false
-            },
-        )
-
-        // 2. Union Calculation Sheet
-        val u = doc.unionSummary
-        val uTitle = u.title
-        startPage(PORTRAIT_W, PORTRAIT_H, uTitle)
-        val unionCols = listOf(portraitContentW * 0.24f, portraitContentW * 0.52f, portraitContentW * 0.24f)
-        val unionAlign = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_OPPOSITE)
-        val unionTableRows = buildList {
-            add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Last-Year O/B", "முந்தைய ஆண்டு தொடக்க இருப்பு", lang, true), doc.fmt(u.lastYearOb)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Less: Deductions", "கழி: பிடித்தங்கள்", lang, true), doc.fmt(u.lastYearDeductions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Add: Additions", "கூட்டு: கூடுதல்கள்", lang, true), doc.fmt(u.lastYearAdditions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Net Last-Year Receivable (A)", "நிகர முந்தைய ஆண்டு (A)", lang, true), doc.fmt(u.netLastYearReceivableA)) to true)
-
-            add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Union Milk Sales", "ஒன்றிய பால் விற்பனை", lang, true), doc.fmt(u.currentYearUnionSales)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Less: Deductions", "கழி: பிடித்தங்கள்", lang, true), doc.fmt(u.currentYearDeductions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Add: Additions", "கூட்டு: கூடுதல்கள்", lang, true), doc.fmt(u.currentYearAdditions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Net Current-Year Receivable (B)", "நிகர நடப்பு ஆண்டு (B)", lang, true), doc.fmt(u.netCurrentYearReceivableB)) to true)
-
-            add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Pending Union Due (Gross)", "நிலுவை ஒன்றிய வரவு (மொத்தம்)", lang, true), doc.fmt(u.pendingDueGross)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Less: Pending Deductions", "கழி: நிலுவை பிடித்தங்கள்", lang, true), doc.fmt(u.pendingDeductions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Add: Pending Additions", "கூட்டு: நிலுவை கூடுதல்கள்", lang, true), doc.fmt(u.pendingAdditions)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Net Pending Due (C)", "நிகர நிலுவை (C)", lang, true), doc.fmt(u.netPendingDueC)) to true)
-
-            add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Calculated Union Receipt (A + B - C)", "கணக்கிடப்பட்ட ஒன்றிய வரவு (A + B - C)", lang, true), doc.fmt(u.calculatedUnionReceipt)) to true)
-            add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Bank-Entered Union Receipt", "வங்கி ஒன்றிய வரவு", lang, true), doc.fmt(u.bankEnteredUnionReceipt)) to false)
-            add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Receipt Difference", "வேறுபாடு", lang, true), doc.fmt(u.receiptDifference)) to true)
+        fun addBannerToCurrentPage() {
+            val page = currentPage ?: return
+            val bannerElem = DrawElement.Banner(doc.bannerText, bannerBg, bannerFg, 26f)
+            page.elements.add(bannerElem)
+            yCursor += bannerElem.h + 6f
         }
-        emitTable(
-            sectionTitle = uTitle,
-            subTitle = AuditReportDocumentBuilder.label("Reconciliation (A + B - C)", "ஒப்பீடு (A + B - C)", lang, true),
-            headerCells = listOf(
-                AuditReportDocumentBuilder.label("Section", "பிரிவு", lang, true),
-                AuditReportDocumentBuilder.label("Particulars", "விவரம்", lang, true),
-                AuditReportDocumentBuilder.label("Amount", "தொகை", lang, true),
-            ),
-            colWidths = unionCols,
-            alignments = unionAlign,
-            rows = unionTableRows,
-        )
 
-        if (u.rows.isNotEmpty()) {
+        fun emitChecksSummary() {
+            val checksTitle = AuditReportDocumentBuilder.label("Validation Summary", "சரிபார்ப்புச் சுருக்கம்", lang, singleLine = true)
+            startPage(PORTRAIT_W, PORTRAIT_H, checksTitle)
+            addBannerToCurrentPage()
             emitTable(
-                sectionTitle = uTitle,
-                subTitle = AuditReportDocumentBuilder.label("Entered Union Deductions & Additions", "பதிந்த ஒன்றிய பிடித்தங்கள் & கூடுதல்கள்", lang, true),
+                sectionTitle = checksTitle,
+                subTitle = null,
                 headerCells = listOf(
-                    AuditReportDocumentBuilder.label("Section", "பிரிவு", lang, true),
-                    AuditReportDocumentBuilder.label("Head", "தலைப்பு", lang, true),
-                    AuditReportDocumentBuilder.label("Amount", "தொகை", lang, true),
+                    AuditReportDocumentBuilder.label("Check", "சரிபார்ப்பு", lang, singleLine = true),
+                    AuditReportDocumentBuilder.label("Status", "நிலை", lang, singleLine = true),
+                    AuditReportDocumentBuilder.label("Difference", "வேறுபாடு", lang, singleLine = true),
+                    AuditReportDocumentBuilder.label("Message", "விவரம்", lang, singleLine = true),
                 ),
-                colWidths = unionCols,
-                alignments = unionAlign,
-                rows = u.rows.map { r ->
-                    val sName = when (r.section) {
-                        UnionSection.LAST_YEAR -> AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true)
-                        UnionSection.CURRENT_YEAR -> AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true)
-                        UnionSection.PENDING -> AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true)
-                    }
-                    listOf(sName, "${r.headLabel} (${r.directionLabel})", doc.fmt(r.amount)) to false
+                colWidths = listOf(portraitContentW * 0.30f, portraitContentW * 0.13f, portraitContentW * 0.18f, portraitContentW * 0.39f),
+                alignments = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER, Layout.Alignment.ALIGN_OPPOSITE, Layout.Alignment.ALIGN_NORMAL),
+                rows = doc.checkRows.map {
+                    listOf(it.title, it.status.name, doc.fmt(it.difference), it.message) to false
                 },
             )
         }
 
-        // 3–6. Financial Statements (Portrait comparative tables: Particulars | Current Year | Prior Year)
+        fun emitUnionSheet(includeBanner: Boolean) {
+            val u = doc.unionSummary
+            val uTitle = u.title
+            startPage(PORTRAIT_W, PORTRAIT_H, uTitle)
+            if (includeBanner) addBannerToCurrentPage()
+            val unionCols = listOf(portraitContentW * 0.24f, portraitContentW * 0.52f, portraitContentW * 0.24f)
+            val unionAlign = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_OPPOSITE)
+            val unionTableRows = buildList {
+                add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Last-Year O/B", "முந்தைய ஆண்டு தொடக்க இருப்பு", lang, true), doc.fmt(u.lastYearOb)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Less: Deductions", "கழி: பிடித்தங்கள்", lang, true), doc.fmt(u.lastYearDeductions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Add: Additions", "கூட்டு: கூடுதல்கள்", lang, true), doc.fmt(u.lastYearAdditions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Net Last-Year Receivable (A)", "நிகர முந்தைய ஆண்டு (A)", lang, true), doc.fmt(u.netLastYearReceivableA)) to true)
+
+                add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Union Milk Sales", "ஒன்றிய பால் விற்பனை", lang, true), doc.fmt(u.currentYearUnionSales)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Less: Deductions", "கழி: பிடித்தங்கள்", lang, true), doc.fmt(u.currentYearDeductions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Add: Additions", "கூட்டு: கூடுதல்கள்", lang, true), doc.fmt(u.currentYearAdditions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true), AuditReportDocumentBuilder.label("Net Current-Year Receivable (B)", "நிகர நடப்பு ஆண்டு (B)", lang, true), doc.fmt(u.netCurrentYearReceivableB)) to true)
+
+                add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Pending Union Due (Gross)", "நிலுவை ஒன்றிய வரவு (மொத்தம்)", lang, true), doc.fmt(u.pendingDueGross)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Less: Pending Deductions", "கழி: நிலுவை பிடித்தங்கள்", lang, true), doc.fmt(u.pendingDeductions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Add: Pending Additions", "கூட்டு: நிலுவை கூடுதல்கள்", lang, true), doc.fmt(u.pendingAdditions)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true), AuditReportDocumentBuilder.label("Net Pending Due (C)", "நிகர நிலுவை (C)", lang, true), doc.fmt(u.netPendingDueC)) to true)
+
+                add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Calculated Union Receipt (A + B - C)", "கணக்கிடப்பட்ட ஒன்றிய வரவு (A + B - C)", lang, true), doc.fmt(u.calculatedUnionReceipt)) to true)
+                add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Bank-Entered Union Receipt", "வங்கி ஒன்றிய வரவு", lang, true), doc.fmt(u.bankEnteredUnionReceipt)) to false)
+                add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Receipt Difference", "வேறுபாடு", lang, true), doc.fmt(u.receiptDifference)) to true)
+            }
+            emitTable(
+                sectionTitle = uTitle,
+                subTitle = AuditReportDocumentBuilder.label("Reconciliation (A + B - C)", "ஒப்பீடு (A + B - C)", lang, true),
+                headerCells = listOf(
+                    AuditReportDocumentBuilder.label("Section", "பிரிவு", lang, true),
+                    AuditReportDocumentBuilder.label("Particulars", "விவரம்", lang, true),
+                    AuditReportDocumentBuilder.label("Amount", "தொகை", lang, true),
+                ),
+                colWidths = unionCols,
+                alignments = unionAlign,
+                rows = unionTableRows,
+            )
+
+            if (u.rows.isNotEmpty()) {
+                emitTable(
+                    sectionTitle = uTitle,
+                    subTitle = AuditReportDocumentBuilder.label("Entered Union Deductions & Additions", "பதிந்த ஒன்றிய பிடித்தங்கள் & கூடுதல்கள்", lang, true),
+                    headerCells = listOf(
+                        AuditReportDocumentBuilder.label("Section", "பிரிவு", lang, true),
+                        AuditReportDocumentBuilder.label("Head", "தலைப்பு", lang, true),
+                        AuditReportDocumentBuilder.label("Amount", "தொகை", lang, true),
+                    ),
+                    colWidths = unionCols,
+                    alignments = unionAlign,
+                    rows = u.rows.map { r ->
+                        val sName = when (r.section) {
+                            UnionSection.LAST_YEAR -> AuditReportDocumentBuilder.label("Last Year", "முந்தைய ஆண்டு", lang, true)
+                            UnionSection.CURRENT_YEAR -> AuditReportDocumentBuilder.label("Current Year", "நடப்பு ஆண்டு", lang, true)
+                            UnionSection.PENDING -> AuditReportDocumentBuilder.label("Pending", "நிலுவை", lang, true)
+                        }
+                        listOf(sName, "${r.headLabel} (${r.directionLabel})", doc.fmt(r.amount)) to false
+                    },
+                )
+            }
+        }
+
         val stmtCols = listOf(portraitContentW * 0.56f, portraitContentW * 0.22f, portraitContentW * 0.22f)
         val stmtAlign = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_OPPOSITE, Layout.Alignment.ALIGN_OPPOSITE)
         val stmtHeader = listOf(
@@ -436,8 +442,9 @@ object PdfAuditReportExporter {
         )
         val totalLbl = AuditReportDocumentBuilder.label("Total", "மொத்தம்", lang, singleLine = true)
 
-        fun emitComparativeStatement(st: ReportComparativeStatement) {
+        fun emitComparativeStatement(st: ReportComparativeStatement, includeBanner: Boolean = false) {
             startPage(PORTRAIT_W, PORTRAIT_H, st.title)
+            if (includeBanner) addBannerToCurrentPage()
             val leftTableRows = st.leftRows.map { listOf(it.label, doc.fmt(it.currentAmount), doc.fmt(it.priorAmount)) to false } +
                 (listOf("$totalLbl – ${st.leftTitle}", doc.fmt(st.leftTotal), doc.fmt(st.leftPriorTotal)) to true)
             emitTable(st.title, st.leftTitle, stmtHeader, stmtCols, stmtAlign, leftTableRows)
@@ -447,115 +454,133 @@ object PdfAuditReportExporter {
             emitTable(st.title, st.rightTitle, stmtHeader, stmtCols, stmtAlign, rightTableRows)
         }
 
-        emitComparativeStatement(doc.rcStatement)
-        emitComparativeStatement(doc.tradingStatement)
-        emitComparativeStatement(doc.plStatement)
-        emitComparativeStatement(doc.balanceSheet)
-
-        // 7. Schedules 1 to 8 (A4 Landscape 842x595 so 8 columns stay spacious & crisp)
-        val schTitle = AuditReportDocumentBuilder.label("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang, singleLine = true)
-        startPage(LANDSCAPE_W, LANDSCAPE_H, schTitle)
-        val landW = LANDSCAPE_W - MARGIN * 2f
-        val schCols = listOf(
-            landW * 0.045f, // Sl
-            landW * 0.065f, // LF
-            landW * 0.290f, // Particulars
-            landW * 0.120f, // A
-            landW * 0.120f, // B
-            landW * 0.120f, // A+B
-            landW * 0.120f, // C
-            landW * 0.120f, // Closing
-        )
-        val schAlign = listOf(
-            Layout.Alignment.ALIGN_OPPOSITE,
-            Layout.Alignment.ALIGN_CENTER,
-            Layout.Alignment.ALIGN_NORMAL,
-            Layout.Alignment.ALIGN_OPPOSITE,
-            Layout.Alignment.ALIGN_OPPOSITE,
-            Layout.Alignment.ALIGN_OPPOSITE,
-            Layout.Alignment.ALIGN_OPPOSITE,
-            Layout.Alignment.ALIGN_OPPOSITE,
-        )
-
-        doc.schedules.forEach { sch ->
-            val headers = listOf(
-                AuditReportDocumentBuilder.label("Sl", "வ.எ", lang, true),
-                AuditReportDocumentBuilder.label("LF", "பே.எ", lang, true),
-                AuditReportDocumentBuilder.label("Particulars", "விவரம்", lang, true),
-                sch.colATitle,
-                sch.colBTitle,
-                sch.colAPlusBTitle,
-                sch.colCTitle,
-                sch.closingTitle,
+        fun emitSchedules(targetSchedules: List<ReportScheduleSection>, sectionHeader: String, includeBanner: Boolean = false) {
+            startPage(LANDSCAPE_W, LANDSCAPE_H, sectionHeader)
+            if (includeBanner) addBannerToCurrentPage()
+            val landW = LANDSCAPE_W - MARGIN * 2f
+            val schCols = listOf(
+                landW * 0.045f,
+                landW * 0.065f,
+                landW * 0.290f,
+                landW * 0.120f,
+                landW * 0.120f,
+                landW * 0.120f,
+                landW * 0.120f,
+                landW * 0.120f,
             )
-            val dataRows = buildList {
-                sch.rows.forEach { r ->
-                    val closeDisplay = if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
-                        r.sch6HeadType == Sch6HeadType.RETAINED
-                    ) {
-                        "${doc.fmt(r.colB)}\n(→ Sch 7)"
-                    } else {
-                        doc.fmt(r.closingOrTotal)
+            val schAlign = listOf(
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_CENTER,
+                Layout.Alignment.ALIGN_NORMAL,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+            )
+
+            targetSchedules.forEach { sch ->
+                val headers = listOf(
+                    AuditReportDocumentBuilder.label("Sl", "வ.எ", lang, true),
+                    AuditReportDocumentBuilder.label("LF", "பே.எ", lang, true),
+                    AuditReportDocumentBuilder.label("Particulars", "விவரம்", lang, true),
+                    sch.colATitle,
+                    sch.colBTitle,
+                    sch.colAPlusBTitle,
+                    sch.colCTitle,
+                    sch.closingTitle,
+                )
+                val dataRows = buildList {
+                    sch.rows.forEach { r ->
+                        val closeDisplay = if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
+                            r.sch6HeadType == Sch6HeadType.RETAINED
+                        ) {
+                            "${doc.fmt(r.colB)}\n(→ Sch 7)"
+                        } else {
+                            doc.fmt(r.closingOrTotal)
+                        }
+                        add(
+                            listOf(
+                                r.slNo.toString(),
+                                r.lfNumber,
+                                r.headLabel,
+                                doc.fmt(r.colA),
+                                doc.fmt(r.colB),
+                                doc.fmt(r.colAPlusB),
+                                doc.fmt(r.colC),
+                                closeDisplay,
+                            ) to false,
+                        )
                     }
                     add(
                         listOf(
-                            r.slNo.toString(),
-                            r.lfNumber,
-                            r.headLabel,
-                            doc.fmt(r.colA),
-                            doc.fmt(r.colB),
-                            doc.fmt(r.colAPlusB),
-                            doc.fmt(r.colC),
-                            closeDisplay,
-                        ) to false,
-                    )
-                }
-                add(
-                    listOf(
-                        "", "",
-                        if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
-                            AuditReportDocumentBuilder.label("Total (Payable Closing)", "மொத்தம் (கொடுபட வேண்டிய இறுதி)", lang, true)
-                        } else {
-                            totalLbl
-                        },
-                        doc.fmt(sch.totalA),
-                        doc.fmt(sch.totalB),
-                        doc.fmt(sch.totalAPlusB),
-                        doc.fmt(sch.totalC),
-                        doc.fmt(sch.totalClosingOrTotal),
-                    ) to true,
-                )
-                if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
-                    add(
-                        listOf(
                             "", "",
-                            AuditReportDocumentBuilder.label("Retained Heads Transferred (→ Schedule 7)", "தக்கவைத்த நிதி மாற்றம் (→ அட்டவணை 7)", lang, true),
-                            "", "", "", "",
-                            doc.fmt(sch.sch6RetainedTransferred),
-                        ) to false,
-                    )
-                    add(
-                        listOf(
-                            "", "",
-                            AuditReportDocumentBuilder.label("Reconciled Net (A + B - C)", "சமன்படுத்தப்பட்ட நிகரம் (A + B - C)", lang, true),
-                            "", "", "", "",
-                            doc.fmt(sch.sch6ReconciledNet),
+                            if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                                AuditReportDocumentBuilder.label("Total (Payable Closing)", "மொத்தம் (கொடுபட வேண்டிய இறுதி)", lang, true)
+                            } else {
+                                totalLbl
+                            },
+                            doc.fmt(sch.totalA),
+                            doc.fmt(sch.totalB),
+                            doc.fmt(sch.totalAPlusB),
+                            doc.fmt(sch.totalC),
+                            doc.fmt(sch.totalClosingOrTotal),
                         ) to true,
                     )
+                    if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                        add(
+                            listOf(
+                                "", "",
+                                AuditReportDocumentBuilder.label("Retained Heads Transferred (→ Schedule 7)", "தக்கவைத்த நிதி மாற்றம் (→ அட்டவணை 7)", lang, true),
+                                "", "", "", "",
+                                doc.fmt(sch.sch6RetainedTransferred),
+                            ) to false,
+                        )
+                        add(
+                            listOf(
+                                "", "",
+                                AuditReportDocumentBuilder.label("Reconciled Net (A + B - C)", "சமன்படுத்தப்பட்ட நிகரம் (A + B - C)", lang, true),
+                                "", "", "", "",
+                                doc.fmt(sch.sch6ReconciledNet),
+                            ) to true,
+                        )
+                    }
                 }
-            }
 
-            emitTable(
-                sectionTitle = schTitle,
-                subTitle = sch.title,
-                headerCells = headers,
-                colWidths = schCols,
-                alignments = schAlign,
-                rows = dataRows,
-                pageW = LANDSCAPE_W,
-                pageH = LANDSCAPE_H,
-                fontSize = 8f,
-            )
+                emitTable(
+                    sectionTitle = sectionHeader,
+                    subTitle = if (targetSchedules.size > 1) sch.title else null,
+                    headerCells = headers,
+                    colWidths = schCols,
+                    alignments = schAlign,
+                    rows = dataRows,
+                    pageW = LANDSCAPE_W,
+                    pageH = LANDSCAPE_H,
+                    fontSize = 8f,
+                )
+            }
+        }
+
+        when (doc.scope) {
+            ExportScope.FullBundle -> {
+                emitChecksSummary()
+                emitUnionSheet(includeBanner = false)
+                emitComparativeStatement(doc.rcStatement)
+                emitComparativeStatement(doc.tradingStatement)
+                emitComparativeStatement(doc.plStatement)
+                emitComparativeStatement(doc.balanceSheet)
+                val schTitle = AuditReportDocumentBuilder.label("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang, singleLine = true)
+                emitSchedules(doc.schedules, schTitle, includeBanner = false)
+            }
+            ExportScope.UnionSheet -> emitUnionSheet(includeBanner = true)
+            ExportScope.ReceiptsAndCharges -> emitComparativeStatement(doc.rcStatement, includeBanner = true)
+            ExportScope.TradingAccount -> emitComparativeStatement(doc.tradingStatement, includeBanner = true)
+            ExportScope.ProfitAndLoss -> emitComparativeStatement(doc.plStatement, includeBanner = true)
+            ExportScope.BalanceSheet -> emitComparativeStatement(doc.balanceSheet, includeBanner = true)
+            is ExportScope.Schedule -> {
+                val target = doc.schedules.first { it.scheduleId == doc.scope.scheduleId }
+                emitSchedules(listOf(target), target.title, includeBanner = true)
+            }
         }
 
         return pages

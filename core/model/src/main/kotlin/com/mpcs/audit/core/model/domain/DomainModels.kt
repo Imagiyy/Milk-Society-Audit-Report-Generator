@@ -55,6 +55,7 @@ data class AppSettings(
     val biometricEnabled: Boolean = false,
     val lockTimeoutSeconds: Int = 30,
     val hideInRecents: Boolean = false,
+    val hideInRecentsUserSet: Boolean = false,
     val defaultAssumptions: AccountingAssumptions = AccountingAssumptions(),
 )
 
