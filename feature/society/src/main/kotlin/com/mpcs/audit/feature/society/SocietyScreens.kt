@@ -935,27 +935,51 @@ fun SettingsAndAssumptionsScreen(
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val activeYear by viewModel.activeYear.collectAsStateWithLifecycle()
+    val exportableYears by viewModel.exportableYears.collectAsStateWithLifecycle()
     val hasPinConfigured by viewModel.hasPinConfigured.collectAsStateWithLifecycle()
     val rollingBackups by viewModel.rollingBackups.collectAsStateWithLifecycle()
     val pendingRollingPreview by viewModel.pendingRollingPreview.collectAsStateWithLifecycle()
     val assumptions: AccountingAssumptions = activeYear?.assumptions ?: settings.defaultAssumptions
     val locked = activeYear?.isLocked == true
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showPinDialog by remember { mutableStateOf(false) }
+    var showYearPickerForMsar by remember { mutableStateOf(false) }
+    var exportOptionsTarget by remember { mutableStateOf<ExportableYearOption?>(null) }
+    var pendingExportYearId by remember { mutableStateOf<String?>(null) }
+    var pendingExportPassword by remember { mutableStateOf<String?>(null) }
 
     val pinSavedMsg = stringResource(R.string.pin_saved_msg)
     val pinRemovedMsg = stringResource(R.string.pin_removed_msg)
     val restoreOkMsg = stringResource(R.string.restore_success)
+    val backupOkMsg = stringResource(R.string.backup_success)
+    val noYearsExportMsg = stringResource(R.string.msar_no_years_to_export)
     val backupFailTemplate = stringResource(R.string.backup_failed)
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val targetYearId = pendingExportYearId
+        val pwd = pendingExportPassword
+        pendingExportYearId = null
+        pendingExportPassword = null
+        if (uri != null && targetYearId != null) {
+            viewModel.exportYearMsar(targetYearId, pwd) {
+                context.contentResolver.openOutputStream(uri)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is SocietyUiEvent.ImportedYear -> snackbarHostState.showSnackbar(restoreOkMsg)
                 is SocietyUiEvent.BackupResult -> {
-                    if (!event.success) {
+                    if (event.success) {
+                        snackbarHostState.showSnackbar(backupOkMsg)
+                    } else {
                         snackbarHostState.showSnackbar(String.format(backupFailTemplate, event.detail.orEmpty()))
                     }
                 }
@@ -1283,6 +1307,47 @@ fun SettingsAndAssumptionsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(text = stringResource(R.string.msar_rolling_backups_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(6.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.msar_rolling_device_only_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        Button(
+                            onClick = {
+                                val direct = activeYear?.let { current ->
+                                    exportableYears.firstOrNull { it.yearId == current.id } ?: ExportableYearOption(
+                                        societyCode = "MPCS",
+                                        societyNameEn = "",
+                                        societyNameTa = "",
+                                        yearId = current.id,
+                                        yearLabel = current.label,
+                                    )
+                                }
+                                when {
+                                    direct != null -> exportOptionsTarget = direct
+                                    exportableYears.size == 1 -> exportOptionsTarget = exportableYears.single()
+                                    exportableYears.isNotEmpty() -> showYearPickerForMsar = true
+                                    else -> scope.launch { snackbarHostState.showSnackbar(noYearsExportMsg) }
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Default.FileDownload, contentDescription = null)
+                            Text(text = stringResource(R.string.msar_export_password_cta))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
                 if (rollingBackups.isEmpty()) {
                     Text(
                         text = stringResource(R.string.msar_rolling_none),
@@ -1325,7 +1390,6 @@ fun SettingsAndAssumptionsScreen(
 
             item {
                 var showLicenses by remember { mutableStateOf(false) }
-                val context = LocalContext.current
                 OutlinedButton(
                     onClick = onOpenGlossaryReview,
                     modifier = Modifier.fillMaxWidth(),
@@ -1397,6 +1461,52 @@ fun SettingsAndAssumptionsScreen(
             onOverwrite = { viewModel.confirmRollingRestore(RestoreConflictMode.OVERWRITE_EXISTING) },
             onImportCopy = { viewModel.confirmRollingRestore(RestoreConflictMode.CREATE_NEW_OR_COPY) },
             onDismiss = { viewModel.dismissRollingPreview() },
+        )
+    }
+
+    if (showYearPickerForMsar) {
+        AlertDialog(
+            onDismissRequest = { showYearPickerForMsar = false },
+            title = { Text(text = stringResource(R.string.msar_export_pick_year_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    exportableYears.forEach { opt ->
+                        OutlinedButton(
+                            onClick = {
+                                showYearPickerForMsar = false
+                                exportOptionsTarget = opt
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            @Suppress("HardcodedText")
+                            Text(text = "${opt.societyCode} · ${opt.yearLabel}")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showYearPickerForMsar = false }) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    exportOptionsTarget?.let { target ->
+        MsarExportOptionsDialog(
+            defaultEncrypt = true,
+            forceEncrypt = true,
+            onConfirm = { pwd ->
+                val socCode = target.societyCode.replace(" ", "_")
+                pendingExportYearId = target.yearId
+                pendingExportPassword = pwd
+                exportOptionsTarget = null
+                exportLauncher.launch("${socCode}_${target.yearLabel}.msar")
+            },
+            onDismiss = { exportOptionsTarget = null },
         )
     }
 }
@@ -1705,10 +1815,11 @@ private fun PinSetupDialog(
 @Composable
 private fun MsarExportOptionsDialog(
     defaultEncrypt: Boolean,
+    forceEncrypt: Boolean = false,
     onConfirm: (password: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var encrypt by remember { mutableStateOf(defaultEncrypt) }
+    var encrypt by remember { mutableStateOf(defaultEncrypt || forceEncrypt) }
     var pwd by remember { mutableStateOf("") }
     var confirmPwd by remember { mutableStateOf("") }
     var errorRes by remember { mutableStateOf<Int?>(null) }
@@ -1729,6 +1840,7 @@ private fun MsarExportOptionsDialog(
                     )
                     Switch(
                         checked = encrypt,
+                        enabled = !forceEncrypt,
                         onCheckedChange = { encrypt = it; errorRes = null },
                     )
                 }

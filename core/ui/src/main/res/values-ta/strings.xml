@@ -414,6 +414,10 @@
     <string name="msar_rolling_backups_title">உள்ளூர் சுழற்சி காப்புப்பிரதிகள் (கடைசி 5)</string>
     <string name="msar_rolling_none">இதுவரை உள்ளூர் சுழற்சி காப்புப்பிரதிகள் இல்லை.</string>
     <string name="msar_restore_btn">மீட்டெடு</string>
+    <string name="msar_rolling_device_only_notice">குறிப்பு: உள்ளூர் சுழற்சி காப்புப்பிரதிகள் இந்த சாதனத்திற்கும் பயன்பாட்டு நிறுவலுக்கும் மட்டுமே கட்டுப்பட்டவை; வேறு சாதனத்திலோ பயன்பாட்டை நீக்கிய பிறகோ இவற்றை மீட்டெடுக்க முடியாது. பிற இடங்களில் மீட்டெடுக்க கடவுச்சொல்-பாதுகாக்கப்பட்ட .msar கோப்பை ஏற்றுமதி செய்யவும்.</string>
+    <string name="msar_export_password_cta">கடவுச்சொல்-பாதுகாக்கப்பட்ட காப்புப்பிரதி ஏற்றுமதி (.msar)</string>
+    <string name="msar_export_pick_year_title">ஏற்றுமதி செய்ய தணிக்கை ஆண்டைத் தேர்ந்தெடுக்கவும்</string>
+    <string name="msar_no_years_to_export">.msar காப்புப்பிரதியை ஏற்றுமதி செய்வதற்கு முன் ஒரு தணிக்கை ஆண்டை உருவாக்கவும்.</string>
     <string name="db_integrity_warning">தரவுத்தள நேர்மை சரிபார்ப்பில் சிக்கல் உள்ளது. உடனே .msar காப்புப்பிரதியை சேமிக்கவும்.</string>
     <string name="security_section_title">பாதுகாப்பு &amp; தனியுரிமை</string>
     <string name="app_lock_enable_label">செயலி பூட்டு (திறக்கும் போதும் நேர இடைவெளிக்கும் PIN)</string>

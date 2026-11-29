@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mpcs.audit.core.model.bilingual.AppLanguage
@@ -30,10 +31,13 @@ import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.model.domain.Head
 import com.mpcs.audit.core.model.domain.HeadKind
 import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
 import com.mpcs.audit.core.ui.components.ComputedTraceCard
 import com.mpcs.audit.core.ui.components.HeadPickerField
+import com.mpcs.audit.core.ui.components.MoneyAmountField
+import com.mpcs.audit.core.ui.components.TamilSafeTextField
 import com.mpcs.audit.core.ui.components.WorkspaceSection
 import com.mpcs.audit.core.ui.locale.LocalAppLanguage
 import com.mpcs.audit.core.ui.theme.MilkAuditTheme
@@ -44,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.text.Normalizer
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -216,5 +221,64 @@ class BilingualResponsiveUiTest {
             .fetchSemanticsNode().boundsInRoot
 
         assertTrue("Tablet nav rail must sit strictly to the left of main pane", railBounds.right <= contentBounds.left + 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun phone360dp_200percentScale_tamilConjunctsAndTamilNumeralsInput() {
+        val normalizedNoteState = mutableStateOf("")
+        val rawMoneyState = mutableStateOf("")
+        val decomposedConjunct = Normalizer.normalize("ஸ்ரீவில்லிபுத்தூர் க்ஷேம நிதி – கொள", Normalizer.Form.NFD)
+        val expectedNfc = Normalizer.normalize(decomposedConjunct, Normalizer.Form.NFC)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            var normalizedNote by remember { normalizedNoteState }
+            var rawMoney by remember { rawMoneyState }
+            MilkAuditTheme {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                    LocalAppLanguage provides AppLanguage.TA,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "ஸ்ரீவில்லிபுத்தூர் கூட்டுறவு பால் உற்பத்தியாளர் சங்கம் – க்ஷேம நிதி",
+                            modifier = Modifier.testTag("tamil_conjunct_label"),
+                        )
+                        TamilSafeTextField(
+                            value = normalizedNote,
+                            onValueChange = { normalizedNote = it },
+                            label = "விவரம்",
+                            modifier = Modifier.testTag("tamil_nfc_field"),
+                        )
+                        MoneyAmountField(
+                            rawText = rawMoney,
+                            onRawTextChange = { rawMoney = it },
+                            label = "தொகை",
+                            modifier = Modifier.testTag("tamil_numeral_field"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val conjunctBounds = composeRule.onNodeWithTag("tamil_conjunct_label")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("Conjunct label must not clip horizontally", conjunctBounds.right <= rootBounds.right + 1f && conjunctBounds.height > 0f)
+
+        composeRule.onNodeWithTag("tamil_nfc_field").performTextReplacement(decomposedConjunct)
+        composeRule.onNodeWithTag("tamil_numeral_field").performTextReplacement("௧,௨௩,௪௫௬.௭௮")
+        composeRule.waitForIdle()
+
+        assertTrue("TamilSafeTextField must normalize NFD input to NFC", Normalizer.isNormalized(normalizedNoteState.value, Normalizer.Form.NFC))
+        assertEquals(expectedNfc, normalizedNoteState.value)
+        assertEquals(123456_78L, Money.parseOrNull(rawMoneyState.value)?.paise)
     }
 }

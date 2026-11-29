@@ -1,10 +1,15 @@
 package com.mpcs.audit.feature.society
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.mpcs.audit.core.data.backup.MsarBackupManager
+import com.mpcs.audit.core.data.backup.MsarCrypto
+import com.mpcs.audit.core.data.backup.MsarPasswordRequiredException
+import com.mpcs.audit.core.data.backup.MsarWireFormat
 import com.mpcs.audit.core.data.backup.RestoreConflictMode
+import com.mpcs.audit.core.ui.R as UiR
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.security.AndroidKeyStorePinProtector
@@ -38,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -242,6 +248,62 @@ class SocietyViewModelTest {
         val preview = withTimeout(5_000) { socVm.pendingMsarPreview.first { it != null } }!!
         assertFalse(socVm.promptBackupPassword.value)
         assertEquals("2024-25", preview.manifest.yearLabel)
+    }
+
+    @Test
+    fun `settings recoverability strings have EN-TA parity and SettingsViewModel exports password-protected msar`() = runBlocking {
+        val baseContext: Context = ApplicationProvider.getApplicationContext()
+        val enContext = baseContext.createConfigurationContext(
+            Configuration(baseContext.resources.configuration).apply { setLocale(Locale.ENGLISH) },
+        )
+        val taContext = baseContext.createConfigurationContext(
+            Configuration(baseContext.resources.configuration).apply { setLocale(Locale.forLanguageTag("ta")) },
+        )
+
+        val keysToVerify = listOf(
+            UiR.string.msar_rolling_device_only_notice,
+            UiR.string.msar_export_password_cta,
+            UiR.string.msar_export_pick_year_title,
+            UiR.string.msar_no_years_to_export,
+            UiR.string.backup_success,
+        )
+        keysToVerify.forEach { resId ->
+            val enText = enContext.getString(resId).trim()
+            val taText = taContext.getString(resId).trim()
+            assertTrue("English resource $resId must be non-blank", enText.isNotEmpty())
+            assertTrue("Tamil resource $resId must be non-blank", taText.isNotEmpty())
+            assertTrue("English & Tamil resource $resId must differ", enText != taText)
+        }
+        val noticeEn = enContext.getString(UiR.string.msar_rolling_device_only_notice)
+        val noticeTa = taContext.getString(UiR.string.msar_rolling_device_only_notice)
+        assertTrue(noticeEn.contains("this phone", ignoreCase = true) || noticeEn.contains("app install", ignoreCase = true))
+        assertTrue(noticeEn.contains(".msar"))
+        assertTrue(noticeTa.contains(".msar"))
+
+        // SettingsViewModel exposes exportableYears even with no bound year and exports MSARENC1 archive
+        val society = repository.createSociety("TPD 905", "Settings Export", "அமைப்புகள் காப்பு")
+        val year = repository.createAuditYear(society.id, "2024-25", "2024-04-01", "2025-03-31")
+        val settingsVm = SettingsViewModel(repository, backupManager)
+
+        val options = withTimeout(5_000) { settingsVm.exportableYears.first { it.isNotEmpty() } }
+        assertEquals(year.id, options.single().yearId)
+
+        val exportedOut = ByteArrayOutputStream()
+        settingsVm.exportYearMsar(year.id, password = "SettingsPass#42") { exportedOut }
+        awaitCondition { exportedOut.size() > 0 && settingsVm.rollingBackups.value.isNotEmpty() }
+
+        val bytes = exportedOut.toByteArray()
+        assertEquals(MsarWireFormat.PASSWORD_ENCRYPTED, MsarCrypto.detectFormat(bytes))
+
+        var needsPassword = false
+        try {
+            backupManager.inspectMsar(ByteArrayInputStream(bytes), password = null)
+        } catch (_: MsarPasswordRequiredException) {
+            needsPassword = true
+        }
+        assertTrue(needsPassword)
+        val unlocked = backupManager.inspectMsar(ByteArrayInputStream(bytes), password = "SettingsPass#42")
+        assertEquals("TPD 905", unlocked.manifest.societyCode)
     }
 }
 

@@ -414,6 +414,10 @@
     <string name="msar_rolling_backups_title">Local Rolling Backups (Last 5)</string>
     <string name="msar_rolling_none">No local rolling backups saved yet.</string>
     <string name="msar_restore_btn">Restore</string>
+    <string name="msar_rolling_device_only_notice">Note: Local rolling backups are bound to this phone and app install only and cannot be restored on another device or after uninstalling. Export a password-protected .msar file to keep a portable backup.</string>
+    <string name="msar_export_password_cta">Export Password-Protected Backup (.msar)</string>
+    <string name="msar_export_pick_year_title">Select Audit Year to Export</string>
+    <string name="msar_no_years_to_export">Create an audit year first before exporting a .msar backup.</string>
     <string name="db_integrity_warning">Database integrity check reported a problem. Export a .msar backup immediately.</string>
     <string name="security_section_title">Security &amp; Privacy</string>
     <string name="app_lock_enable_label">App Lock (PIN on launch &amp; timeout)</string>

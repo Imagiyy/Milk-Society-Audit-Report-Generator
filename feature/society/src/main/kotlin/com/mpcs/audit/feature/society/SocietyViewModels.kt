@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,6 +61,14 @@ sealed interface PinSaveResult {
     data object WrongCurrentPin : PinSaveResult
     data class KeystoreUnavailable(val detail: String) : PinSaveResult
 }
+
+data class ExportableYearOption(
+    val societyCode: String,
+    val societyNameEn: String,
+    val societyNameTa: String,
+    val yearId: String,
+    val yearLabel: String,
+)
 
 @HiltViewModel
 class SocietyListViewModel @Inject constructor(
@@ -428,6 +437,31 @@ class SettingsViewModel @Inject constructor(
     private val _pendingRollingPreview = MutableStateFlow<MsarRestorePreview?>(null)
     val pendingRollingPreview: StateFlow<MsarRestorePreview?> = _pendingRollingPreview.asStateFlow()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val exportableYears: StateFlow<List<ExportableYearOption>> = repository.observeSocieties()
+        .flatMapLatest { societies ->
+            if (societies.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                combine(
+                    societies.map { soc ->
+                        repository.observeYearsForSociety(soc.id).map { years ->
+                            years.map { y ->
+                                ExportableYearOption(
+                                    societyCode = soc.code,
+                                    societyNameEn = soc.nameEn,
+                                    societyNameTa = soc.nameTa,
+                                    yearId = y.id,
+                                    yearLabel = y.label,
+                                )
+                            }
+                        }
+                    },
+                ) { lists -> lists.toList().flatten() }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val activeYear: StateFlow<AuditYear?> = MutableStateFlow<AuditYear?>(null).also { out ->
         viewModelScope.launch {
             boundYearId.collect { id ->
@@ -450,6 +484,25 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshRollingBackups() {
         _rollingBackups.value = backupManager.listRollingBackups()
+    }
+
+    fun exportYearMsar(
+        yearId: String,
+        password: String? = null,
+        streamProvider: () -> OutputStream?,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                streamProvider()?.use { out ->
+                    backupManager.exportYearToMsar(yearId, out, password)
+                } ?: error("Cannot write file")
+            }.onSuccess {
+                refreshRollingBackups()
+                _events.emit(SocietyUiEvent.BackupResult(true))
+            }.onFailure { err ->
+                _events.emit(SocietyUiEvent.BackupResult(false, err.message))
+            }
+        }
     }
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) {

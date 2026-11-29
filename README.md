@@ -48,20 +48,36 @@ Gradle memory and worker caps are configured in `gradle.properties` (`org.gradle
 ./gradlew verifyBilingualResources test testDebugUnitTest :app:assembleDebug :app:compileDebugAndroidTestKotlin :app:assembleRelease
 ```
 
-### Release Signing Instructions (Never Commit Keys)
+### Build Debug APK & Install Over USB
 
-Release builds enable R8 code shrinking (`isMinifyEnabled = true`), resource shrinking (`isShrinkResources = true`), and keep rules in `app/proguard-rules.pro` (`app/build/outputs/mapping/release/mapping.txt`). `local.properties` and any keystore files (`*.jks`, `*.keystore`) are git-ignored and **must never be committed**.
+1. Connect the Android phone with **Developer Options → USB Debugging** enabled and verify ADB sees `device`:
+   ```bash
+   ./gradlew :app:assembleDebug
+   adb devices -l
+   adb install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+   *(Output APK path: `app/build/outputs/apk/debug/app-debug.apk`)*
 
-1. Generate a local upload/release keystore outside the repository:
+### Release Signing Instructions & Keystore Backup (Never Commit Keys)
+
+Release builds enable R8 code shrinking (`isMinifyEnabled = true`), resource shrinking (`isShrinkResources = true`), and keep rules in `app/proguard-rules.pro` (`app/build/outputs/mapping/release/mapping.txt`). `local.properties` and any keystore files (`*.jks`, `*.keystore`) are git-ignored and **must never be committed to Git**.
+
+1. Generate a local release keystore **outside** the repository directory:
    ```bash
    keytool -genkeypair -v -keystore ~/mpcs-release-key.jks \
      -alias mpcs_release -keyalg RSA -keysize 2048 -validity 10000
    ```
-2. Assemble the unsigned release APK:
+2. **Back up the keystore immediately (mandatory before distributing APKs):**
+   - Android permanently rejects app updates signed with a different key. Losing `mpcs-release-key.jks` or its passwords means existing users cannot upgrade in-place without uninstalling (which destroys local app-private audit databases and local rolling backups!).
+   - Store a copy of `~/mpcs-release-key.jks`, the SHA-256 certificate fingerprint (`keytool -list -v -keystore ~/mpcs-release-key.jks`), keystore password, key alias (`mpcs_release`), and key password in **two separate offline/secure locations**:
+     1. An encrypted password manager (attachment + credentials entry).
+     2. An offline encrypted USB drive / hardware backup vault stored separately from your development laptop.
+   - Verify permissions on Linux (`chmod 600 ~/mpcs-release-key.jks`) and never place `.jks` or password files inside the project tree or CI secrets for a shared/public repo.
+3. Assemble the unsigned release APK:
    ```bash
    ./gradlew :app:assembleRelease
    ```
-3. Align (if needed) and sign using Android SDK `apksigner`:
+4. Align and sign using Android SDK `apksigner`:
    ```bash
    SDK="${ANDROID_HOME:-$HOME/Android/Sdk}"
    BUILD_TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -n 1)"
@@ -73,6 +89,7 @@ Release builds enable R8 code shrinking (`isMinifyEnabled = true`), resource shr
      --out app/build/outputs/apk/release/app-release-signed.apk \
      app/build/outputs/apk/release/app-release-aligned.apk
    "$BUILD_TOOLS/apksigner" verify --verbose app/build/outputs/apk/release/app-release-signed.apk
+   adb install -r app/build/outputs/apk/release/app-release-signed.apk
    ```
 
 ### Performance Traces (Phone Measurement Guide)
@@ -85,6 +102,8 @@ Release builds enable R8 code shrinking (`isMinifyEnabled = true`), resource shr
   2. Scroll long Day Book / Schedules tables and verify no main-thread frame drops (`Choreographer#doFrame > 16.6ms`) during debounced background recompute.
 
 ### Physical Android Device Testing (USB) & Release Smoke Checklist
+
+See [DEVICE_TEST_CHECKLIST.md](DEVICE_TEST_CHECKLIST.md) for the complete step-by-step phone verification protocol and Pass/Fail log.
 
 1. Connect phone with **USB Debugging** enabled (`adb devices -l` shows `device`).
 2. Run the 5 split Phase 3B tests (replacing or complementing emulator runs):

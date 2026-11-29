@@ -16,6 +16,8 @@ import com.mpcs.audit.core.data.backup.MsarWireFormat
 import com.mpcs.audit.core.data.backup.RestoreConflictMode
 import com.mpcs.audit.core.data.db.AuditDatabase
 import com.mpcs.audit.core.data.mapper.dataJson
+import com.mpcs.audit.core.data.mapper.toDomain
+import com.mpcs.audit.core.data.mapper.toEntity
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.repo.ReopenBlockedByClosedSuccessorException
 import com.mpcs.audit.core.data.security.AndroidKeyStorePinProtector
@@ -44,6 +46,7 @@ import com.mpcs.audit.core.model.domain.MilkPurchase
 import com.mpcs.audit.core.model.domain.MilkSale
 import com.mpcs.audit.core.model.domain.MilkSaleType
 import com.mpcs.audit.core.model.domain.OpeningKind
+import com.mpcs.audit.core.model.domain.HeadKind
 import com.mpcs.audit.core.model.domain.PortableAuditBundle
 import com.mpcs.audit.core.model.domain.PriorStatementType
 import com.mpcs.audit.core.model.domain.Sch6EntryMode
@@ -497,6 +500,248 @@ class Phase5DataFlowTest {
         repository.reopenAuditYear(y2.id)
         repository.reopenAuditYear(y1.id)
         assertEquals(AuditYearStatus.DRAFT, repository.observeYear(y1.id).first()?.status)
+    }
+
+    @Test
+    fun `full v1 database across all 20 entities migrates through v1 to v2 to v3 preserving every row and money value`() = runBlocking {
+        val dbName = "mig-full-v1to3.db"
+        context.deleteDatabase(dbName)
+
+        val helper = MigrationTestHelper(
+            InstrumentationRegistry.getInstrumentation(),
+            AuditDatabase::class.java,
+            emptyList(),
+            FrameworkSQLiteOpenHelperFactory(),
+        )
+
+        val socId = "soc-mig-1"
+        val prevYearId = "yr-mig-2023"
+        val yearId = "yr-mig-2024"
+        val sysHeads = SystemHeadSeeds.createForSociety(socId)
+        fun h(key: String) = SystemHeadSeeds.deterministicHeadId(socId, key)
+        val customHeadId = "head-custom-mig-1"
+
+        helper.createDatabase(dbName, 1).use { v1 ->
+            // 1. societies
+            v1.execSQL(
+                "INSERT INTO societies (id, code, normalizedCode, nameEn, nameTa, createdAtEpochMs, updatedAtEpochMs) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(socId, "TPD 901", "TPD 901", "Migration Dairy Society", "இடம்பெயர்வு பால் சங்கம்", 1711929600000L, 1711929600000L),
+            )
+            // 2. app_settings
+            v1.execSQL(
+                "INSERT INTO app_settings (id, appLanguageTag, reportLanguageTag, showTamilNumerals, currencyStyle, negativeStyle, hasCompletedLanguageOnboarding, appLockEnabled, pinHash, biometricEnabled, defaultAssumptionsJson) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(1, "ta-u-en", "ta", 1, "RS", "MINUS", 1, 1, "pbkdf2_sha256\$120000\$salt\$hash", 1, "{}"),
+            )
+            // 3. audit_years (prior closed year + draft carried-forward year with sch6BaseOverridePaise)
+            v1.execSQL(
+                "INSERT INTO audit_years (id, societyId, label, startDateIso, endDateIso, status, carriedForwardFromYearId, sch6BaseOverridePaise, assumptionsJson, createdAtEpochMs, updatedAtEpochMs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(prevYearId, socId, "2023-24", "2023-04-01", "2024-03-31", "CLOSED", null, null, "{}", 1711929600000L, 1711929600000L),
+            )
+            v1.execSQL(
+                "INSERT INTO audit_years (id, societyId, label, startDateIso, endDateIso, status, carriedForwardFromYearId, sch6BaseOverridePaise, assumptionsJson, createdAtEpochMs, updatedAtEpochMs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(yearId, socId, "2024-25", "2024-04-01", "2025-03-31", "DRAFT", prevYearId, 500_000L, "{}", 1711929600000L, 1711929600000L),
+            )
+            // 4. heads (all seeded system heads + 1 custom head)
+            sysHeads.forEach { head ->
+                val e = head.toEntity()
+                v1.execSQL(
+                    "INSERT INTO heads (id, societyId, systemKey, conceptGroupId, nameEn, nameTa, schedule, kind, isSystem, sortOrder, retainedOrPayable, matchKey, aliasesJson, translationMissing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    arrayOf<Any?>(
+                        e.id, e.societyId, e.systemKey, e.conceptGroupId, e.nameEn, e.nameTa,
+                        e.schedule, e.kind, if (e.isSystem) 1 else 0, e.sortOrder, e.retainedOrPayable,
+                        e.matchKey, e.aliasesJson, if (e.translationMissing) 1 else 0,
+                    ),
+                )
+            }
+            v1.execSQL(
+                "INSERT INTO heads (id, societyId, systemKey, conceptGroupId, nameEn, nameTa, schedule, kind, isSystem, sortOrder, retainedOrPayable, matchKey, aliasesJson, translationMissing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>(
+                    customHeadId, socId, null, null, "Cattle Medical Aid", "கால்நடை மருத்துவ உதவி",
+                    ScheduleId.SCH_2_EC_EXPENSES.name, HeadKind.EXPENSE.name, 0, 999, null,
+                    "cattle medical aid", """["medical"]""", 0,
+                ),
+            )
+            // 5. schedule_row_configs
+            v1.execSQL(
+                "INSERT INTO schedule_row_configs (yearId, schedule, headId, lfNumber, displayOrder) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any>(yearId, ScheduleId.SCH_2_EC_EXPENSES.name, h(SystemHeadKeys.SCH2_SALARY), "LF-12", 3),
+            )
+            // 6. head_mapping_aliases
+            v1.execSQL(
+                "INSERT INTO head_mapping_aliases (id, yearId, sourceMatchKey, mappedHeadId) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>("alias-mig-1", yearId, "old vet bonus", customHeadId),
+            )
+            // 7. opening_balances
+            v1.execSQL(
+                "INSERT INTO opening_balances (id, yearId, kind, headId, amountPaise) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ob-cash", yearId, OpeningKind.CASH_OB.name, null, 1_500_000L),
+            )
+            v1.execSQL(
+                "INSERT INTO opening_balances (id, yearId, kind, headId, amountPaise) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ob-bank", yearId, OpeningKind.BANK_OB.name, null, 8_500_000L),
+            )
+            v1.execSQL(
+                "INSERT INTO opening_balances (id, yearId, kind, headId, amountPaise) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ob-sc", yearId, OpeningKind.SHARE_CAPITAL_OB.name, null, 10_000_000L),
+            )
+            v1.execSQL(
+                "INSERT INTO opening_balances (id, yearId, kind, headId, amountPaise) VALUES (?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ob-due", yearId, OpeningKind.SCH2_LAST_YEAR_DUE_C.name, h(SystemHeadKeys.SCH2_SALARY), 250_050L),
+            )
+            // 8. prior_year_statement_lines
+            v1.execSQL(
+                "INSERT INTO prior_year_statement_lines (id, yearId, statementType, headId, lineKey, labelEn, labelTa, sortOrder, amountPaise) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>("prior-mig-1", yearId, PriorStatementType.RC_RECEIPTS.name, null, "rc_cash_ob", "Opening Cash", "தொடக்க ரொக்கம்", 1, 1_000_000L),
+            )
+            // 9. milk_purchases
+            v1.execSQL(
+                "INSERT INTO milk_purchases (id, yearId, headId, targetCreditorHeadId, centiLitres, amountPaise) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("mp-mig-1", yearId, h(SystemHeadKeys.MILK_PURCHASE_COW), h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), 123_456L, 4_938_240L),
+            )
+            // 10. milk_sales
+            v1.execSQL(
+                "INSERT INTO milk_sales (id, yearId, saleType, headId, customCounterTarget, customCounterHeadId, centiLitres, amountPaise) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ms-mig-1", yearId, MilkSaleType.UNION_COW.name, h(SystemHeadKeys.MILK_SALE_UNION_COW), null, null, 100_000L, 4_200_000L),
+            )
+            // 11. day_book_entries
+            v1.execSQL(
+                "INSERT INTO day_book_entries (id, yearId, part, category, headId, customTargetSchedule, customTargetColumn, amountPaise, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>("db-mig-1", yearId, DayBookPart.PAYMENT.name, DayBookCategory.P2B_EC_EXPENSE.name, h(SystemHeadKeys.SCH2_SALARY), null, null, 360_000L, "Staff wages / ஊதியம்"),
+            )
+            // 12. bank_entries
+            v1.execSQL(
+                "INSERT INTO bank_entries (id, yearId, side, category, headId, customTargetSchedule, customTargetColumn, amountPaise, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>("bk-mig-1", yearId, BankSide.CREDIT.name, BankCategory.C_UNION_BILL_PAYMENT.name, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), null, null, 4_000_000L, "Union NEFT #104"),
+            )
+            // 13. union_calc_configs
+            v1.execSQL(
+                "INSERT INTO union_calc_configs (yearId, pendingDuePaise) VALUES (?, ?)",
+                arrayOf<Any>(yearId, 200_000L),
+            )
+            // 14. union_lines
+            v1.execSQL(
+                "INSERT INTO union_lines (id, yearId, section, direction, category, headId, amountPaise, splitNumerator, splitDenominator, memberHeadId, societyHeadId, customTargetSchedule, customTargetHeadId, customTargetColumn) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any?>("ul-mig-1", yearId, UnionSection.CURRENT_YEAR.name, UnionDirection.DEDUCTION.name, UnionLineCategory.DED_SPLIT_OTHER.name, h(SystemHeadKeys.SCH5_ANNA_FUND_MEMBER), 110_000L, 10, 11, h(SystemHeadKeys.SCH5_ANNA_FUND_MEMBER), h(SystemHeadKeys.SCH2_ANNA_FUND_SOCIETY), null, null, null),
+            )
+            // 15. schedule_inputs
+            v1.execSQL(
+                "INSERT INTO schedule_inputs (id, yearId, schedule, headId, column, amountPaise) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("si-mig-1", yearId, ScheduleId.SCH_4_SUNDRY_CREDITORS.name, h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), ScheduleColumn.COL_4C_PAID.name, 2_500_000L),
+            )
+            // 16. schedule6_rows
+            v1.execSQL(
+                "INSERT INTO schedule6_rows (id, yearId, headId, mode, valueScaled, headType) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("s6-mig-1", yearId, h(SystemHeadKeys.SCH6_RESERVE_FUND), Sch6EntryMode.PERCENT.name, 2_500L, Sch6HeadType.RETAINED.name),
+            )
+            // 17. stock_items
+            v1.execSQL(
+                "INSERT INTO stock_items (id, yearId, headId, nameEn, nameTa, quantityScaled, ratePaise, valuePaise, isOverrideValue, isOpening) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("st-mig-1", yearId, h(SystemHeadKeys.SCH1_LN2), "Milk Powder", "பால் பவுடர்", 5_000L, 20_000L, 1_000_000L, 0, 1),
+            )
+            // 18. fixed_deposits
+            v1.execSQL(
+                "INSERT INTO fixed_deposits (id, yearId, headId, bankName, fdNumber, obPaise, placedPaise, maturedPaise) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("fd-mig-1", yearId, h(SystemHeadKeys.SCH8_FIXED_DEPOSIT), "Madurai DCC Bank", "FD-2024-88", 5_000_000L, 1_000_000L, 500_000L),
+            )
+            // 19. manual_adjustments
+            v1.execSQL(
+                "INSERT INTO manual_adjustments (yearId, depreciationPaise, otherProvisionsPaise, otherLiabilitiesPaise) VALUES (?, ?, ?, ?)",
+                arrayOf<Any>(yearId, 120_000L, 30_000L, 45_000L),
+            )
+            // 20. validation_confirmations
+            v1.execSQL(
+                "INSERT INTO validation_confirmations (id, yearId, checkId, targetKey, snapshotSignature, confirmedAtEpochMs) VALUES (?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>("vc-mig-1", yearId, CheckIds.CHK_9_NEGATIVE_PARTY, "party:sch4:abc", "sig-neg-45000", 1711929700000L),
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            dbName,
+            3,
+            true,
+            AuditDatabase.MIGRATION_1_2,
+            AuditDatabase.MIGRATION_2_3,
+        ).close()
+
+        val migratedDb = Room.databaseBuilder(context, AuditDatabase::class.java, dbName)
+            .addMigrations(AuditDatabase.MIGRATION_1_2, AuditDatabase.MIGRATION_2_3)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val migratedRepo = AuditRepository(migratedDb, JvmTestPinKeyProtector(), BuildSecurityConfig(isDebugBuild = true))
+
+            // 1. Societies
+            val soc = migratedDb.societyDao().observeAll().first().single().toDomain()
+            assertEquals("TPD 901", soc.code)
+            assertEquals("இடம்பெயர்வு பால் சங்கம்", soc.nameTa)
+
+            // 2. Settings + migrated v2/v3 default columns
+            val settingsEntity = requireNotNull(migratedDb.settingsDao().get())
+            assertEquals("ta-u-en", settingsEntity.appLanguageTag)
+            assertTrue(settingsEntity.showTamilNumerals)
+            assertEquals("pbkdf2_sha256\$120000\$salt\$hash", settingsEntity.pinHash)
+            assertEquals(30, settingsEntity.lockTimeoutSeconds)
+            assertFalse(settingsEntity.hideInRecents)
+            assertFalse(settingsEntity.hideInRecentsUserSet)
+
+            // 3. Years (carriedForwardFromYearId + sch6BaseOverridePaise)
+            val years = migratedDb.auditYearDao().getForSociety(socId).map { it.toDomain() }
+            assertEquals(2, years.size)
+            val activeYear = years.first { it.id == yearId }
+            assertEquals(prevYearId, activeYear.carriedForwardFromYearId)
+            assertEquals(Money(500_000L), activeYear.sch6BaseOverride)
+
+            // 4. Heads (system + custom)
+            val allHeads = migratedDb.headDao().getForSociety(socId)
+            assertEquals(sysHeads.size + 1, allHeads.size)
+            assertEquals("கால்நடை மருத்துவ உதவி", allHeads.first { it.id == customHeadId }.nameTa)
+
+            // 5. Head mapping aliases
+            val aliases = migratedDb.auditYearDataDao().getHeadMappingAliases(yearId)
+            assertEquals(1, aliases.size)
+            assertEquals("old vet bonus", aliases.single().sourceMatchKey)
+            assertEquals(customHeadId, aliases.single().mappedHeadId)
+
+            // 6–20. Full AuditInput load + money/quantity precision check
+            val input = migratedRepo.loadAuditInput(yearId)
+            assertEquals(1, input.scheduleRowConfigs.size)
+            assertEquals("LF-12", input.scheduleRowConfigs.single().lfNumber)
+            assertEquals(4, input.openingBalances.size)
+            assertEquals(Money(1_500_000L), input.openingBalances.first { it.kind == OpeningKind.CASH_OB }.amount)
+            assertEquals(Money(250_050L), input.openingBalances.first { it.kind == OpeningKind.SCH2_LAST_YEAR_DUE_C }.amount)
+            assertEquals(Money(1_000_000L), input.priorYearStatements.single().amount)
+            assertEquals(Litres(123_456L), input.milkPurchases.single().litres)
+            assertEquals(Money(4_938_240L), input.milkPurchases.single().amount)
+            assertEquals(Litres(100_000L), input.milkSales.single().litres)
+            assertEquals(Money(4_200_000L), input.milkSales.single().amount)
+            assertEquals(Money(360_000L), input.dayBookEntries.single().amount)
+            assertEquals("Staff wages / ஊதியம்", input.dayBookEntries.single().note)
+            assertEquals(Money(4_000_000L), input.bankEntries.single().amount)
+            assertEquals("Union NEFT #104", input.bankEntries.single().note)
+            assertEquals(Money(200_000L), input.unionPendingDue)
+            assertEquals(Money(110_000L), input.unionLines.single().amount)
+            assertEquals(10, input.unionLines.single().splitNumerator)
+            assertEquals(11, input.unionLines.single().splitDenominator)
+            assertEquals(Money(2_500_000L), input.scheduleInputs.single().amount)
+            assertEquals(BasisPoints(2_500L), input.schedule6Rows.single().percentBpsOrZero())
+            assertEquals(Money(1_000_000L), input.stockItems.single().value)
+            assertEquals(Money(5_000_000L), input.fixedDeposits.single().ob)
+            assertEquals(Money(1_000_000L), input.fixedDeposits.single().placed)
+            assertEquals(Money(500_000L), input.fixedDeposits.single().matured)
+            assertEquals(Money(120_000L), input.manualAdjustments.depreciation)
+            assertEquals(Money(30_000L), input.manualAdjustments.otherProvisions)
+            assertEquals(Money(45_000L), input.manualAdjustments.otherLiabilities)
+            assertEquals("sig-neg-45000", input.confirmations.single().snapshotSignature)
+
+            // Run AuditEngine on migrated v3 data to ensure end-to-end compatibility
+            // Cash C/B = Cash OB (15,000) + FD matured (5,000) - FD placed (10,000) - Salary DayBook (3,600) = 6,400 (640,000 paise)
+            val computed = AuditEngine.compute(input)
+            assertEquals(Money(8_500_000L + 4_000_000L), computed.bankCb)
+            assertEquals(Money(1_500_000L + 500_000L - 1_000_000L - 360_000L), computed.dayBookCashCb)
+        } finally {
+            migratedDb.close()
+            context.deleteDatabase(dbName)
+        }
     }
 }
 

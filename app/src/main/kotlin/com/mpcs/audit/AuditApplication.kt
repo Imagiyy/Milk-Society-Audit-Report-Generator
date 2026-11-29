@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Trace
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.export.ReportCacheStorage
+import com.mpcs.audit.work.AuditMaintenanceScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ class AuditApplication : Application() {
         Trace.beginSection("mpcs:AuditApplication.onCreate")
         try {
             super.onCreate()
+            AuditMaintenanceScheduler.enqueuePeriodic(this@AuditApplication)
             appScope.launch {
                 val startNs = System.nanoTime()
                 Trace.beginSection("mpcs:app.startup_checks")
