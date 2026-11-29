@@ -80,9 +80,26 @@ object AuditMarkdownExporter {
             sb.appendLine("| Sl | LF | Particulars | $colAName | $colBName | (A)+(B) | $colCName | $closeName |")
             sb.appendLine("|---:|---:|---|---:|---:|---:|---:|---:|")
             sch.rows.forEach { r ->
-                sb.appendLine("| ${r.slNo} | ${r.lfNumber} | ${r.labelEn} | ${m(r.colA)} | ${m(r.colB)} | ${m(r.colAPlusB)} | ${m(r.colC)} | ${m(r.closingOrTotal)} |")
+                val displayClose = if (id == ScheduleId.SCH_6_NET_PROFIT_SHARE &&
+                    r.sch6HeadType == com.mpcs.audit.core.model.domain.Sch6HeadType.RETAINED
+                ) {
+                    "${m(r.colB)} (→ Sch 7)"
+                } else {
+                    m(r.closingOrTotal)
+                }
+                sb.appendLine("| ${r.slNo} | ${r.lfNumber} | ${r.labelEn} | ${m(r.colA)} | ${m(r.colB)} | ${m(r.colAPlusB)} | ${m(r.colC)} | $displayClose |")
             }
-            sb.appendLine("| | | **Total** | **${m(sch.totalA)}** | **${m(sch.totalB)}** | **${m(sch.totalAPlusB)}** | **${m(sch.totalC)}** | **${m(sch.totalClosingOrTotal)}** |")
+            if (id == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
+                val retainedTransferred = sch.rows
+                    .filter { it.sch6HeadType == com.mpcs.audit.core.model.domain.Sch6HeadType.RETAINED }
+                    .fold(Money.ZERO) { acc, r -> acc + r.colB }
+                val reconciledNet = sch.totalAPlusB - sch.totalC
+                sb.appendLine("| | | **Payable Heads Closing (→ Balance Sheet)** | | | | | **${m(sch.totalClosingOrTotal)}** |")
+                sb.appendLine("| | | **Retained Heads Transferred (→ Schedule 7)** | | | | | **${m(retainedTransferred)}** |")
+                sb.appendLine("| | | **Total (A+B-C Reconciled)** | **${m(sch.totalA)}** | **${m(sch.totalB)}** | **${m(sch.totalAPlusB)}** | **${m(sch.totalC)}** | **${m(reconciledNet)}** |")
+            } else {
+                sb.appendLine("| | | **Total** | **${m(sch.totalA)}** | **${m(sch.totalB)}** | **${m(sch.totalAPlusB)}** | **${m(sch.totalC)}** | **${m(sch.totalClosingOrTotal)}** |")
+            }
         }
         appendSchedule(ScheduleId.SCH_1_TRADING_EXPENSES, "Schedule 1 – Trading Expenses", "Year Paid (A)", "Due (B)", "Prev Due (C)", "Year Total")
         appendSchedule(ScheduleId.SCH_2_EC_EXPENSES, "Schedule 2 – E&C Expenses", "Year Paid (A)", "Due (B)", "Prev Due (C)", "Year Total")

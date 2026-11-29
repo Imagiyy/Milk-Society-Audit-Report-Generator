@@ -1,6 +1,6 @@
 # TPD 728 – TPD 728 Sample Primary Milk Producers' Cooperative Society (2024-25)
 
-> **STATUS: UNVERIFIED BY ACCOUNTANT — TEST FIXTURE ONLY**
+> **STATUS: UNVERIFIED BY ACCOUNTANT / FAKE TEST DATA**
 
 ## 1. Receipts and Charges (R&C)
 
@@ -169,16 +169,18 @@
 ### Schedule 6 – Net Profit Share
 | Sl | LF | Particulars | O/B (A) | Divided (B) | (A)+(B) | Paid (C) | Closing Payable |
 |---:|---:|---|---:|---:|---:|---:|---:|
-| 1 | 1 | Reserve Fund | ₹0.00 | ₹50,000.00 | ₹50,000.00 | ₹0.00 | ₹0.00 |
+| 1 | 1 | Reserve Fund | ₹0.00 | ₹50,000.00 | ₹50,000.00 | ₹0.00 | ₹50,000.00 (→ Sch 7) |
 | 2 | 2 | Co-operative Research and Development Fund | ₹3,000.00 | ₹6,000.00 | ₹9,000.00 | ₹3,000.00 | ₹6,000.00 |
 | 3 | 3 | Co-operative Education Fund | ₹2,000.00 | ₹4,000.00 | ₹6,000.00 | ₹2,000.00 | ₹4,000.00 |
-| 4 | 4 | Building Fund | ₹0.00 | ₹20,000.00 | ₹20,000.00 | ₹0.00 | ₹0.00 |
-| 5 | 5 | Cattle Development Fund | ₹0.00 | ₹10,000.00 | ₹10,000.00 | ₹0.00 | ₹0.00 |
-| 6 | 6 | General Welfare Fund | ₹0.00 | ₹5,000.00 | ₹5,000.00 | ₹0.00 | ₹0.00 |
+| 4 | 4 | Building Fund | ₹0.00 | ₹20,000.00 | ₹20,000.00 | ₹0.00 | ₹20,000.00 (→ Sch 7) |
+| 5 | 5 | Cattle Development Fund | ₹0.00 | ₹10,000.00 | ₹10,000.00 | ₹0.00 | ₹10,000.00 (→ Sch 7) |
+| 6 | 6 | General Welfare Fund | ₹0.00 | ₹5,000.00 | ₹5,000.00 | ₹0.00 | ₹5,000.00 (→ Sch 7) |
 | 7 | 7 | Employees' Bonus | ₹8,000.00 | ₹15,000.00 | ₹23,000.00 | ₹8,000.00 | ₹15,000.00 |
 | 8 | 8 | Dividend on Members' Shares | ₹12,000.00 | ₹20,000.00 | ₹32,000.00 | ₹10,000.00 | ₹22,000.00 |
 | 9 | 9 | Members' Bonus | ₹0.00 | ₹30,000.00 | ₹30,000.00 | ₹0.00 | ₹30,000.00 |
-| | | **Total** | **₹25,000.00** | **₹1,60,000.00** | **₹1,85,000.00** | **₹23,000.00** | **₹77,000.00** |
+| | | **Payable Heads Closing (→ Balance Sheet)** | | | | | **₹77,000.00** |
+| | | **Retained Heads Transferred (→ Schedule 7)** | | | | | **₹85,000.00** |
+| | | **Total (A+B-C Reconciled)** | **₹25,000.00** | **₹1,60,000.00** | **₹1,85,000.00** | **₹23,000.00** | **₹1,62,000.00** |
 
 ### Schedule 7 – Reserves & Funds
 | Sl | LF | Particulars | O/B (A) | Transfer (B) | (A)+(B) | Utilised (C) | C/B |

@@ -49,7 +49,7 @@ import com.mpcs.audit.core.model.types.Money
  * Replace with a real audited report fixture once supplied by the domain auditor.
  */
 object Tpd728GoldenDataset {
-    const val STATUS_BANNER = "UNVERIFIED BY ACCOUNTANT — TEST FIXTURE ONLY"
+    const val STATUS_BANNER = "UNVERIFIED BY ACCOUNTANT / FAKE TEST DATA"
     const val SOCIETY_ID = "soc-tpd-728"
     const val YEAR_ID = "year-tpd-728-2024-25"
 
