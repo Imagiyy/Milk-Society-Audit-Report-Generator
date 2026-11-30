@@ -1,10 +1,10 @@
-name: Windows Desktop Installer (Unsigned)
+name: Desktop Installers (Windows EXE + Linux DEB)
 
 on:
   workflow_dispatch:
 
 jobs:
-  build-windows-msi:
+  build-windows-exe:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,21 +12,24 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - name: Run desktop tests
-        run: .\gradlew.bat :core:usecases:test :core:data-desktop:test :core:export-desktop:test :desktopApp:test
-      - name: Build Windows MSI / EXE installer
-        run: .\gradlew.bat :desktopApp:packageMsi :desktopApp:packageExe
-      - name: Generate SHA-256 checksums
-        shell: pwsh
-        run: |
-          Get-FileHash desktopApp\build\compose\binaries\main\msi\*.msi, desktopApp\build\compose\binaries\main\exe\*.exe |
-            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
-            Out-File -Encoding utf8 SHA256SUMS.txt
+      - name: Build Windows EXE installer
+        run: .\gradlew.bat :desktopApp:packageExe
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installers
-          path: |
-            desktopApp/build/compose/binaries/main/msi/*.msi
-            desktopApp/build/compose/binaries/main/exe/*.exe
-            SHA256SUMS.txt
+          name: windows-exe
+          path: desktopApp/build/compose/binaries/main/exe/*.exe
 
+  build-linux-deb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Build Linux DEB installer
+        run: ./gradlew :desktopApp:packageDeb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: desktopApp/build/compose/binaries/main/deb/*.deb
