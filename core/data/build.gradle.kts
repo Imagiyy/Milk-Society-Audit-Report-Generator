@@ -47,6 +47,8 @@ ksp {
 
 dependencies {
     api(project(":core:model"))
+    api(project(":core:usecases"))
+    testImplementation(testFixtures(project(":core:usecases")))
     implementation(project(":core:engine"))
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

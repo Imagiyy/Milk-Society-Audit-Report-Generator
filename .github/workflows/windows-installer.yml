@@ -1,0 +1,32 @@
+name: Windows Desktop Installer (Unsigned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Run desktop tests
+        run: .\gradlew.bat :core:usecases:test :core:data-desktop:test :core:export-desktop:test :desktopApp:test
+      - name: Build Windows MSI / EXE installer
+        run: .\gradlew.bat :desktopApp:packageMsi :desktopApp:packageExe
+      - name: Generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          Get-FileHash desktopApp\build\compose\binaries\main\msi\*.msi, desktopApp\build\compose\binaries\main\exe\*.exe |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } |
+            Out-File -Encoding utf8 SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: |
+            desktopApp/build/compose/binaries/main/msi/*.msi
+            desktopApp/build/compose/binaries/main/exe/*.exe
+            SHA256SUMS.txt
+

@@ -1,0 +1,558 @@
+package com.mpcs.audit.desktop
+
+import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
+import com.mpcs.audit.core.data.desktop.MsarDesktopCodec
+import com.mpcs.audit.core.engine.AuditEngine
+import com.mpcs.audit.core.export.ExportScope
+import com.mpcs.audit.core.export.ReportExportRequest
+import com.mpcs.audit.core.export.desktop.DesktopPdfReportExporter
+import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
+import com.mpcs.audit.core.model.bilingual.AppLanguage
+import com.mpcs.audit.core.model.domain.*
+import com.mpcs.audit.core.model.types.Litres
+import com.mpcs.audit.core.model.types.Money
+import com.mpcs.audit.core.usecases.port.AuditStoragePort
+import com.mpcs.audit.core.usecases.rules.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+
+data class DesktopUiState(
+    val isInitializing: Boolean = true,
+    val isLocked: Boolean = false,
+    val hasPin: Boolean = false,
+    val settings: AppSettings = AppSettings(appLanguage = AppLanguage.BILINGUAL),
+    val currentRoute: DesktopNavRoute = DesktopNavRoute.SOCIETIES,
+    val dismissedGuides: Set<DesktopNavRoute> = emptySet(),
+    val societies: List<Society> = emptyList(),
+    val selectedSocietyId: String? = null,
+    val yearsForSociety: List<AuditYear> = emptyList(),
+    val selectedYearId: String? = null,
+    val auditInput: AuditInput? = null,
+    val auditResult: AuditResult? = null,
+    val statusBanner: String? = null,
+    val errorBanner: String? = null,
+) {
+    val selectedSociety: Society? get() = societies.firstOrNull { it.id == selectedSocietyId }
+    val selectedYear: AuditYear? get() = yearsForSociety.firstOrNull { it.id == selectedYearId }
+    val isYearLocked: Boolean get() = selectedYear?.isLocked == true
+}
+
+class DesktopAppController(
+    private val storage: AuditStoragePort,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) {
+    val rules = AuditRulesEngine(storage)
+
+    private val _state = MutableStateFlow(DesktopUiState())
+    val state: StateFlow<DesktopUiState> = _state.asStateFlow()
+
+    private var yearObserverJob: Job? = null
+    private var auditInputJob: Job? = null
+    private var lastActivityMs: Long = System.currentTimeMillis()
+
+    init {
+        scope.launch {
+            val settings = storage.getOrCreateSettings(AppLanguage.BILINGUAL)
+            val hasPin = storage.hasPinConfigured()
+            _state.update {
+                it.copy(
+                    isInitializing = false,
+                    settings = settings,
+                    hasPin = hasPin,
+                    isLocked = settings.appLockEnabled && hasPin,
+                )
+            }
+        }
+        scope.launch {
+            storage.observeSocieties().collect { list ->
+                _state.update { st ->
+                    val activeId = st.selectedSocietyId?.takeIf { id -> list.any { it.id == id } }
+                        ?: list.firstOrNull()?.id
+                    if (activeId != st.selectedSocietyId && activeId != null) {
+                        selectSocietyInternal(activeId)
+                    }
+                    st.copy(societies = list, selectedSocietyId = activeId)
+                }
+            }
+        }
+        scope.launch {
+            storage.observeSettings(AppLanguage.BILINGUAL).collect { s ->
+                _state.update { it.copy(settings = s) }
+            }
+        }
+        scope.launch {
+            storage.observeHasPinConfigured().collect { hasPin ->
+                _state.update { it.copy(hasPin = hasPin) }
+            }
+        }
+    }
+
+    fun recordUserActivity() {
+        lastActivityMs = System.currentTimeMillis()
+    }
+
+    fun checkIdleTimeout() {
+        val st = _state.value
+        if (st.settings.appLockEnabled && st.hasPin && !st.isLocked) {
+            val elapsedSec = (System.currentTimeMillis() - lastActivityMs) / 1000
+            if (elapsedSec >= st.settings.lockTimeoutSeconds) {
+                _state.update { it.copy(isLocked = true) }
+            }
+        }
+    }
+
+    suspend fun unlockWithPin(pin: String): Boolean {
+        val ok = storage.verifyAppPin(pin)
+        if (ok) {
+            lastActivityMs = System.currentTimeMillis()
+            _state.update { it.copy(isLocked = false, errorBanner = null) }
+        }
+        return ok
+    }
+
+    fun lockNow() {
+        if (_state.value.hasPin) {
+            _state.update { it.copy(isLocked = true) }
+        }
+    }
+
+    fun navigate(route: DesktopNavRoute) {
+        recordUserActivity()
+        _state.update { it.copy(currentRoute = route, errorBanner = null, statusBanner = null) }
+    }
+
+    fun dismissGuide(route: DesktopNavRoute) {
+        _state.update { it.copy(dismissedGuides = it.dismissedGuides + route) }
+    }
+
+    fun clearBanners() {
+        _state.update { it.copy(statusBanner = null, errorBanner = null) }
+    }
+
+    fun selectSociety(societyId: String) {
+        recordUserActivity()
+        _state.update { it.copy(selectedSocietyId = societyId, selectedYearId = null, auditInput = null, auditResult = null) }
+        selectSocietyInternal(societyId)
+    }
+
+    private fun selectSocietyInternal(societyId: String) {
+        yearObserverJob?.cancel()
+        yearObserverJob = scope.launch {
+            storage.observeYears(societyId).collect { years ->
+                _state.update { st ->
+                    val activeYearId = st.selectedYearId?.takeIf { id -> years.any { it.id == id } }
+                        ?: years.firstOrNull()?.id
+                    if (activeYearId != st.selectedYearId && activeYearId != null) {
+                        observeYear(activeYearId)
+                    }
+                    st.copy(yearsForSociety = years, selectedYearId = activeYearId)
+                }
+            }
+        }
+    }
+
+    fun selectYear(yearId: String) {
+        recordUserActivity()
+        _state.update { it.copy(selectedYearId = yearId) }
+        observeYear(yearId)
+    }
+
+    private fun observeYear(yearId: String) {
+        auditInputJob?.cancel()
+        auditInputJob = scope.launch {
+            storage.observeAuditInput(yearId).collect { input ->
+                val result = input?.let { AuditEngine.compute(it) }
+                _state.update { it.copy(auditInput = input, auditResult = result) }
+            }
+        }
+    }
+
+    // ── Societies & Years ─────────────────────────────────────────────────────
+
+    fun createSociety(code: String, nameEn: String, nameTa: String) = runAction {
+        val now = System.currentTimeMillis()
+        val soc = Society(
+            id = UUID.randomUUID().toString(),
+            code = code.trim().uppercase(),
+            nameEn = nameEn.trim(),
+            nameTa = nameTa.trim().ifBlank { nameEn.trim() },
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now,
+        )
+        storage.insertSociety(soc)
+        storage.ensureSystemHeads(soc.id)
+        selectSociety(soc.id)
+        "Society ${soc.code} created."
+    }
+
+    fun createYear(societyId: String, label: String, startIso: String, endIso: String) = runAction {
+        val now = System.currentTimeMillis()
+        val year = AuditYear(
+            id = UUID.randomUUID().toString(),
+            societyId = societyId,
+            label = label.trim(),
+            startDateIso = startIso.trim(),
+            endDateIso = endIso.trim(),
+            status = AuditYearStatus.DRAFT,
+            assumptions = AccountingAssumptions(),
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now,
+        )
+        storage.insertYear(year)
+        selectYear(year.id)
+        "Audit year ${year.label} created."
+    }
+
+    fun closeSelectedYear() = runAction {
+        val yearId = _state.value.selectedYearId ?: error("No year selected")
+        when (val res = rules.closeYear(yearId)) {
+            CloseYearResult.Success -> "Year closed and locked."
+            CloseYearResult.AlreadyClosed -> "Year is already closed."
+            CloseYearResult.NotFound -> error("Year not found.")
+            is CloseYearResult.BlockedByChecks -> error("Cannot close year. Failing checks: ${res.failingCheckIds.joinToString()}")
+        }
+    }
+
+    fun reopenSelectedYear() = runAction {
+        val yearId = _state.value.selectedYearId ?: error("No year selected")
+        when (val res = rules.reopenYear(yearId)) {
+            ReopenResult.Success -> "Year reopened to Draft."
+            ReopenResult.NotClosed -> "Year is already open."
+            ReopenResult.NotFound -> error("Year not found.")
+            is ReopenResult.BlockedBySuccessor -> error("Blocked: successor year ${res.successorLabel} is closed.")
+        }
+    }
+
+    fun carryForwardSelectedYear(newLabel: String, newStartIso: String, newEndIso: String) = runAction {
+        val sourceId = _state.value.selectedYearId ?: error("No source year selected")
+        val societyId = _state.value.selectedSocietyId ?: error("No society selected")
+        val now = System.currentTimeMillis()
+        val newYear = AuditYear(
+            id = UUID.randomUUID().toString(),
+            societyId = societyId,
+            label = newLabel.trim(),
+            startDateIso = newStartIso.trim(),
+            endDateIso = newEndIso.trim(),
+            status = AuditYearStatus.DRAFT,
+            assumptions = AccountingAssumptions(),
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now,
+        )
+        when (rules.carryForwardYear(sourceId, newYear)) {
+            is CarryForwardResult.Success -> {
+                selectYear(newYear.id)
+                "Carried forward to $newLabel."
+            }
+            CarryForwardResult.SourceNotClosed -> error("Close the source year before carrying forward.")
+            CarryForwardResult.SourceNotFound -> error("Source year not found.")
+        }
+    }
+
+    // ── Entry CRUD ────────────────────────────────────────────────────────────
+
+    fun saveOpeningBalance(kind: OpeningKind, headId: String?, amountRaw: String) = runYearAction { yearId ->
+        val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        val existing = _state.value.auditInput?.openingBalances
+            ?.firstOrNull { it.kind == kind && it.headId == headId }
+        val ob = OpeningBalance(
+            id = existing?.id ?: UUID.randomUUID().toString(),
+            yearId = yearId,
+            kind = kind,
+            headId = headId,
+            amount = money,
+        )
+        storage.saveOpeningBalance(yearId, ob)
+        "Opening balance saved."
+    }
+
+    fun saveMilkPurchase(headId: String, creditorHeadId: String, litresRaw: String, amountRaw: String) = runYearAction { yearId ->
+        val litres = Litres.parseOrNull(litresRaw) ?: error("Invalid litres: $litresRaw")
+        val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        storage.saveMilkPurchase(
+            yearId,
+            MilkPurchase(
+                id = UUID.randomUUID().toString(),
+                yearId = yearId,
+                headId = headId,
+                targetCreditorHeadId = creditorHeadId,
+                litres = litres,
+                amount = money,
+            ),
+        )
+        "Milk purchase saved."
+    }
+
+    fun saveMilkSale(saleType: MilkSaleType, headId: String, litresRaw: String, amountRaw: String) = runYearAction { yearId ->
+        val litres = Litres.parseOrNull(litresRaw) ?: error("Invalid litres: $litresRaw")
+        val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        storage.saveMilkSale(
+            yearId,
+            MilkSale(
+                id = UUID.randomUUID().toString(),
+                yearId = yearId,
+                saleType = saleType,
+                headId = headId,
+                litres = litres,
+                amount = money,
+            ),
+        )
+        "Milk sale saved."
+    }
+
+    fun addDayBookEntry(part: DayBookPart, category: DayBookCategory, headId: String, amountRaw: String, note: String) =
+        runYearAction { yearId ->
+            val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            storage.saveDayBookEntry(
+                yearId,
+                DayBookEntry(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    part = part,
+                    category = category,
+                    headId = headId,
+                    amount = money,
+                    note = note.trim(),
+                ),
+            )
+            "Day Book entry saved."
+        }
+
+    fun deleteDayBookEntry(entryId: String) = runYearAction {
+        storage.deleteDayBookEntry(entryId)
+        "Day Book entry deleted."
+    }
+
+    fun addBankEntry(side: BankSide, category: BankCategory, headId: String, amountRaw: String, note: String) =
+        runYearAction { yearId ->
+            val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            storage.saveBankEntry(
+                yearId,
+                BankEntry(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    side = side,
+                    category = category,
+                    headId = headId,
+                    amount = money,
+                    note = note.trim(),
+                ),
+            )
+            "Bank entry saved."
+        }
+
+    fun deleteBankEntry(entryId: String) = runYearAction {
+        storage.deleteBankEntry(entryId)
+        "Bank entry deleted."
+    }
+
+    fun saveUnionPendingDue(amountRaw: String) = runYearAction { yearId ->
+        val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        storage.saveUnionConfig(yearId, mapOf("unionPendingDuePaise" to money.paise.toString()))
+        "Union pending due updated."
+    }
+
+    fun addUnionLine(section: UnionSection, direction: UnionDirection, category: UnionLineCategory, headId: String, amountRaw: String) =
+        runYearAction { yearId ->
+            val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            storage.saveUnionLine(
+                yearId,
+                UnionLine(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    section = section,
+                    direction = direction,
+                    category = category,
+                    headId = headId,
+                    amount = money,
+                ),
+            )
+            "Union line added."
+        }
+
+    fun saveScheduleInput(schedule: ScheduleId, headId: String, column: ScheduleColumn, amountRaw: String) =
+        runYearAction { yearId ->
+            val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            storage.saveScheduleInput(
+                yearId,
+                ScheduleInput(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    schedule = schedule,
+                    headId = headId,
+                    column = column,
+                    amount = money,
+                ),
+            )
+            "Schedule entry saved."
+        }
+
+    fun addManualHead(schedule: ScheduleId, kind: HeadKind, nameEn: String, nameTa: String) = runAction {
+        val societyId = _state.value.selectedSocietyId ?: error("No society selected")
+        val head = Head(
+            id = UUID.randomUUID().toString(),
+            societyId = societyId,
+            nameEn = nameEn.trim(),
+            nameTa = nameTa.trim().ifBlank { nameEn.trim() },
+            schedule = schedule,
+            kind = kind,
+            isSystem = false,
+            sortOrder = 900,
+            matchKey = nameEn.trim().lowercase(),
+        )
+        when (rules.createManualHead(societyId, head)) {
+            is CreateHeadResult.Success -> "Head '${head.nameEn}' created."
+            CreateHeadResult.Duplicate -> error("Head '${head.nameEn}' already exists in $schedule.")
+        }
+    }
+
+    fun saveStockItem(headId: String, nameEn: String, nameTa: String, qtyRaw: String, rateRaw: String, isOpening: Boolean) =
+        runYearAction { yearId ->
+            val rate = Money.parseOrNull(rateRaw) ?: error("Invalid rate: $rateRaw")
+            val qtyScaled = ((qtyRaw.trim().toDoubleOrNull() ?: error("Invalid qty")) * 100.0).toLong()
+            val value = Money((qtyScaled * rate.paise) / 100L)
+            storage.saveStockItem(
+                yearId,
+                StockItem(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    headId = headId,
+                    nameEn = nameEn.trim(),
+                    nameTa = nameTa.trim().ifBlank { nameEn.trim() },
+                    quantityScaled = qtyScaled,
+                    rate = rate,
+                    value = value,
+                    isOpening = isOpening,
+                ),
+            )
+            "Stock item saved."
+        }
+
+    fun saveFixedDeposit(headId: String, bankName: String, fdNumber: String, obRaw: String, placedRaw: String, maturedRaw: String) =
+        runYearAction { yearId ->
+            storage.saveFixedDeposit(
+                yearId,
+                FixedDeposit(
+                    id = UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    headId = headId,
+                    bankName = bankName.trim(),
+                    fdNumber = fdNumber.trim(),
+                    ob = Money.parseOrNull(obRaw) ?: Money.ZERO,
+                    placed = Money.parseOrNull(placedRaw) ?: Money.ZERO,
+                    matured = Money.parseOrNull(maturedRaw) ?: Money.ZERO,
+                ),
+            )
+            "Fixed Deposit saved."
+        }
+
+    fun saveManualAdjustments(depRaw: String, provRaw: String, liabRaw: String) = runYearAction { yearId ->
+        storage.saveManualAdjustments(
+            yearId,
+            ManualAdjustments(
+                yearId = yearId,
+                depreciation = Money.parseOrNull(depRaw) ?: Money.ZERO,
+                otherProvisions = Money.parseOrNull(provRaw) ?: Money.ZERO,
+                otherLiabilities = Money.parseOrNull(liabRaw) ?: Money.ZERO,
+            ),
+        )
+        "Manual adjustments saved."
+    }
+
+    // ── Settings, Backup & Export ─────────────────────────────────────────────
+
+    fun setAppLanguage(lang: AppLanguage) = runAction {
+        val updated = _state.value.settings.copy(appLanguage = lang, reportLanguage = lang)
+        storage.saveSettings(updated)
+        "Language switched to ${lang.name}."
+    }
+
+    fun toggleTamilNumerals(enabled: Boolean) = runAction {
+        storage.saveSettings(_state.value.settings.copy(showTamilNumerals = enabled))
+        "Tamil numerals ${if (enabled) "enabled" else "disabled"}."
+    }
+
+    fun setPin(pin: String) = runAction {
+        storage.setAppPin(pin)
+        storage.saveSettings(_state.value.settings.copy(appLockEnabled = true))
+        "App Lock PIN enabled."
+    }
+
+    fun clearPin() = runAction {
+        storage.clearAppPin()
+        "App Lock PIN removed."
+    }
+
+    fun importMsarFile(file: File, password: String?) = runAction {
+        val bundle = MsarDesktopCodec.readFromFile(file, password)
+        if (storage is DesktopSqliteStorage) {
+            storage.importBundle(bundle)
+        } else {
+            storage.importMsar(file.absolutePath, password).getOrThrow()
+        }
+        selectSociety(bundle.input.society.id)
+        selectYear(bundle.input.year.id)
+        "Imported ${bundle.input.society.code} (${bundle.input.year.label})."
+    }
+
+    fun exportMsarFile(file: File, password: String?) = runAction {
+        val yearId = _state.value.selectedYearId ?: error("Select a society & year first.")
+        if (storage is DesktopSqliteStorage) {
+            storage.exportYearMsar(yearId, file, password)
+        } else {
+            storage.exportMsar(file.absolutePath, password).getOrThrow()
+        }
+        "Exported backup to ${file.name}"
+    }
+
+    fun exportReportPdf(outputFile: File, scopeEnum: ExportScope, lang: AppLanguage, allowDraft: Boolean) = runAction {
+        val input = _state.value.auditInput ?: error("No audit year loaded.")
+        val result = _state.value.auditResult ?: error("Audit not computed.")
+        val req = ReportExportRequest(
+            input = input,
+            result = result,
+            reportLanguage = lang,
+            settings = _state.value.settings,
+            allowDraftWhenFailingChecks = allowDraft,
+            scope = scopeEnum,
+        )
+        DesktopPdfReportExporter.exportPdf(req, outputFile)
+        "PDF exported: ${outputFile.absolutePath}"
+    }
+
+    fun exportReportXlsx(outputFile: File, scopeEnum: ExportScope, lang: AppLanguage, allowDraft: Boolean) = runAction {
+        val input = _state.value.auditInput ?: error("No audit year loaded.")
+        val result = _state.value.auditResult ?: error("Audit not computed.")
+        val req = ReportExportRequest(
+            input = input,
+            result = result,
+            reportLanguage = lang,
+            settings = _state.value.settings,
+            allowDraftWhenFailingChecks = allowDraft,
+            scope = scopeEnum,
+        )
+        DesktopPdfReportExporter.exportXlsx(req, outputFile)
+        "Excel exported: ${outputFile.absolutePath}"
+    }
+
+    private fun runYearAction(block: suspend (yearId: String) -> String) = runAction {
+        val yearId = _state.value.selectedYearId ?: error("Select an audit year first.")
+        rules.assertYearEditable(yearId)
+        block(yearId)
+    }
+
+    private fun runAction(block: suspend () -> String) {
+        recordUserActivity()
+        scope.launch {
+            runCatching { block() }
+                .onSuccess { msg -> _state.update { it.copy(statusBanner = msg, errorBanner = null) } }
+                .onFailure { err -> _state.update { it.copy(errorBanner = err.message ?: err.toString(), statusBanner = null) } }
+        }
+    }
+}
+

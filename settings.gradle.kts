@@ -39,4 +39,8 @@ include(":feature:statements")
 include(":feature:checks")
 include(":feature:report")
 include(":desktop-poc")
+include(":core:usecases")
+include(":core:data-desktop")
+include(":core:export-desktop")
+include(":desktopApp")
 
