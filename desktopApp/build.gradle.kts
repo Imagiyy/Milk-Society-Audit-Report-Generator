@@ -50,6 +50,7 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Tamil Nadu Milk Producers Co-operative Societies Audit Report Generator"
             vendor = "MPCS Audit"
+            modules("java.sql", "java.desktop", "java.logging", "java.naming", "java.xml", "jdk.unsupported", "jdk.crypto.ec")
             windows {
                 menuGroup = "MPCS Audit"
                 upgradeUuid = "b7a1e8f2-3c4d-4e5f-8a9b-1c2d3e4f5a6b"

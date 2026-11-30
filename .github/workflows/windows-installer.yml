@@ -19,7 +19,7 @@ jobs:
           .\gradlew.bat :desktopLite:fatJar
           New-Item -ItemType Directory -Force -Path lite-in | Out-Null
           Copy-Item desktopLite\build\libs\milk-audit-lite-1.0.0.jar lite-in\
-          jpackage --type exe --name "MilkAuditLite" --app-version "1.0.0" --vendor "MPCS Audit" --input lite-in --main-jar milk-audit-lite-1.0.0.jar --main-class com.mpcs.audit.lite.LiteMainKt --dest lite-out --win-shortcut --win-menu
+          jpackage --type exe --name "MilkAuditLite" --app-version "1.0.0" --vendor "MPCS Audit" --input lite-in --main-jar milk-audit-lite-1.0.0.jar --main-class com.mpcs.audit.lite.LiteMainKt --add-modules java.base,java.desktop,java.logging,java.naming,java.sql,java.xml,jdk.httpserver,jdk.crypto.ec,jdk.unsupported --dest lite-out --win-shortcut --win-menu
       - uses: actions/upload-artifact@v4
         with:
           name: windows-exe
