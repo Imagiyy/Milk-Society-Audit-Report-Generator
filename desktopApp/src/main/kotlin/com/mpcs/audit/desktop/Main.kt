@@ -23,7 +23,16 @@ private fun defaultDbPath(): String {
     return File(baseDir, "mpcs_audit.db").absolutePath
 }
 
-fun main() = application {
+fun main() {
+    // Windows 7 (NT 6.1) often lacks Direct3D 11.1+ / updated GPU drivers; use Skiko software rendering automatically.
+    val osName = System.getProperty("os.name").orEmpty()
+    val osVer = System.getProperty("os.version").orEmpty()
+    if (osName.contains("Windows 7", ignoreCase = true) || (osName.contains("Windows", ignoreCase = true) && osVer.startsWith("6.1"))) {
+        if (System.getProperty("skiko.renderApi").isNullOrBlank()) {
+            System.setProperty("skiko.renderApi", "SOFTWARE")
+        }
+    }
+    application {
     val storage = remember { DesktopSqliteStorage(defaultDbPath()) }
     val controller = remember { DesktopAppController(storage) }
     val state by controller.state.collectAsState()
@@ -59,5 +68,6 @@ fun main() = application {
             }
         }
     }
+}
 }
 
