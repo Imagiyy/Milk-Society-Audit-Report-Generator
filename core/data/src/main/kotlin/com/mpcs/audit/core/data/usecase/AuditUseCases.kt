@@ -53,10 +53,14 @@ import com.mpcs.audit.core.model.domain.UnionLineCategory
 import com.mpcs.audit.core.model.domain.ValidationConfirmation
 import com.mpcs.audit.core.model.types.Money
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,8 +68,10 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -163,6 +169,8 @@ class AuditWorkspaceUseCases @Inject constructor(
     private val dataDao = db.auditYearDataDao()
 
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val cacheScope = CoroutineScope(SupervisorJob() + computeDispatcher)
+    private val liveAuditCache = ConcurrentHashMap<String, SharedFlow<LiveAuditState>>()
 
     private val _lastRecomputeElapsedMs = kotlinx.coroutines.flow.MutableStateFlow(0L)
     val lastRecomputeElapsedMs: kotlinx.coroutines.flow.StateFlow<Long> = _lastRecomputeElapsedMs
@@ -171,11 +179,27 @@ class AuditWorkspaceUseCases @Inject constructor(
         headDao.observeForSociety(societyId).map { list -> list.map { it.toDomain() } }
 
     /**
-     * Observes all database tables for [yearId], debounces updates (150ms), and recomputes
+     * Observes all database tables for [yearId], debounces updates ([debounceMs]), and recomputes
      * [AuditEngine.compute] strictly off the main thread on [computeDispatcher] with system [Trace].
+     * Default UI subscriptions share a hot replay-1 pipeline per year so switching between sections
+     * is instant without repeating 17 SQLite queries or engine passes.
      */
+    fun observeLiveAudit(yearId: String, debounceMs: Long = DEFAULT_DEBOUNCE_MS): Flow<LiveAuditState> {
+        if (debounceMs != DEFAULT_DEBOUNCE_MS) {
+            return buildLiveAuditFlow(yearId, debounceMs)
+        }
+        return liveAuditCache.computeIfAbsent(yearId) {
+            buildLiveAuditFlow(yearId, debounceMs)
+                .shareIn(
+                    scope = cacheScope,
+                    started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000L),
+                    replay = 1,
+                )
+        }
+    }
+
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-    fun observeLiveAudit(yearId: String, debounceMs: Long = 150L): Flow<LiveAuditState> {
+    private fun buildLiveAuditFlow(yearId: String, debounceMs: Long): Flow<LiveAuditState> {
         val rawInputFlow = observeRawAuditInput(yearId)
         var lastResult: AuditResult? = null
         return rawInputFlow
@@ -1258,6 +1282,8 @@ class AuditWorkspaceUseCases @Inject constructor(
     }
 
     companion object {
+        const val DEFAULT_DEBOUNCE_MS = 60L
+
         private val scheduleOpeningKinds = setOf(
             OpeningKind.SCH1_LAST_YEAR_DUE_C,
             OpeningKind.SCH2_LAST_YEAR_DUE_C,

@@ -3,6 +3,7 @@ import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
+import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginExtension
 
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -16,6 +17,16 @@ plugins {
 
 // Glossary & bilingual build-time guard tasks
 apply(from = file("gradle/glossary-codegen.gradle.kts"))
+
+// Apply shared Compose stability rules across all Android, feature, core:ui, and Desktop Compose modules.
+val sharedComposeStabilityFile = rootProject.layout.projectDirectory.file("compose_stability.conf")
+subprojects {
+    plugins.withId("org.jetbrains.kotlin.plugin.compose") {
+        extensions.configure<ComposeCompilerGradlePluginExtension> {
+            stabilityConfigurationFiles.add(sharedComposeStabilityFile)
+        }
+    }
+}
 
 // Reproducible toolchain fallback: if Gradle is launched from a headless JRE without javac,
 // automatically select a matching full JDK via Gradle Java Toolchains (no manual JAVA_HOME needed).

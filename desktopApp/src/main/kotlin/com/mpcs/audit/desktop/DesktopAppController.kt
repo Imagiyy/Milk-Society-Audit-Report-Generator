@@ -13,12 +13,14 @@ import com.mpcs.audit.core.model.types.Litres
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.usecases.port.AuditStoragePort
 import com.mpcs.audit.core.usecases.rules.*
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -46,6 +48,8 @@ data class DesktopUiState(
 class DesktopAppController(
     private val storage: AuditStoragePort,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val rules = AuditRulesEngine(storage)
 
@@ -70,7 +74,7 @@ class DesktopAppController(
             }
         }
         scope.launch {
-            storage.observeSocieties().collect { list ->
+            storage.observeSocieties().distinctUntilChanged().collect { list ->
                 _state.update { st ->
                     val activeId = st.selectedSocietyId?.takeIf { id -> list.any { it.id == id } }
                         ?: list.firstOrNull()?.id
@@ -82,12 +86,12 @@ class DesktopAppController(
             }
         }
         scope.launch {
-            storage.observeSettings(AppLanguage.BILINGUAL).collect { s ->
+            storage.observeSettings(AppLanguage.BILINGUAL).distinctUntilChanged().collect { s ->
                 _state.update { it.copy(settings = s) }
             }
         }
         scope.launch {
-            storage.observeHasPinConfigured().collect { hasPin ->
+            storage.observeHasPinConfigured().distinctUntilChanged().collect { hasPin ->
                 _state.update { it.copy(hasPin = hasPin) }
             }
         }
@@ -144,7 +148,7 @@ class DesktopAppController(
     private fun selectSocietyInternal(societyId: String) {
         yearObserverJob?.cancel()
         yearObserverJob = scope.launch {
-            storage.observeYears(societyId).collect { years ->
+            storage.observeYears(societyId).distinctUntilChanged().collect { years ->
                 _state.update { st ->
                     val activeYearId = st.selectedYearId?.takeIf { id -> years.any { it.id == id } }
                         ?: years.firstOrNull()?.id
@@ -166,8 +170,10 @@ class DesktopAppController(
     private fun observeYear(yearId: String) {
         auditInputJob?.cancel()
         auditInputJob = scope.launch {
-            storage.observeAuditInput(yearId).collect { input ->
-                val result = input?.let { AuditEngine.compute(it) }
+            storage.observeAuditInput(yearId).distinctUntilChanged().collect { input ->
+                val result = input?.let {
+                    withContext(computeDispatcher) { AuditEngine.compute(it) }
+                }
                 _state.update { it.copy(auditInput = input, auditResult = result) }
             }
         }
@@ -489,7 +495,7 @@ class DesktopAppController(
     }
 
     fun importMsarFile(file: File, password: String?) = runAction {
-        val bundle = MsarDesktopCodec.readFromFile(file, password)
+        val bundle = withContext(ioDispatcher) { MsarDesktopCodec.readFromFile(file, password) }
         if (storage is DesktopSqliteStorage) {
             storage.importBundle(bundle)
         } else {
@@ -521,7 +527,7 @@ class DesktopAppController(
             allowDraftWhenFailingChecks = allowDraft,
             scope = scopeEnum,
         )
-        DesktopPdfReportExporter.exportPdf(req, outputFile)
+        withContext(ioDispatcher) { DesktopPdfReportExporter.exportPdf(req, outputFile) }
         "PDF exported: ${outputFile.absolutePath}"
     }
 
@@ -536,7 +542,7 @@ class DesktopAppController(
             allowDraftWhenFailingChecks = allowDraft,
             scope = scopeEnum,
         )
-        DesktopPdfReportExporter.exportXlsx(req, outputFile)
+        withContext(ioDispatcher) { DesktopPdfReportExporter.exportXlsx(req, outputFile) }
         "Excel exported: ${outputFile.absolutePath}"
     }
 
@@ -553,6 +559,11 @@ class DesktopAppController(
                 .onSuccess { msg -> _state.update { it.copy(statusBanner = msg, errorBanner = null) } }
                 .onFailure { err -> _state.update { it.copy(errorBanner = err.message ?: err.toString(), statusBanner = null) } }
         }
+    }
+
+    fun shutdown() {
+        yearObserverJob?.cancel()
+        auditInputJob?.cancel()
     }
 }
 

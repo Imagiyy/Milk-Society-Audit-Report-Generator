@@ -306,11 +306,11 @@ class AuditRepository @Inject constructor(
         headDao.deleteById(headId)
     }
 
-    suspend fun loadAuditInput(yearId: String): AuditInput {
+    suspend fun loadAuditInput(yearId: String): AuditInput = db.withTransaction {
         val year = requireNotNull(yearDao.getById(yearId)?.toDomain()) { "Year $yearId not found" }
         val society = requireNotNull(societyDao.getById(year.societyId)?.toDomain()) { "Society ${year.societyId} not found" }
         val heads = headDao.getForSociety(society.id).map { it.toDomain() }
-        return AuditInput(
+        AuditInput(
             society = society,
             year = year,
             heads = heads,

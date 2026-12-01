@@ -9,26 +9,45 @@ import com.mpcs.audit.core.model.format.NegativeStyle
 import com.mpcs.audit.core.model.types.Litres
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.usecases.port.*
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.sql.Connection
 import java.sql.DriverManager
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Desktop SQLite-JDBC implementation of [AuditStoragePort].
  * Uses Room v3 compatible schema and supports `.msar` import/export via [MsarDesktopCodec].
  */
-class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
+class DesktopSqliteStorage(
+    dbPath: String,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : AuditStoragePort {
 
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+
+    private val dbLock = ReentrantLock()
+    private val closed = AtomicBoolean(false)
+    private val auditInputCache = ConcurrentHashMap<String, AuditInput>()
+    private val _changeVersion = MutableStateFlow(0L)
+    val mutationVersion: Long get() = _changeVersion.value
 
     private val conn: Connection = run {
         Class.forName("org.sqlite.JDBC")
@@ -39,16 +58,72 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             c.createStatement().use { st ->
                 st.execute("PRAGMA foreign_keys = ON")
                 st.executeQuery("PRAGMA journal_mode = WAL").close()
+                st.execute("PRAGMA synchronous = NORMAL")
+                st.execute("PRAGMA temp_store = MEMORY")
+                st.execute("PRAGMA cache_size = -16384")
+                st.execute("PRAGMA busy_timeout = 5000")
             }
             applyMigrations(c)
         }
     }
 
-    private val _trigger = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
-    private fun notifyChange() { _trigger.tryEmit(Unit) }
+    private fun notifyChange() {
+        auditInputCache.clear()
+        _changeVersion.update { it + 1L }
+    }
+
+    private suspend fun <T> dbRead(block: () -> T): T = withContext(ioDispatcher) {
+        dbLock.withLock {
+            check(!closed.get() && !conn.isClosed) { "DesktopSqliteStorage is closed" }
+            block()
+        }
+    }
+
+    private suspend fun <T> dbWrite(block: () -> T): T {
+        val result = withContext(ioDispatcher) {
+            dbLock.withLock {
+                check(!closed.get() && !conn.isClosed) { "DesktopSqliteStorage is closed" }
+                auditInputCache.clear()
+                block()
+            }
+        }
+        notifyChange()
+        return result
+    }
+
+    private suspend fun <T> dbTransaction(notify: Boolean = true, block: () -> T): T {
+        val result = withContext(ioDispatcher) {
+            dbLock.withLock {
+                check(!closed.get() && !conn.isClosed) { "DesktopSqliteStorage is closed" }
+                auditInputCache.clear()
+                val prevAuto = conn.autoCommit
+                conn.autoCommit = false
+                try {
+                    val out = block()
+                    conn.commit()
+                    out
+                } catch (t: Throwable) {
+                    runCatching { conn.rollback() }
+                    throw t
+                } finally {
+                    runCatching { conn.autoCommit = prevAuto }
+                }
+            }
+        }
+        if (notify) notifyChange()
+        return result
+    }
+
+    private inline fun <T> observeQuery(crossinline loader: () -> T): Flow<T> =
+        _changeVersion
+            .map { dbRead { loader() } }
+            .distinctUntilChanged()
 
     private fun applyMigrations(c: Connection) {
-        c.createStatement().use { st ->
+        val prevAuto = c.autoCommit
+        c.autoCommit = false
+        try {
+            c.createStatement().use { st ->
             st.executeUpdate("""
             CREATE TABLE IF NOT EXISTS societies (
                 id TEXT PRIMARY KEY,
@@ -280,17 +355,38 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
                 confirmedAtEpochMs INTEGER NOT NULL
             )
         """.trimIndent())
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_years_society ON audit_years(societyId, startDateIso)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_heads_society ON heads(societyId, sortOrder)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_rowcfg_year ON schedule_row_configs(yearId, displayOrder)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_ob_year ON opening_balances(yearId, kind)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_priors_year ON prior_year_lines(yearId, sortOrder)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_milkp_year ON milk_purchases(yearId)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_milks_year ON milk_sales(yearId)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_daybook_year ON day_book_entries(yearId, part)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_bank_year ON bank_entries(yearId, side)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_union_year ON union_lines(yearId, section, direction)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_sch_year ON schedule_inputs(yearId, schedule, headId, columnName)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_sch6_year ON schedule6_rows(yearId, headId)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_stock_year ON stock_items(yearId, isOpening)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_fd_year ON fixed_deposits(yearId)")
+        st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_conf_year ON validation_confirmations(yearId, checkId, targetKey)")
+            }
+            c.commit()
+        } catch (t: Throwable) {
+            runCatching { c.rollback() }
+            throw t
+        } finally {
+            runCatching { c.autoCommit = prevAuto }
         }
     }
 
     // ── Societies ─────────────────────────────────────────────────────────────
 
-    override fun observeSocieties(): Flow<List<Society>> = flow {
-        emit(querySocieties())
-        _trigger.collect { emit(querySocieties()) }
-    }
+    override fun observeSocieties(): Flow<List<Society>> = observeQuery { querySocieties() }
 
-    override suspend fun getSociety(id: String): Society? {
+    override suspend fun getSociety(id: String): Society? = dbRead { getSocietySync(id) }
+
+    private fun getSocietySync(id: String): Society? {
         conn.prepareStatement("SELECT * FROM societies WHERE id=?").use { ps ->
             ps.setString(1, id)
             ps.executeQuery().use { rs ->
@@ -300,6 +396,10 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
     }
 
     override suspend fun saveSociety(society: Society) {
+        dbWrite { saveSocietySync(society) }
+    }
+
+    private fun saveSocietySync(society: Society) {
         conn.prepareStatement("""
             INSERT OR REPLACE INTO societies(id,code,normalizedCode,nameEn,nameTa,createdAtEpochMs,updatedAtEpochMs)
             VALUES(?,?,?,?,?,?,?)
@@ -313,25 +413,27 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(7, society.updatedAtEpochMs)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun insertSociety(society: Society) {
-        val normalised = society.code.uppercase().trim()
-        conn.prepareStatement("SELECT id FROM societies WHERE normalizedCode=? AND id!=?").use { check ->
-            check.setString(1, normalised)
-            check.setString(2, society.id)
-            if (check.executeQuery().next()) throw DuplicateSocietyCodeException(society.code)
+        dbWrite {
+            val normalised = society.code.uppercase().trim()
+            conn.prepareStatement("SELECT id FROM societies WHERE normalizedCode=? AND id!=?").use { check ->
+                check.setString(1, normalised)
+                check.setString(2, society.id)
+                if (check.executeQuery().next()) throw DuplicateSocietyCodeException(society.code)
+            }
+            saveSocietySync(society)
         }
-        saveSociety(society)
     }
 
     override suspend fun deleteSociety(id: String) {
-        conn.prepareStatement("DELETE FROM societies WHERE id=?").use { ps ->
-            ps.setString(1, id)
-            ps.executeUpdate()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM societies WHERE id=?").use { ps ->
+                ps.setString(1, id)
+                ps.executeUpdate()
+            }
         }
-        notifyChange()
     }
 
     private fun querySocieties(): List<Society> {
@@ -353,14 +455,15 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
 
     // ── Heads ─────────────────────────────────────────────────────────────────
 
-    override fun observeHeads(societyId: String): Flow<List<Head>> = flow {
-        emit(getHeads(societyId))
-        _trigger.collect { emit(getHeads(societyId)) }
-    }
+    override fun observeHeads(societyId: String): Flow<List<Head>> = observeQuery { getHeadsDirect(societyId) }
 
-    override suspend fun getHeads(societyId: String): List<Head> = getHeadsDirect(societyId)
+    override suspend fun getHeads(societyId: String): List<Head> = dbRead { getHeadsDirect(societyId) }
 
     override suspend fun saveHead(head: Head) {
+        dbWrite { saveHeadSync(head) }
+    }
+
+    private fun saveHeadSync(head: Head) {
         conn.prepareStatement("""
             INSERT OR REPLACE INTO heads(id,societyId,systemKey,conceptGroupId,nameEn,nameTa,schedule,kind,isSystem,sortOrder,retainedOrPayable,matchKey,aliasesJson,translationMissing)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -381,24 +484,27 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setInt(14, if (head.translationMissing) 1 else 0)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteHead(headId: String) {
-        conn.prepareStatement("DELETE FROM heads WHERE id=?").use { it.setString(1, headId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM heads WHERE id=?").use { it.setString(1, headId); it.executeUpdate() }
+        }
     }
 
     override suspend fun deleteAllHeads(societyId: String) {
-        conn.prepareStatement("DELETE FROM heads WHERE societyId=?").use { it.setString(1, societyId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM heads WHERE societyId=?").use { it.setString(1, societyId); it.executeUpdate() }
+        }
     }
 
     override suspend fun ensureSystemHeads(societyId: String) {
-        val existing = getHeadsDirect(societyId).mapNotNull { it.systemKey }.toSet()
-        SystemHeadSeeds.createForSociety(societyId).forEach { seedHead ->
-            if (seedHead.systemKey !in existing) {
-                saveHead(seedHead)
+        dbTransaction {
+            val existing = getHeadsDirect(societyId).mapNotNull { it.systemKey }.toSet()
+            SystemHeadSeeds.createForSociety(societyId).forEach { seedHead ->
+                if (seedHead.systemKey !in existing) {
+                    saveHeadSync(seedHead)
+                }
             }
         }
     }
@@ -436,19 +542,20 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
 
     // ── Years ─────────────────────────────────────────────────────────────────
 
-    override fun observeYears(societyId: String): Flow<List<AuditYear>> = flow {
-        emit(getYears(societyId))
-        _trigger.collect { emit(getYears(societyId)) }
-    }
+    override fun observeYears(societyId: String): Flow<List<AuditYear>> = observeQuery { getYearsSync(societyId) }
 
-    override suspend fun getYear(yearId: String): AuditYear? {
+    override suspend fun getYear(yearId: String): AuditYear? = dbRead { getYearSync(yearId) }
+
+    private fun getYearSync(yearId: String): AuditYear? {
         conn.prepareStatement("SELECT * FROM audit_years WHERE id=?").use { ps ->
             ps.setString(1, yearId)
             ps.executeQuery().use { rs -> return if (rs.next()) rs.toYear() else null }
         }
     }
 
-    override suspend fun getYears(societyId: String): List<AuditYear> {
+    override suspend fun getYears(societyId: String): List<AuditYear> = dbRead { getYearsSync(societyId) }
+
+    private fun getYearsSync(societyId: String): List<AuditYear> {
         conn.prepareStatement("SELECT * FROM audit_years WHERE societyId=? ORDER BY startDateIso").use { ps ->
             ps.setString(1, societyId)
             ps.executeQuery().use { rs ->
@@ -460,18 +567,22 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
     }
 
     override suspend fun insertYear(year: AuditYear) {
-        conn.prepareStatement("SELECT id FROM audit_years WHERE societyId=? AND label=? AND id!=?").use { check ->
-            check.setString(1, year.societyId)
-            check.setString(2, year.label)
-            check.setString(3, year.id)
-            if (check.executeQuery().next()) throw DuplicateAuditYearException(year.label)
+        dbWrite {
+            conn.prepareStatement("SELECT id FROM audit_years WHERE societyId=? AND label=? AND id!=?").use { check ->
+                check.setString(1, year.societyId)
+                check.setString(2, year.label)
+                check.setString(3, year.id)
+                if (check.executeQuery().next()) throw DuplicateAuditYearException(year.label)
+            }
+            upsertYearSync(year)
         }
-        upsertYear(year)
     }
 
-    override suspend fun updateYear(year: AuditYear) = upsertYear(year)
+    override suspend fun updateYear(year: AuditYear) {
+        dbWrite { upsertYearSync(year) }
+    }
 
-    private fun upsertYear(year: AuditYear) {
+    private fun upsertYearSync(year: AuditYear) {
         conn.prepareStatement("""
             INSERT OR REPLACE INTO audit_years(id,societyId,label,startDateIso,endDateIso,status,
             carriedForwardFromYearId,sch6BaseOverridePaise,assumptionsJson,createdAtEpochMs,updatedAtEpochMs)
@@ -490,12 +601,12 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(11, year.updatedAtEpochMs)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteYear(yearId: String) {
-        conn.prepareStatement("DELETE FROM audit_years WHERE id=?").use { it.setString(1, yearId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM audit_years WHERE id=?").use { it.setString(1, yearId); it.executeUpdate() }
+        }
     }
 
     private fun java.sql.ResultSet.toYear(): AuditYear {
@@ -520,16 +631,16 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
 
     // ── AuditInput ────────────────────────────────────────────────────────────
 
-    override suspend fun getAuditInput(yearId: String): AuditInput? {
-        val year = getYear(yearId) ?: return null
-        val society = getSociety(year.societyId) ?: return null
-        return buildInput(year, society)
+    override suspend fun getAuditInput(yearId: String): AuditInput? = dbRead { getAuditInputSync(yearId) }
+
+    private fun getAuditInputSync(yearId: String): AuditInput? {
+        auditInputCache[yearId]?.let { return it }
+        val year = getYearSync(yearId) ?: return null
+        val society = getSocietySync(year.societyId) ?: return null
+        return buildInput(year, society).also { auditInputCache[yearId] = it }
     }
 
-    override fun observeAuditInput(yearId: String): Flow<AuditInput?> = flow {
-        emit(getAuditInput(yearId))
-        _trigger.collect { emit(getAuditInput(yearId)) }
-    }
+    override fun observeAuditInput(yearId: String): Flow<AuditInput?> = observeQuery { getAuditInputSync(yearId) }
 
     private fun buildInput(year: AuditYear, society: Society): AuditInput {
         fun <T> query(sql: String, vararg params: String, mapper: java.sql.ResultSet.() -> T): List<T> {
@@ -732,6 +843,10 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
     // ── Data saves ────────────────────────────────────────────────────────────
 
     override suspend fun saveMilkPurchase(yearId: String, purchase: MilkPurchase) {
+        dbWrite { saveMilkPurchaseSync(yearId, purchase) }
+    }
+
+    private fun saveMilkPurchaseSync(yearId: String, purchase: MilkPurchase) {
         conn.prepareStatement("INSERT OR REPLACE INTO milk_purchases VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, purchase.id)
             ps.setString(2, yearId)
@@ -741,10 +856,13 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(6, purchase.amount.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveMilkSale(yearId: String, sale: MilkSale) {
+        dbWrite { saveMilkSaleSync(yearId, sale) }
+    }
+
+    private fun saveMilkSaleSync(yearId: String, sale: MilkSale) {
         conn.prepareStatement("INSERT OR REPLACE INTO milk_sales VALUES(?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, sale.id)
             ps.setString(2, yearId)
@@ -756,10 +874,13 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(8, sale.amount.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveDayBookEntry(yearId: String, entry: DayBookEntry) {
+        dbWrite { saveDayBookEntrySync(yearId, entry) }
+    }
+
+    private fun saveDayBookEntrySync(yearId: String, entry: DayBookEntry) {
         conn.prepareStatement("INSERT OR REPLACE INTO day_book_entries VALUES(?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, entry.id)
             ps.setString(2, yearId)
@@ -772,15 +893,19 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setString(9, entry.note)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteDayBookEntry(entryId: String) {
-        conn.prepareStatement("DELETE FROM day_book_entries WHERE id=?").use { it.setString(1, entryId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM day_book_entries WHERE id=?").use { it.setString(1, entryId); it.executeUpdate() }
+        }
     }
 
     override suspend fun saveBankEntry(yearId: String, entry: BankEntry) {
+        dbWrite { saveBankEntrySync(yearId, entry) }
+    }
+
+    private fun saveBankEntrySync(yearId: String, entry: BankEntry) {
         conn.prepareStatement("INSERT OR REPLACE INTO bank_entries VALUES(?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, entry.id)
             ps.setString(2, yearId)
@@ -793,15 +918,19 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setString(9, entry.note)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteBankEntry(entryId: String) {
-        conn.prepareStatement("DELETE FROM bank_entries WHERE id=?").use { it.setString(1, entryId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM bank_entries WHERE id=?").use { it.setString(1, entryId); it.executeUpdate() }
+        }
     }
 
     override suspend fun saveUnionLine(yearId: String, line: UnionLine) {
+        dbWrite { saveUnionLineSync(yearId, line) }
+    }
+
+    private fun saveUnionLineSync(yearId: String, line: UnionLine) {
         conn.prepareStatement("INSERT OR REPLACE INTO union_lines VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, line.id)
             ps.setString(2, yearId)
@@ -819,20 +948,26 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setString(14, line.customTargetColumn?.name)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveUnionConfig(yearId: String, config: Map<String, String>) {
+        dbWrite { saveUnionConfigSync(yearId, config) }
+    }
+
+    private fun saveUnionConfigSync(yearId: String, config: Map<String, String>) {
         val due = config["unionPendingDuePaise"]?.toLongOrNull() ?: 0L
         conn.prepareStatement("INSERT OR REPLACE INTO union_calc_config VALUES(?,?)").use { ps ->
             ps.setString(1, yearId)
             ps.setLong(2, due)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveScheduleInput(yearId: String, input: ScheduleInput) {
+        dbWrite { saveScheduleInputSync(yearId, input) }
+    }
+
+    private fun saveScheduleInputSync(yearId: String, input: ScheduleInput) {
         conn.prepareStatement("INSERT OR REPLACE INTO schedule_inputs VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, input.id)
             ps.setString(2, yearId)
@@ -842,10 +977,13 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(6, input.amount.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveSchedule6Row(yearId: String, row: Schedule6Row) {
+        dbWrite { saveSchedule6RowSync(yearId, row) }
+    }
+
+    private fun saveSchedule6RowSync(yearId: String, row: Schedule6Row) {
         conn.prepareStatement("INSERT OR REPLACE INTO schedule6_rows VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, row.id)
             ps.setString(2, yearId)
@@ -855,15 +993,19 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setString(6, row.headType.name)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteSchedule6Row(rowId: String) {
-        conn.prepareStatement("DELETE FROM schedule6_rows WHERE id=?").use { it.setString(1, rowId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM schedule6_rows WHERE id=?").use { it.setString(1, rowId); it.executeUpdate() }
+        }
     }
 
     override suspend fun saveStockItem(yearId: String, item: StockItem) {
+        dbWrite { saveStockItemSync(yearId, item) }
+    }
+
+    private fun saveStockItemSync(yearId: String, item: StockItem) {
         conn.prepareStatement("INSERT OR REPLACE INTO stock_items VALUES(?,?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, item.id)
             ps.setString(2, yearId)
@@ -877,15 +1019,19 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setInt(10, if (item.isOpening) 1 else 0)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteStockItem(itemId: String) {
-        conn.prepareStatement("DELETE FROM stock_items WHERE id=?").use { it.setString(1, itemId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM stock_items WHERE id=?").use { it.setString(1, itemId); it.executeUpdate() }
+        }
     }
 
     override suspend fun saveFixedDeposit(yearId: String, fd: FixedDeposit) {
+        dbWrite { saveFixedDepositSync(yearId, fd) }
+    }
+
+    private fun saveFixedDepositSync(yearId: String, fd: FixedDeposit) {
         conn.prepareStatement("INSERT OR REPLACE INTO fixed_deposits VALUES(?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, fd.id)
             ps.setString(2, yearId)
@@ -897,15 +1043,19 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(8, fd.matured.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteFixedDeposit(fdId: String) {
-        conn.prepareStatement("DELETE FROM fixed_deposits WHERE id=?").use { it.setString(1, fdId); it.executeUpdate() }
-        notifyChange()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM fixed_deposits WHERE id=?").use { it.setString(1, fdId); it.executeUpdate() }
+        }
     }
 
     override suspend fun saveManualAdjustments(yearId: String, adj: ManualAdjustments) {
+        dbWrite { saveManualAdjustmentsSync(yearId, adj) }
+    }
+
+    private fun saveManualAdjustmentsSync(yearId: String, adj: ManualAdjustments) {
         conn.prepareStatement("INSERT OR REPLACE INTO manual_adjustments VALUES(?,?,?,?)").use { ps ->
             ps.setString(1, yearId)
             ps.setLong(2, adj.depreciation.paise)
@@ -913,10 +1063,13 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(4, adj.otherLiabilities.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun saveOpeningBalance(yearId: String, ob: OpeningBalance) {
+        dbWrite { saveOpeningBalanceSync(yearId, ob) }
+    }
+
+    private fun saveOpeningBalanceSync(yearId: String, ob: OpeningBalance) {
         conn.prepareStatement("INSERT OR REPLACE INTO opening_balances VALUES(?,?,?,?,?)").use { ps ->
             ps.setString(1, ob.id)
             ps.setString(2, yearId)
@@ -925,10 +1078,13 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(5, ob.amount.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun savePriorYearLine(yearId: String, line: PriorYearStatementLine) {
+        dbWrite { savePriorYearLineSync(yearId, line) }
+    }
+
+    private fun savePriorYearLineSync(yearId: String, line: PriorYearStatementLine) {
         conn.prepareStatement("INSERT OR REPLACE INTO prior_year_lines VALUES(?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, line.id)
             ps.setString(2, yearId)
@@ -941,19 +1097,23 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(9, line.amount.paise)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     override suspend fun deleteOpeningBalance(headId: String, yearId: String) {
-        conn.prepareStatement("DELETE FROM opening_balances WHERE headId=? AND yearId=?").use { ps ->
-            ps.setString(1, headId)
-            ps.setString(2, yearId)
-            ps.executeUpdate()
+        dbWrite {
+            conn.prepareStatement("DELETE FROM opening_balances WHERE headId=? AND yearId=?").use { ps ->
+                ps.setString(1, headId)
+                ps.setString(2, yearId)
+                ps.executeUpdate()
+            }
         }
-        notifyChange()
     }
 
     override suspend fun saveConfirmation(yearId: String, conf: ValidationConfirmation) {
+        dbWrite { saveConfirmationSync(yearId, conf) }
+    }
+
+    private fun saveConfirmationSync(yearId: String, conf: ValidationConfirmation) {
         conn.prepareStatement("INSERT OR REPLACE INTO validation_confirmations VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, conf.id)
             ps.setString(2, yearId)
@@ -963,46 +1123,51 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setLong(6, conf.confirmedAtEpochMs)
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     // ── Settings ──────────────────────────────────────────────────────────────
 
-    override fun observeSettings(defaultLanguage: AppLanguage): Flow<AppSettings> = flow {
-        emit(getOrCreateSettings(defaultLanguage))
-        _trigger.collect { emit(getOrCreateSettings(defaultLanguage)) }
-    }
+    override fun observeSettings(defaultLanguage: AppLanguage): Flow<AppSettings> = _changeVersion.map {
+        getOrCreateSettings(defaultLanguage)
+    }.distinctUntilChanged()
 
     override suspend fun getOrCreateSettings(defaultLanguage: AppLanguage): AppSettings {
+        val existing = dbRead { readSettingsOrNullSync() }
+        if (existing != null) return existing
+        val initial = AppSettings(appLanguage = defaultLanguage)
+        saveSettings(initial)
+        return initial
+    }
+
+    private fun readSettingsOrNullSync(): AppSettings? {
         conn.createStatement().executeQuery("SELECT * FROM app_settings WHERE id=1").use { rs ->
-            return if (rs.next()) {
-                val assumStr = rs.getString("defaultAssumptionsJson").takeIf { !it.isNullOrBlank() } ?: "{}"
-                AppSettings(
-                    appLanguage = AppLanguage.fromTagOrDefault(rs.getString("appLanguageTag")),
-                    reportLanguage = AppLanguage.fromTagOrDefault(rs.getString("reportLanguageTag")),
-                    showTamilNumerals = rs.getInt("showTamilNumerals") != 0,
-                    currencyStyle = runCatching { CurrencyStyle.valueOf(rs.getString("currencyStyle")) }
-                        .getOrDefault(CurrencyStyle.SYMBOL),
-                    negativeStyle = runCatching { NegativeStyle.valueOf(rs.getString("negativeStyle")) }
-                        .getOrDefault(NegativeStyle.BRACKETS),
-                    hasCompletedLanguageOnboarding = rs.getInt("hasCompletedLanguageOnboarding") != 0,
-                    appLockEnabled = rs.getInt("appLockEnabled") != 0,
-                    biometricEnabled = rs.getInt("biometricEnabled") != 0,
-                    lockTimeoutSeconds = rs.getInt("lockTimeoutSeconds"),
-                    hideInRecents = rs.getInt("hideInRecents") != 0,
-                    hideInRecentsUserSet = rs.getInt("hideInRecentsUserSet") != 0,
-                    defaultAssumptions = runCatching { json.decodeFromString<AccountingAssumptions>(assumStr) }
-                        .getOrDefault(AccountingAssumptions()),
-                )
-            } else {
-                val initial = AppSettings(appLanguage = defaultLanguage)
-                saveSettings(initial)
-                initial
-            }
+            if (!rs.next()) return null
+            val assumStr = rs.getString("defaultAssumptionsJson").takeIf { !it.isNullOrBlank() } ?: "{}"
+            return AppSettings(
+                appLanguage = AppLanguage.fromTagOrDefault(rs.getString("appLanguageTag")),
+                reportLanguage = AppLanguage.fromTagOrDefault(rs.getString("reportLanguageTag")),
+                showTamilNumerals = rs.getInt("showTamilNumerals") != 0,
+                currencyStyle = runCatching { CurrencyStyle.valueOf(rs.getString("currencyStyle")) }
+                    .getOrDefault(CurrencyStyle.SYMBOL),
+                negativeStyle = runCatching { NegativeStyle.valueOf(rs.getString("negativeStyle")) }
+                    .getOrDefault(NegativeStyle.BRACKETS),
+                hasCompletedLanguageOnboarding = rs.getInt("hasCompletedLanguageOnboarding") != 0,
+                appLockEnabled = rs.getInt("appLockEnabled") != 0,
+                biometricEnabled = rs.getInt("biometricEnabled") != 0,
+                lockTimeoutSeconds = rs.getInt("lockTimeoutSeconds"),
+                hideInRecents = rs.getInt("hideInRecents") != 0,
+                hideInRecentsUserSet = rs.getInt("hideInRecentsUserSet") != 0,
+                defaultAssumptions = runCatching { json.decodeFromString<AccountingAssumptions>(assumStr) }
+                    .getOrDefault(AccountingAssumptions()),
+            )
         }
     }
 
     override suspend fun saveSettings(settings: AppSettings) {
+        dbWrite { saveSettingsSync(settings) }
+    }
+
+    private fun saveSettingsSync(settings: AppSettings) {
         val existingPin = conn.createStatement().executeQuery("SELECT pinHash FROM app_settings WHERE id=1").use { rs ->
             if (rs.next()) rs.getString(1) else null
         }
@@ -1027,64 +1192,67 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             ps.setString(13, json.encodeToString(settings.defaultAssumptions))
             ps.executeUpdate()
         }
-        notifyChange()
     }
 
     // ── App Lock ──────────────────────────────────────────────────────────────
 
-    override suspend fun hasPinConfigured(): Boolean {
+    override suspend fun hasPinConfigured(): Boolean = dbRead { hasPinConfiguredSync() }
+
+    private fun hasPinConfiguredSync(): Boolean {
         conn.createStatement().executeQuery("SELECT pinHash FROM app_settings WHERE id=1").use { rs ->
             return rs.next() && !rs.getString(1).isNullOrBlank()
         }
     }
 
-    override fun observeHasPinConfigured(): Flow<Boolean> = flow {
-        emit(hasPinConfigured())
-        _trigger.collect { emit(hasPinConfigured()) }
-    }
+    override fun observeHasPinConfigured(): Flow<Boolean> = observeQuery { hasPinConfiguredSync() }
 
     override suspend fun setAppPin(pin: String) {
-        val hash = DesktopPinHasher.hashPin(pin)
+        val hash = withContext(computeDispatcher) { DesktopPinHasher.hashPin(pin) }
         val storedValue = if (WindowsDpapiProtector.isWindows()) {
-            val protected = WindowsDpapiProtector.protect(hash.toByteArray(Charsets.UTF_8))
+            val protected = withContext(ioDispatcher) { WindowsDpapiProtector.protect(hash.toByteArray(Charsets.UTF_8)) }
             "dpapi_v1$" + java.util.Base64.getEncoder().encodeToString(protected)
         } else {
             hash
         }
-        if (!conn.createStatement().executeQuery("SELECT id FROM app_settings WHERE id=1").next()) {
-            saveSettings(AppSettings())
+        dbWrite {
+            if (!conn.createStatement().executeQuery("SELECT id FROM app_settings WHERE id=1").next()) {
+                saveSettingsSync(AppSettings())
+            }
+            conn.prepareStatement("UPDATE app_settings SET pinHash=?, appLockEnabled=1 WHERE id=1").use { ps ->
+                ps.setString(1, storedValue)
+                ps.executeUpdate()
+            }
         }
-        conn.prepareStatement("UPDATE app_settings SET pinHash=?, appLockEnabled=1 WHERE id=1").use { ps ->
-            ps.setString(1, storedValue)
-            ps.executeUpdate()
-        }
-        notifyChange()
     }
 
     override suspend fun verifyAppPin(pin: String): Boolean {
-        val stored = conn.createStatement().executeQuery("SELECT pinHash FROM app_settings WHERE id=1").use { rs ->
-            if (rs.next()) rs.getString(1) else null
+        val stored = dbRead {
+            conn.createStatement().executeQuery("SELECT pinHash FROM app_settings WHERE id=1").use { rs ->
+                if (rs.next()) rs.getString(1) else null
+            }
         } ?: return false
         val pbkdf2 = if (stored.startsWith("dpapi_v1$")) {
             val raw = java.util.Base64.getDecoder().decode(stored.removePrefix("dpapi_v1$"))
-            WindowsDpapiProtector.unprotect(raw).toString(Charsets.UTF_8)
+            withContext(ioDispatcher) { WindowsDpapiProtector.unprotect(raw).toString(Charsets.UTF_8) }
         } else {
             stored
         }
-        return DesktopPinHasher.verifyPin(pin, pbkdf2)
+        return withContext(computeDispatcher) { DesktopPinHasher.verifyPin(pin, pbkdf2) }
     }
 
     override suspend fun clearAppPin() {
-        conn.createStatement().executeUpdate("UPDATE app_settings SET pinHash=NULL, appLockEnabled=0 WHERE id=1")
-        notifyChange()
+        dbWrite {
+            conn.createStatement().executeUpdate("UPDATE app_settings SET pinHash=NULL, appLockEnabled=0 WHERE id=1")
+        }
     }
 
     // ── Backup (.msar) ────────────────────────────────────────────────────────
 
     override suspend fun exportMsar(destPath: String, password: String?): Result<Unit> = runCatching {
-        val years = querySocieties().flatMap { getYears(it.id) }
-        val latest = years.maxByOrNull { it.updatedAtEpochMs }
-            ?: error("No audit year available to export.")
+        val latest = dbRead {
+            querySocieties().flatMap { getYearsSync(it.id) }.maxByOrNull { it.updatedAtEpochMs }
+                ?: error("No audit year available to export.")
+        }
         exportYearMsar(latest.id, File(destPath), password)
     }
 
@@ -1098,52 +1266,66 @@ class DesktopSqliteStorage(dbPath: String) : AuditStoragePort {
             reportLanguageTag = settings.reportLanguage.tag,
             input = input,
         )
-        MsarDesktopCodec.writeToFile(destFile, bundle, password)
+        withContext(ioDispatcher) {
+            MsarDesktopCodec.writeToFile(destFile, bundle, password)
+        }
         return bundle
     }
 
     override suspend fun importMsar(srcPath: String, password: String?): Result<Unit> = runCatching {
-        val bundle = MsarDesktopCodec.readFromFile(File(srcPath), password)
+        val bundle = withContext(ioDispatcher) {
+            MsarDesktopCodec.readFromFile(File(srcPath), password)
+        }
         importBundle(bundle)
     }
 
     suspend fun importBundle(bundle: PortableAuditBundle) {
         val input = bundle.input
-        saveSociety(input.society)
-        input.heads.forEach { saveHead(it) }
-        upsertYear(input.year)
-        input.scheduleRowConfigs.forEach { cfg ->
+        dbTransaction {
+            auditInputCache.clear()
+            saveSocietySync(input.society)
+            input.heads.forEach { saveHeadSync(it) }
+            upsertYearSync(input.year)
             conn.prepareStatement("INSERT OR REPLACE INTO schedule_row_configs VALUES(?,?,?,?,?)").use { ps ->
-                ps.setString(1, input.year.id)
-                ps.setString(2, cfg.schedule.name)
-                ps.setString(3, cfg.headId)
-                ps.setString(4, cfg.lfNumber)
-                ps.setInt(5, cfg.displayOrder)
-                ps.executeUpdate()
+                input.scheduleRowConfigs.forEach { cfg ->
+                    ps.setString(1, input.year.id)
+                    ps.setString(2, cfg.schedule.name)
+                    ps.setString(3, cfg.headId)
+                    ps.setString(4, cfg.lfNumber)
+                    ps.setInt(5, cfg.displayOrder)
+                    ps.addBatch()
+                }
+                ps.executeBatch()
+            }
+            input.openingBalances.forEach { saveOpeningBalanceSync(input.year.id, it) }
+            input.priorYearStatements.forEach { savePriorYearLineSync(input.year.id, it) }
+            input.milkPurchases.forEach { saveMilkPurchaseSync(input.year.id, it) }
+            input.milkSales.forEach { saveMilkSaleSync(input.year.id, it) }
+            input.dayBookEntries.forEach { saveDayBookEntrySync(input.year.id, it) }
+            input.bankEntries.forEach { saveBankEntrySync(input.year.id, it) }
+            saveUnionConfigSync(input.year.id, mapOf("unionPendingDuePaise" to input.unionPendingDue.paise.toString()))
+            input.unionLines.forEach { saveUnionLineSync(input.year.id, it) }
+            input.scheduleInputs.forEach { saveScheduleInputSync(input.year.id, it) }
+            input.schedule6Rows.forEach { saveSchedule6RowSync(input.year.id, it) }
+            input.stockItems.forEach { saveStockItemSync(input.year.id, it) }
+            input.fixedDeposits.forEach { saveFixedDepositSync(input.year.id, it) }
+            saveManualAdjustmentsSync(input.year.id, input.manualAdjustments)
+            input.confirmations.forEach { saveConfirmationSync(input.year.id, it) }
+        }
+    }
+
+    override suspend fun checkIntegrity(): Boolean = dbRead {
+        conn.createStatement().executeQuery("PRAGMA integrity_check").use { rs ->
+            rs.next() && rs.getString(1).equals("ok", ignoreCase = true)
+        }
+    }
+
+    fun close() {
+        dbLock.withLock {
+            if (closed.compareAndSet(false, true)) {
+                auditInputCache.clear()
+                runCatching { if (!conn.isClosed) conn.close() }
             }
         }
-        input.openingBalances.forEach { saveOpeningBalance(input.year.id, it) }
-        input.priorYearStatements.forEach { savePriorYearLine(input.year.id, it) }
-        input.milkPurchases.forEach { saveMilkPurchase(input.year.id, it) }
-        input.milkSales.forEach { saveMilkSale(input.year.id, it) }
-        input.dayBookEntries.forEach { saveDayBookEntry(input.year.id, it) }
-        input.bankEntries.forEach { saveBankEntry(input.year.id, it) }
-        saveUnionConfig(input.year.id, mapOf("unionPendingDuePaise" to input.unionPendingDue.paise.toString()))
-        input.unionLines.forEach { saveUnionLine(input.year.id, it) }
-        input.scheduleInputs.forEach { saveScheduleInput(input.year.id, it) }
-        input.schedule6Rows.forEach { saveSchedule6Row(input.year.id, it) }
-        input.stockItems.forEach { saveStockItem(input.year.id, it) }
-        input.fixedDeposits.forEach { saveFixedDeposit(input.year.id, it) }
-        saveManualAdjustments(input.year.id, input.manualAdjustments)
-        input.confirmations.forEach { saveConfirmation(input.year.id, it) }
-        notifyChange()
     }
-
-    override suspend fun checkIntegrity(): Boolean {
-        conn.createStatement().executeQuery("PRAGMA integrity_check").use { rs ->
-            return rs.next() && rs.getString(1).equals("ok", ignoreCase = true)
-        }
-    }
-
-    fun close() { conn.close() }
 }

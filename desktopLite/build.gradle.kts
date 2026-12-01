@@ -39,7 +39,7 @@ tasks.register<Jar>("fatJar") {
     group = "distribution"
     description = "Assembles runnable fat JAR for Milk Audit Lite (WebView2)"
     archiveBaseName.set("milk-audit-lite")
-    archiveVersion.set("1.2.0")
+    archiveVersion.set("1.3.0")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes["Main-Class"] = "com.mpcs.audit.lite.LiteMainKt"

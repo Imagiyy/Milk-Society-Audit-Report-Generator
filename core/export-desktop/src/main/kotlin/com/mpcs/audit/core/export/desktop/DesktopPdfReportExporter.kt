@@ -8,6 +8,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -18,6 +19,59 @@ import javax.xml.transform.sax.SAXResult
  * Noto Sans Tamil + Noto Sans fonts) and [XlsxAuditReportWriter] (formula-live OOXML `.xlsx`).
  */
 object DesktopPdfReportExporter {
+
+    private data class CachedFopContext(
+        val fontDir: File,
+        val fopFactory: FopFactory,
+    )
+
+    private val fopContext: CachedFopContext by lazy {
+        val fontDir = Files.createTempDirectory("mpcs_desktop_fop_fonts").toFile()
+        Runtime.getRuntime().addShutdownHook(Thread { runCatching { fontDir.deleteRecursively() } })
+
+        fun stageFont(name: String): String {
+            val dest = File(fontDir, name)
+            dest.writeBytes(loadFontBytes(name))
+            return dest.toURI().toString()
+        }
+
+        val tamilRegUri = stageFont("noto_sans_tamil_regular.ttf")
+        val tamilBoldUri = stageFont("noto_sans_tamil_bold.ttf")
+        val latinRegUri = stageFont("noto_sans_regular.ttf")
+        val latinBoldUri = stageFont("noto_sans_bold.ttf")
+
+        val fopConfXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <fop version="1.0">
+              <strict-configuration>true</strict-configuration>
+              <complex-scripts disabled="false"/>
+              <renderers>
+                <renderer mime="application/pdf">
+                  <fonts>
+                    <font embed-url="$tamilRegUri" embedding-mode="subset">
+                      <font-triplet name="MpcsTamil" style="normal" weight="normal"/>
+                    </font>
+                    <font embed-url="$tamilBoldUri" embedding-mode="subset">
+                      <font-triplet name="MpcsTamil" style="normal" weight="bold"/>
+                    </font>
+                    <font embed-url="$latinRegUri" embedding-mode="subset">
+                      <font-triplet name="MpcsLatin" style="normal" weight="normal"/>
+                    </font>
+                    <font embed-url="$latinBoldUri" embedding-mode="subset">
+                      <font-triplet name="MpcsLatin" style="normal" weight="bold"/>
+                    </font>
+                  </fonts>
+                </renderer>
+              </renderers>
+            </fop>
+        """.trimIndent().trim()
+
+        val factory = FopFactory.newInstance(
+            fontDir.toURI(),
+            ByteArrayInputStream(fopConfXml.toByteArray(Charsets.UTF_8)),
+        )
+        CachedFopContext(fontDir = fontDir, fopFactory = factory)
+    }
 
     private fun loadFontBytes(name: String): ByteArray {
         val cl = DesktopPdfReportExporter::class.java.classLoader
@@ -56,70 +110,36 @@ object DesktopPdfReportExporter {
 
     fun exportPdf(doc: AuditReportDocument, outputPdf: File): File {
         outputPdf.parentFile?.mkdirs()
-        val fontDir = Files.createTempDirectory("mpcs_desktop_fop_fonts").toFile()
-        try {
-            fun stageFont(name: String): String {
-                val dest = File(fontDir, name)
-                dest.writeBytes(loadFontBytes(name))
-                return dest.toURI().toString()
-            }
-
-            val tamilRegUri = stageFont("noto_sans_tamil_regular.ttf")
-            val tamilBoldUri = stageFont("noto_sans_tamil_bold.ttf")
-            val latinRegUri = stageFont("noto_sans_regular.ttf")
-            val latinBoldUri = stageFont("noto_sans_bold.ttf")
-
-            val fopConfXml = """
-                <?xml version="1.0" encoding="UTF-8"?>
-                <fop version="1.0">
-                  <strict-configuration>true</strict-configuration>
-                  <complex-scripts disabled="false"/>
-                  <renderers>
-                    <renderer mime="application/pdf">
-                      <fonts>
-                        <font embed-url="$tamilRegUri" embedding-mode="subset">
-                          <font-triplet name="MpcsTamil" style="normal" weight="normal"/>
-                        </font>
-                        <font embed-url="$tamilBoldUri" embedding-mode="subset">
-                          <font-triplet name="MpcsTamil" style="normal" weight="bold"/>
-                        </font>
-                        <font embed-url="$latinRegUri" embedding-mode="subset">
-                          <font-triplet name="MpcsLatin" style="normal" weight="normal"/>
-                        </font>
-                        <font embed-url="$latinBoldUri" embedding-mode="subset">
-                          <font-triplet name="MpcsLatin" style="normal" weight="bold"/>
-                        </font>
-                      </fonts>
-                    </renderer>
-                  </renderers>
-                </fop>
-            """.trimIndent().trim()
-
-            val foXml = buildXslFoDocument(doc)
-            val fopFactory = FopFactory.newInstance(
-                fontDir.toURI(),
-                ByteArrayInputStream(fopConfXml.toByteArray(Charsets.UTF_8)),
-            )
-            val userAgent = fopFactory.newFOUserAgent().apply {
-                producer = "MPCS Audit Desktop (Apache FOP 2.10)"
-                title = "${doc.societyCode} - ${doc.societyName} (${doc.yearLabel})"
-            }
-
-            val foDocument = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = true
-            }.newDocumentBuilder().parse(ByteArrayInputStream(foXml.toByteArray(Charsets.UTF_8)))
-
-            val pdfBytes = ByteArrayOutputStream().use { out ->
-                val fop = fopFactory.newFop(MimeConstants.MIME_PDF, userAgent, out)
-                val transformer = TransformerFactory.newInstance().newTransformer()
-                transformer.transform(DOMSource(foDocument), SAXResult(fop.defaultHandler))
-                out.toByteArray()
-            }
-            outputPdf.writeBytes(pdfBytes)
-            return outputPdf
-        } finally {
-            fontDir.deleteRecursively()
+        val fopFactory = fopContext.fopFactory
+        val foXml = buildXslFoDocument(doc)
+        val userAgent = fopFactory.newFOUserAgent().apply {
+            producer = "MPCS Audit Desktop (Apache FOP 2.10)"
+            title = "${doc.societyCode} - ${doc.societyName} (${doc.yearLabel})"
         }
+
+        val dbf = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            setFeature("http://xml.org/sax/features/external-general-entities", false)
+            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            isXIncludeAware = false
+            isExpandEntityReferences = false
+        }
+        val foDocument = dbf.newDocumentBuilder().parse(ByteArrayInputStream(foXml.toByteArray(Charsets.UTF_8)))
+
+        val pdfBytes = ByteArrayOutputStream().use { out ->
+            val fop = fopFactory.newFop(MimeConstants.MIME_PDF, userAgent, out)
+            val tf = TransformerFactory.newInstance().apply {
+                setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "") }
+                runCatching { setAttribute("http://javax.xml.XMLConstants/property/accessExternalStylesheet", "") }
+            }
+            tf.newTransformer().transform(DOMSource(foDocument), SAXResult(fop.defaultHandler))
+            out.toByteArray()
+        }
+        outputPdf.writeBytes(pdfBytes)
+        return outputPdf
     }
 
     private fun buildXslFoDocument(doc: AuditReportDocument): String {

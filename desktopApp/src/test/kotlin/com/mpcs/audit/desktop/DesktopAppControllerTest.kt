@@ -27,12 +27,22 @@ class DesktopAppControllerTest {
     @Before
     fun setup() {
         dbFile = File.createTempFile("desktop_vm_", ".db")
-        storage = DesktopSqliteStorage(dbFile.absolutePath)
-        controller = DesktopAppController(storage, CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+        storage = DesktopSqliteStorage(
+            dbFile.absolutePath,
+            ioDispatcher = Dispatchers.Unconfined,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
+        controller = DesktopAppController(
+            storage,
+            CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            ioDispatcher = Dispatchers.Unconfined,
+            computeDispatcher = Dispatchers.Unconfined,
+        )
     }
 
     @After
     fun teardown() {
+        controller.shutdown()
         storage.close()
         dbFile.delete()
     }

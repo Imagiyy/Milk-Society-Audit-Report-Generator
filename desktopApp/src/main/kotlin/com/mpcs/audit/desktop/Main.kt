@@ -47,6 +47,7 @@ fun main() {
 
     Window(
         onCloseRequest = {
+            controller.shutdown()
             storage.close()
             exitApplication()
         },

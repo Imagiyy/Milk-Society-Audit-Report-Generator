@@ -857,7 +857,7 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         }
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(input.openingBalances) { ob ->
+                items(input.openingBalances, key = { it.id }) { ob ->
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(ob.kind.name, fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy)
                         Text(fmtMoney(ob.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
@@ -990,9 +990,10 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
             }
         }
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
             LazyColumn(modifier = Modifier.padding(16.dp)) {
                 items(input.dayBookEntries, key = { it.id }) { e ->
-                    val h = input.heads.firstOrNull { it.id == e.headId }
+                    val h = headsById[e.headId]
                     val hName = h?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: e.headId
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("${e.part.name} · ${e.category.name} · $hName ${if (e.note.isNotBlank()) "(${e.note})" else ""}", modifier = Modifier.weight(1f))
@@ -1156,6 +1157,7 @@ private fun UnionScreen(controller: DesktopAppController, state: DesktopUiState,
 private fun SchedulesScreen(controller: DesktopAppController, state: DesktopUiState, lang: AppLanguage) {
     val input = state.auditInput ?: return NoYearPrompt(lang)
     val res = state.auditResult ?: return NoYearPrompt(lang)
+    val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
     var selectedSch by remember { mutableStateOf(ScheduleId.SCH_1_TRADING_EXPENSES) }
     var newHeadName by remember { mutableStateOf("") }
     var inputHeadId by remember(selectedSch, input.heads) {
@@ -1184,7 +1186,7 @@ private fun SchedulesScreen(controller: DesktopAppController, state: DesktopUiSt
                     var expH by remember { mutableStateOf(false) }
                     Box {
                         OutlinedButton(onClick = { expH = true }) {
-                            Text(input.heads.firstOrNull { it.id == inputHeadId }?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: "Select Head")
+                            Text(headsById[inputHeadId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: "Select Head")
                         }
                         DropdownMenu(expanded = expH, onDismissRequest = { expH = false }) {
                             input.heads.filter { it.schedule == selectedSch }.forEach { h ->
@@ -1230,7 +1232,7 @@ private fun SchedulesScreen(controller: DesktopAppController, state: DesktopUiSt
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(modifier = Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(schRes.rows) { row ->
+                        items(schRes.rows, key = { "${selectedSch.name}:${it.headId}" }) { row ->
                             Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${row.slNo}. ${if (lang == AppLanguage.TA) row.labelTa else row.labelEn}", modifier = Modifier.weight(2f), style = MaterialTheme.typography.bodySmall)
                                 Text("A: ${fmtMoney(row.colA)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
@@ -1342,7 +1344,7 @@ private fun StatementSideColumn(title: String, rows: List<StatementLineResult>, 
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
         HorizontalDivider(color = DesktopPalette.BorderSoft, modifier = Modifier.padding(vertical = 6.dp))
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(rows) { r ->
+            items(rows, key = { "$title:${it.lineKey}" }) { r ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (lang == AppLanguage.TA) r.labelTa else r.labelEn, modifier = Modifier.weight(1.6f), style = MaterialTheme.typography.bodySmall)
                     Text(fmtMoney(r.priorAmount, showTamilNumerals = tamilNums), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = DesktopPalette.TextSecondary)
@@ -1364,7 +1366,7 @@ private fun StatementSideColumn(title: String, rows: List<StatementLineResult>, 
 private fun CheckCentreScreen(controller: DesktopAppController, state: DesktopUiState, lang: AppLanguage) {
     val res = state.auditResult ?: return NoYearPrompt(lang)
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
-        items(res.checkReport.items) { item ->
+        items(res.checkReport.items, key = { it.checkId }) { item ->
             val (bg, fg) = when (item.status) {
                 CheckStatus.PASS -> DesktopPalette.StatusPassBg to DesktopPalette.StatusPassGreen
                 CheckStatus.WARNING -> DesktopPalette.StatusWarnBg to DesktopPalette.StatusWarnAmber
