@@ -6,3 +6,4 @@ if ! command -v java >/dev/null 2>&1; then
   exit 1
 fi
 exec java -jar "$DIR/milk-audit-desktop-1.0.0.jar" "$@"
+

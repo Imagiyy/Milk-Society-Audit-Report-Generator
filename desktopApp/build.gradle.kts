@@ -47,7 +47,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Deb)
             packageName = "MilkSocietyAuditGenerator"
-            packageVersion = "1.0.0"
+            packageVersion = "1.2.0"
             description = "Tamil Nadu Milk Producers Co-operative Societies Audit Report Generator"
             vendor = "MPCS Audit"
             modules("java.sql", "java.desktop", "java.logging", "java.naming", "java.xml", "jdk.unsupported", "jdk.crypto.ec")
@@ -63,7 +63,7 @@ tasks.register<Jar>("fatJar") {
     group = "distribution"
     description = "Assembles a runnable fat JAR for Desktop (Windows/Linux/macOS with Java 17+)"
     archiveBaseName.set("milk-audit-desktop")
-    archiveVersion.set("1.0.0")
+    archiveVersion.set("1.2.0")
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes["Main-Class"] = "com.mpcs.audit.desktop.MainKt"
