@@ -30,3 +30,4 @@ signing.properties
 backups/
 exports/
 
+dist-releases/
