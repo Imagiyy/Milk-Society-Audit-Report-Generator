@@ -6,6 +6,9 @@ import com.mpcs.audit.core.export.ReportExportRequest
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.PortableAuditBundle
 import kotlinx.serialization.json.Json
+import org.apache.fop.events.Event
+import org.apache.fop.events.EventFormatter
+import org.apache.fop.events.EventListener
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.text.PDFTextStripper
 import org.junit.Test
@@ -50,14 +53,34 @@ class DesktopExportTest {
 
         val pdfFile = File.createTempFile("desktop_export_", ".pdf")
         val xlsxFile = File.createTempFile("desktop_export_", ".xlsx")
+        val overflowWarnings = mutableListOf<String>()
         try {
-            DesktopPdfReportExporter.exportPdf(req, pdfFile)
+            val doc = com.mpcs.audit.core.export.AuditReportDocumentBuilder.build(req)
+            DesktopPdfReportExporter.exportPdf(doc, pdfFile) { userAgent ->
+                userAgent.eventBroadcaster.addEventListener(
+                    EventListener { event: Event ->
+                        val msg = EventFormatter.format(event)
+                        if (msg.contains("overflow", ignoreCase = true) ||
+                            msg.contains("exceed the available area", ignoreCase = true)
+                        ) {
+                            overflowWarnings += msg
+                        }
+                    },
+                )
+            }
+            assertTrue(overflowWarnings.isEmpty(), "Expected zero FOP overflow warnings, got: $overflowWarnings")
             assertTrue(pdfFile.exists() && pdfFile.length() > 10_000)
 
             PDDocument.load(pdfFile).use { pdf ->
-                assertTrue(pdf.numberOfPages >= 2, "Expected multi-page full bundle PDF")
+                assertTrue(pdf.numberOfPages >= 4, "Expected multi-page portrait+landscape PDF")
                 val text = PDFTextStripper().getText(pdf)
                 assertTrue(text.contains(bundle.input.society.code), "Expected society code in PDF")
+                assertTrue(text.contains("Page 1 of ${pdf.numberOfPages}"), "Expected continuous page numbering across orientations")
+                assertTrue(text.contains("Page ${pdf.numberOfPages} of ${pdf.numberOfPages}"))
+                val firstSize = pdf.getPage(0).mediaBox
+                assertTrue(firstSize.height > firstSize.width, "Expected checks/union page 1 to be portrait")
+                val lastSize = pdf.getPage(pdf.numberOfPages - 1).mediaBox
+                assertTrue(lastSize.width > lastSize.height, "Expected schedule pages to be landscape for zero column overlap")
                 val embeddedFonts = pdf.pages.flatMap { page ->
                     page.resources.fontNames.mapNotNull { page.resources.getFont(it)?.name }
                 }
@@ -69,6 +92,51 @@ class DesktopExportTest {
         } finally {
             pdfFile.delete()
             xlsxFile.delete()
+        }
+    }
+
+    @Test
+    fun `export bilingual PDF with very long society names and large numbers produces zero FOP overflows`() {
+        val bundle = loadSampleBundle()
+        val longSoc = bundle.input.society.copy(
+            code = "TPD-9999",
+            nameEn = "Tiruppur District Primary Milk Producers Co-operative Society Ltd No. 9999\nBranch Perundurai",
+            nameTa = "திருப்பூர் மாவட்ட தொடக்க பால் உற்பத்தியாளர் கூட்டுறவு சங்கம் எண் 9999\nகிளை பெருந்துறை",
+        )
+        val stressedObs = bundle.input.openingBalances.map { ob ->
+            if (ob.kind == com.mpcs.audit.core.model.domain.OpeningKind.CASH_OB) {
+                ob.copy(amount = com.mpcs.audit.core.model.types.Money.ofRupees(12_34_56_789))
+            } else ob
+        }
+        val stressedInput = bundle.input.copy(society = longSoc, openingBalances = stressedObs)
+        val result = AuditEngine.compute(stressedInput)
+        val req = ReportExportRequest(
+            input = stressedInput,
+            result = result,
+            reportLanguage = AppLanguage.BILINGUAL,
+            allowDraftWhenFailingChecks = true,
+            scope = ExportScope.FullBundle,
+        )
+        val pdfFile = File.createTempFile("desktop_stress_", ".pdf")
+        val overflowWarnings = mutableListOf<String>()
+        try {
+            val doc = com.mpcs.audit.core.export.AuditReportDocumentBuilder.build(req)
+            DesktopPdfReportExporter.exportPdf(doc, pdfFile) { userAgent ->
+                userAgent.eventBroadcaster.addEventListener(
+                    EventListener { event: Event ->
+                        val msg = EventFormatter.format(event)
+                        if (msg.contains("overflow", ignoreCase = true) ||
+                            msg.contains("exceed the available area", ignoreCase = true)
+                        ) {
+                            overflowWarnings += msg
+                        }
+                    },
+                )
+            }
+            assertTrue(overflowWarnings.isEmpty(), "Expected zero FOP overflow warnings under stress, got: $overflowWarnings")
+            assertTrue(pdfFile.length() > 10_000)
+        } finally {
+            pdfFile.delete()
         }
     }
 }

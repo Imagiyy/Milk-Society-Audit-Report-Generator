@@ -49,7 +49,6 @@ object PdfAuditReportExporter {
     private const val LANDSCAPE_W = 842
     private const val LANDSCAPE_H = 595
     private const val MARGIN = 28f
-    private const val PAGE_BANNER_H = 44f
     private const val FOOTER_H = 22f
 
     private data class Fonts(
@@ -74,6 +73,7 @@ object PdfAuditReportExporter {
             val cells: List<String>,
             val colWidths: List<Float>,
             val alignments: List<Layout.Alignment>,
+            val fontSize: Float,
             val h: Float,
         ) : DrawElement(h)
 
@@ -83,6 +83,7 @@ object PdfAuditReportExporter {
             val alignments: List<Layout.Alignment>,
             val bgColor: Int,
             val bold: Boolean,
+            val fontSize: Float,
             val h: Float,
         ) : DrawElement(h)
 
@@ -94,6 +95,8 @@ object PdfAuditReportExporter {
         val width: Int,
         val height: Int,
         val sectionHeader: String,
+        val headerBarHeight: Float,
+        val footerHeight: Float,
         val elements: MutableList<DrawElement> = mutableListOf(),
     )
 
@@ -247,20 +250,46 @@ object PdfAuditReportExporter {
         var currentPage: PlannedPage? = null
         var yCursor = 0f
 
+        val topLeftTitle = "${doc.societyCode} – ${doc.societyName.replace("\n", " · ")} (${doc.yearLabel})"
+        val footerPageSample = when (doc.language) {
+            AppLanguage.TA -> "பக்கம் 999 / 999"
+            AppLanguage.EN -> "Page 999 of 999"
+            AppLanguage.BILINGUAL -> "பக்கம் 999 / 999  |  Page 999 of 999"
+        }
+
+        fun measureHeaderBarHeight(width: Int, sectionTitle: String): Float {
+            val contentW = width - MARGIN * 2f
+            val topRightTitle = "${sectionTitle.replace("\n", " / ")}  [${if (doc.mode == ExportMode.DRAFT) "DRAFT" else "FINAL"}]"
+            val leftH = helper.buildLayout(topLeftTitle, (contentW * 0.62f - 10f).coerceAtLeast(40f), 9.5f, bold = true, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_NORMAL).height.toFloat()
+            val rightH = helper.buildLayout(topRightTitle, (contentW * 0.35f - 8f).coerceAtLeast(40f), 8.5f, bold = false, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_OPPOSITE).height.toFloat()
+            return maxOf(34f, maxOf(leftH, rightH) + 14f)
+        }
+
+        fun measureFooterHeight(width: Int): Float {
+            val contentW = width - MARGIN * 2f
+            val leftH = helper.buildLayout(doc.periodLabel, (contentW * 0.48f).coerceAtLeast(40f), 8f, bold = false, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_NORMAL).height.toFloat()
+            val rightH = helper.buildLayout(footerPageSample, (contentW * 0.50f).coerceAtLeast(40f), 8f, bold = true, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_OPPOSITE).height.toFloat()
+            return maxOf(FOOTER_H, maxOf(leftH, rightH) + 8f)
+        }
+
         fun startPage(width: Int, height: Int, sectionTitle: String): PlannedPage {
+            val headerH = measureHeaderBarHeight(width, sectionTitle)
+            val footerH = measureFooterHeight(width)
             val next = PlannedPage(
                 pageNumber = pages.size + 1,
                 width = width,
                 height = height,
-                sectionHeader = sectionTitle,
+                sectionHeader = sectionTitle.replace("\n", " / "),
+                headerBarHeight = headerH,
+                footerHeight = footerH,
             )
             pages.add(next)
             currentPage = next
-            yCursor = MARGIN + PAGE_BANNER_H
+            yCursor = MARGIN + headerH + 8f
             return next
         }
 
-        fun maxY(p: PlannedPage) = p.height - MARGIN - FOOTER_H
+        fun maxY(p: PlannedPage) = p.height - MARGIN - p.footerHeight
 
         fun ensureSpace(
             needed: Float,
@@ -295,10 +324,12 @@ object PdfAuditReportExporter {
             fontSize: Float = 8.5f,
         ) {
             val headerH = helper.measureRowHeight(headerCells, colWidths, alignments, fontSize, bold = true, vPad = 6f)
-            val headerElem = DrawElement.TableHeaderRow(headerCells, colWidths, alignments, headerH)
+            val headerElem = DrawElement.TableHeaderRow(headerCells, colWidths, alignments, fontSize, headerH)
 
             if (subTitle != null) {
-                val headElem = DrawElement.SectionHeading(subTitle, 20f)
+                val contentW = pageW - MARGIN * 2f
+                val subLayout = helper.buildLayout(subTitle, contentW, 10.5f, bold = true, color = DARK_BLUE_HEADER_HEX, alignment = Layout.Alignment.ALIGN_NORMAL)
+                val headElem = DrawElement.SectionHeading(subTitle, maxOf(22f, subLayout.height.toFloat() + 8f))
                 val p = ensureSpace(headElem.h + headerH + 22f, pageW, pageH, sectionTitle)
                 p.elements.add(headElem)
                 yCursor += headElem.h
@@ -325,6 +356,7 @@ object PdfAuditReportExporter {
                         alignments = alignments,
                         bgColor = bg,
                         bold = isTotal,
+                        fontSize = fontSize,
                         h = rowH,
                     ),
                 )
@@ -344,7 +376,10 @@ object PdfAuditReportExporter {
 
         fun addBannerToCurrentPage() {
             val page = currentPage ?: return
-            val bannerElem = DrawElement.Banner(doc.bannerText, bannerBg, bannerFg, 26f)
+            val contentW = page.width - MARGIN * 2f
+            val bannerLayout = helper.buildLayout(doc.bannerText, (contentW - 12f).coerceAtLeast(40f), 9f, bold = true, color = bannerFg, alignment = Layout.Alignment.ALIGN_NORMAL)
+            val bannerH = maxOf(26f, bannerLayout.height.toFloat() + 10f)
+            val bannerElem = DrawElement.Banner(doc.bannerText, bannerBg, bannerFg, bannerH)
             page.elements.add(bannerElem)
             yCursor += bannerElem.h + 6f
         }
@@ -362,7 +397,7 @@ object PdfAuditReportExporter {
                     AuditReportDocumentBuilder.label("Difference", "வேறுபாடு", lang, singleLine = true),
                     AuditReportDocumentBuilder.label("Message", "விவரம்", lang, singleLine = true),
                 ),
-                colWidths = listOf(portraitContentW * 0.30f, portraitContentW * 0.13f, portraitContentW * 0.18f, portraitContentW * 0.39f),
+                colWidths = listOf(portraitContentW * 0.28f, portraitContentW * 0.14f, portraitContentW * 0.20f, portraitContentW * 0.38f),
                 alignments = listOf(Layout.Alignment.ALIGN_NORMAL, Layout.Alignment.ALIGN_CENTER, Layout.Alignment.ALIGN_OPPOSITE, Layout.Alignment.ALIGN_NORMAL),
                 rows = doc.checkRows.map {
                     listOf(it.title, it.status.name, doc.fmt(it.difference), it.message) to false
@@ -602,49 +637,53 @@ object PdfAuditReportExporter {
             strokeWidth = 0.7f
         }
 
-        // Top Dark-Blue Report Header Bar on every page
+        // Top Dark-Blue Report Header Bar on every page (dynamically sized to prevent vertical overflow)
         val contentW = page.width - MARGIN * 2f
         fillPaint.color = DARK_BLUE_HEADER_HEX
-        canvas.drawRect(MARGIN, MARGIN, page.width - MARGIN, MARGIN + 34f, fillPaint)
+        canvas.drawRect(MARGIN, MARGIN, page.width - MARGIN, MARGIN + page.headerBarHeight, fillPaint)
 
         val topLeftTitle = "${doc.societyCode} – ${doc.societyName.replace("\n", " · ")} (${doc.yearLabel})"
         val topRightTitle = "${page.sectionHeader}  [${if (doc.mode == ExportMode.DRAFT) "DRAFT" else "FINAL"}]"
         captured.add(topLeftTitle)
         captured.add(topRightTitle)
 
+        val leftLayout = helper.buildLayout(topLeftTitle, (contentW * 0.62f - 10f).coerceAtLeast(40f), 9.5f, bold = true, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_NORMAL)
         drawTextInCanvas(
             canvas,
-            helper.buildLayout(topLeftTitle, contentW * 0.65f, 9.5f, bold = true, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_NORMAL),
+            leftLayout,
             MARGIN + 8f,
-            MARGIN + 8f,
+            MARGIN + ((page.headerBarHeight - leftLayout.height) / 2f).coerceAtLeast(4f),
         )
+        val rightLayout = helper.buildLayout(topRightTitle, (contentW * 0.35f - 8f).coerceAtLeast(40f), 8.5f, bold = false, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_OPPOSITE)
         drawTextInCanvas(
             canvas,
-            helper.buildLayout(topRightTitle, contentW * 0.33f, 8.5f, bold = false, color = Color.WHITE, alignment = Layout.Alignment.ALIGN_OPPOSITE),
-            MARGIN + contentW * 0.65f,
-            MARGIN + 10f,
+            rightLayout,
+            MARGIN + contentW * 0.63f,
+            MARGIN + ((page.headerBarHeight - rightLayout.height) / 2f).coerceAtLeast(4f),
         )
 
-        var y = MARGIN + PAGE_BANNER_H
+        var y = MARGIN + page.headerBarHeight + 8f
         for (elem in page.elements) {
             when (elem) {
                 is DrawElement.Banner -> {
                     fillPaint.color = elem.bgColor
                     canvas.drawRoundRect(RectF(MARGIN, y, page.width - MARGIN, y + elem.h), 4f, 4f, fillPaint)
+                    val bLayout = helper.buildLayout(elem.text, (contentW - 12f).coerceAtLeast(40f), 9f, bold = true, color = elem.textColor, alignment = Layout.Alignment.ALIGN_NORMAL)
                     drawTextInCanvas(
                         canvas,
-                        helper.buildLayout(elem.text, contentW - 12f, 9f, bold = true, color = elem.textColor, alignment = Layout.Alignment.ALIGN_NORMAL),
+                        bLayout,
                         MARGIN + 6f,
-                        y + 5f,
+                        y + ((elem.h - bLayout.height) / 2f).coerceAtLeast(3f),
                     )
                     captured.add(elem.text)
-                    y += elem.h
+                    y += elem.h + 6f
                 }
 
                 is DrawElement.SectionHeading -> {
+                    val sLayout = helper.buildLayout(elem.text, contentW, 10.5f, bold = true, color = DARK_BLUE_HEADER_HEX, alignment = Layout.Alignment.ALIGN_NORMAL)
                     drawTextInCanvas(
                         canvas,
-                        helper.buildLayout(elem.text, contentW, 10.5f, bold = true, color = DARK_BLUE_HEADER_HEX, alignment = Layout.Alignment.ALIGN_NORMAL),
+                        sLayout,
                         MARGIN,
                         y + 2f,
                     )
@@ -658,8 +697,8 @@ object PdfAuditReportExporter {
                     var x = MARGIN
                     elem.cells.forEachIndexed { idx, txt ->
                         val w = elem.colWidths[idx]
-                        val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), 8f, bold = true, color = Color.WHITE, alignment = elem.alignments[idx])
-                        drawTextInCanvas(canvas, layout, x + 4f, y + (elem.h - layout.height) / 2f)
+                        val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), elem.fontSize, bold = true, color = Color.WHITE, alignment = elem.alignments[idx])
+                        drawTextInCanvas(canvas, layout, x + 4f, y + ((elem.h - layout.height) / 2f).coerceAtLeast(2f))
                         x += w
                     }
                     captured.add(elem.cells.joinToString(" | "))
@@ -673,7 +712,10 @@ object PdfAuditReportExporter {
                     var x = MARGIN
                     elem.cells.forEachIndexed { idx, txt ->
                         val w = elem.colWidths[idx]
-                        val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), 8f, bold = elem.bold, color = TEXT_PRIMARY, alignment = elem.alignments[idx])
+                        if (idx > 0) {
+                            canvas.drawLine(x, y, x, y + elem.h, borderPaint)
+                        }
+                        val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), elem.fontSize, bold = elem.bold, color = TEXT_PRIMARY, alignment = elem.alignments[idx])
                         drawTextInCanvas(canvas, layout, x + 4f, y + 4f)
                         x += w
                     }
@@ -708,16 +750,16 @@ object PdfAuditReportExporter {
             AppLanguage.EN -> "Page ${page.pageNumber} of $totalPages"
             AppLanguage.BILINGUAL -> "பக்கம் ${page.pageNumber} / $totalPages  |  Page ${page.pageNumber} of $totalPages"
         }
-        val footerY = page.height - MARGIN - FOOTER_H + 4f
+        val footerY = page.height - MARGIN - page.footerHeight + 4f
         drawTextInCanvas(
             canvas,
-            helper.buildLayout(doc.periodLabel, contentW * 0.5f, 8f, bold = false, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_NORMAL),
+            helper.buildLayout(doc.periodLabel, (contentW * 0.48f).coerceAtLeast(40f), 8f, bold = false, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_NORMAL),
             MARGIN,
             footerY,
         )
         drawTextInCanvas(
             canvas,
-            helper.buildLayout(pageLabel, contentW * 0.5f, 8f, bold = true, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_OPPOSITE),
+            helper.buildLayout(pageLabel, (contentW * 0.50f).coerceAtLeast(40f), 8f, bold = true, color = TEXT_MUTED, alignment = Layout.Alignment.ALIGN_OPPOSITE),
             MARGIN + contentW * 0.5f,
             footerY,
         )
