@@ -52,7 +52,8 @@ class DesktopSqliteStorage(
     private val conn: Connection = run {
         Class.forName("org.sqlite.JDBC")
         if (dbPath != ":memory:") {
-            File(dbPath).parentFile?.mkdirs()
+            val dbFile = File(dbPath)
+            dbFile.parentFile?.let { DesktopFileSecurity.restrictDirectoryToOwner(it) }
         }
         DriverManager.getConnection("jdbc:sqlite:$dbPath").also { c ->
             c.createStatement().use { st ->
@@ -64,6 +65,11 @@ class DesktopSqliteStorage(
                 st.execute("PRAGMA busy_timeout = 5000")
             }
             applyMigrations(c)
+            if (dbPath != ":memory:") {
+                DesktopFileSecurity.restrictFileToOwner(File(dbPath))
+                DesktopFileSecurity.restrictFileToOwner(File("$dbPath-wal"))
+                DesktopFileSecurity.restrictFileToOwner(File("$dbPath-shm"))
+            }
         }
     }
 

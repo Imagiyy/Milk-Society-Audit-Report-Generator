@@ -3,6 +3,7 @@ package com.mpcs.audit.core.data.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.mpcs.audit.core.usecases.security.PinAttemptGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -221,9 +222,25 @@ object LockTimeoutEvaluator {
 class AppLockSessionState @Inject constructor() {
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
+    private val attemptGuard = PinAttemptGuard()
 
     var lastBackgroundElapsedMs: Long? = null
         private set
+
+    fun remainingLockoutSeconds(): Long = attemptGuard.remainingLockSeconds()
+
+    suspend fun verifyWithRateLimit(pin: String, verifier: suspend (String) -> Boolean): Long {
+        val waitSec = attemptGuard.remainingLockSeconds()
+        if (waitSec > 0L) return waitSec
+        return if (verifier(pin)) {
+            attemptGuard.recordSuccess()
+            unlock()
+            0L
+        } else {
+            val cooldown = attemptGuard.recordFailure()
+            if (cooldown > 0L) cooldown else -1L
+        }
+    }
 
     fun evaluateColdStart(appLockEnabled: Boolean, hasPin: Boolean) {
         if (appLockEnabled && hasPin) {

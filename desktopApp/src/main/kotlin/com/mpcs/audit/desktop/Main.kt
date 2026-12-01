@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.mpcs.audit.core.data.desktop.DesktopFileSecurity
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import kotlinx.coroutines.delay
 import java.awt.Dimension
@@ -19,7 +20,7 @@ private fun defaultDbPath(): String {
     } else {
         File(System.getProperty("user.home"), ".local/share/mpcs-audit")
     }
-    baseDir.mkdirs()
+    DesktopFileSecurity.restrictDirectoryToOwner(baseDir)
     return File(baseDir, "mpcs_audit.db").absolutePath
 }
 
@@ -64,6 +65,7 @@ fun main() {
                 state.isLocked -> DesktopAppLockScreen(
                     lang = state.settings.appLanguage,
                     onUnlock = { pin -> controller.unlockWithPin(pin) },
+                    lockoutSeconds = { controller.pinLockoutRemainingSeconds() },
                 )
                 else -> DesktopMainShell(controller = controller, state = state)
             }

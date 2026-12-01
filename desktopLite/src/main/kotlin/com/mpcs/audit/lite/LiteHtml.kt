@@ -103,7 +103,7 @@ internal fun liteHtmlPage(token: String): String = """
   </div>
   <div class="header-actions">
     <button class="btn-outline-light" onclick="toggleGuide()">How It Works / வழிகாட்டி</button>
-    <span class="badge">v1.2.0 · Offline Vault</span>
+    <span class="badge">v1.3.0 · Offline Vault</span>
   </div>
 </header>
 
@@ -222,6 +222,12 @@ internal fun liteHtmlPage(token: String): String = """
 
 <script>
 const TOK = "$token";
+if (window.history && window.location.search.includes('token=')) {
+  window.history.replaceState(null, '', '/');
+}
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function toggleGuide() {
   const el = document.getElementById('tour');
   el.style.display = (el.style.display === 'none') ? 'block' : 'none';
@@ -248,17 +254,17 @@ function showMsg(t, isErr) {
 }
 function render(s) {
   if (!s) return;
-  document.getElementById('socSel').innerHTML = s.societies.map(x => `<option value="${'$'}{x.id}" ${'$'}{x.id===s.selectedSocietyId?'selected':''}>${'$'}{x.code} - ${'$'}{x.nameEn}</option>`).join('');
-  document.getElementById('yrSel').innerHTML = s.years.map(x => `<option value="${'$'}{x.id}" ${'$'}{x.id===s.selectedYearId?'selected':''}>${'$'}{x.label} (${'$'}{x.status})</option>`).join('');
+  document.getElementById('socSel').innerHTML = s.societies.map(x => `<option value="${'$'}{esc(x.id)}" ${'$'}{x.id===s.selectedSocietyId?'selected':''}>${'$'}{esc(x.code)} - ${'$'}{esc(x.nameEn)}</option>`).join('');
+  document.getElementById('yrSel').innerHTML = s.years.map(x => `<option value="${'$'}{esc(x.id)}" ${'$'}{x.id===s.selectedYearId?'selected':''}>${'$'}{esc(x.label)} (${'$'}{esc(x.status)})</option>`).join('');
   document.getElementById('kpis').innerHTML = [
     ['R&C Receipts', s.rcReceiptsTotal], ['R&C Charges', s.rcChargesTotal],
     ['Gross Profit', s.grossProfit], ['Net Profit', s.netProfit],
     ['BS Assets', s.bsAssetsTotal], ['BS Liabilities', s.bsLiabilitiesTotal],
     ['Day Book / Bank entries', s.dayBookCount + ' / ' + s.bankCount]
-  ].map(([k,v]) => `<div class="kpi"><span>${'$'}{k}</span><b>${'$'}{v}</b></div>`).join('');
+  ].map(([k,v]) => `<div class="kpi"><span>${'$'}{esc(k)}</span><b>${'$'}{esc(v)}</b></div>`).join('');
   document.getElementById('checks').innerHTML = s.checks.map(c => {
     const cls = c.status==='PASS' ? 'pass' : (c.status==='WARNING' ? 'warn' : 'fail');
-    return `<div class="kpi"><span><b>${'$'}{c.id}</b> · ${'$'}{c.message}</span><span class="pill ${'$'}{cls}">${'$'}{c.status}</span></div>`;
+    return `<div class="kpi"><span><b>${'$'}{esc(c.id)}</b> · ${'$'}{esc(c.message)}</span><span class="pill ${'$'}{cls}">${'$'}{esc(c.status)}</span></div>`;
   }).join('');
 }
 async function refresh() { render(await api('/api/state')); }

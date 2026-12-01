@@ -6,7 +6,8 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.Socket
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -32,7 +33,7 @@ class LiteServerTest {
     }
 
     private fun post(path: String, body: String): Pair<Int, String> {
-        val conn = (URL("http://127.0.0.1:${server.port}$path").openConnection() as HttpURLConnection).apply {
+        val conn = (URI("http://127.0.0.1:${server.port}$path").toURL().openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             doOutput = true
             setRequestProperty("X-Lite-Token", "test-tok")
@@ -45,10 +46,10 @@ class LiteServerTest {
 
     @Test
     fun `rejects unauthorized requests and supports society year opening daybook bank flow`() {
-        val unauth = URL("http://127.0.0.1:${server.port}/api/state").openConnection() as HttpURLConnection
+        val unauth = URI("http://127.0.0.1:${server.port}/api/state").toURL().openConnection() as HttpURLConnection
         assertEquals(403, unauth.responseCode)
 
-        val (htmlCode, html) = (URL(server.appUrl).openConnection() as HttpURLConnection).let {
+        val (htmlCode, html) = (URI(server.appUrl).toURL().openConnection() as HttpURLConnection).let {
             it.responseCode to it.inputStream.bufferedReader().readText()
         }
         assertEquals(200, htmlCode)
@@ -64,5 +65,54 @@ class LiteServerTest {
         val (bkCode, bkBody) = post("/api/bank", "side=CREDIT&category=C_CASH_DEPOSIT&amount=250&note=dep")
         assertEquals(200, bkCode)
         assertTrue(bkBody.contains("\"dayBookCount\":1") && bkBody.contains("\"bankCount\":1"))
+
+        // Security assertions:
+        // 1. Mutating GET is rejected with 405 Method Not Allowed
+        val getPost = (URI("http://127.0.0.1:${server.port}/api/daybook").toURL().openConnection() as HttpURLConnection).apply {
+            setRequestProperty("X-Lite-Token", "test-tok")
+        }
+        assertEquals(405, getPost.responseCode)
+
+        // 2. HTML shell escapes interpolated data, strips token from URL bar, and sets strict security headers
+        assertTrue(html.contains("function esc(v)") && html.contains("history.replaceState"))
+        val rootConn = (URI(server.appUrl).toURL().openConnection() as HttpURLConnection)
+        assertEquals("nosniff", rootConn.getHeaderField("X-Content-Type-Options"))
+        assertEquals("DENY", rootConn.getHeaderField("X-Frame-Options"))
+        assertEquals("no-store", rootConn.getHeaderField("Cache-Control"))
+
+        // 3. Raw TCP socket sends real Origin and Host headers (HttpURLConnection strips restricted headers by default)
+        val crossOriginStatus = Socket("127.0.0.1", server.port).use { sock ->
+            val out = sock.getOutputStream()
+            val payload = "part=RECEIPT&category=R1B_DIRECT_INCOME_MISC&amount=1"
+            out.write(
+                (
+                    "POST /api/daybook HTTP/1.1\r\n" +
+                        "Host: 127.0.0.1:${server.port}\r\n" +
+                        "Origin: https://evil.example\r\n" +
+                        "X-Lite-Token: test-tok\r\n" +
+                        "Content-Length: ${payload.length}\r\n" +
+                        "Connection: close\r\n\r\n" +
+                        payload
+                    ).toByteArray(),
+            )
+            out.flush()
+            sock.getInputStream().bufferedReader().readLine().orEmpty()
+        }
+        assertTrue(crossOriginStatus.contains("403"), "Expected 403 for cross-origin POST, got: $crossOriginStatus")
+
+        val dnsRebindStatus = Socket("127.0.0.1", server.port).use { sock ->
+            val out = sock.getOutputStream()
+            out.write(
+                (
+                    "GET /api/state HTTP/1.1\r\n" +
+                        "Host: attacker.example:${server.port}\r\n" +
+                        "X-Lite-Token: test-tok\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(),
+            )
+            out.flush()
+            sock.getInputStream().bufferedReader().readLine().orEmpty()
+        }
+        assertTrue(dnsRebindStatus.contains("403"), "Expected 403 for spoofed Host header, got: $dnsRebindStatus")
     }
 }

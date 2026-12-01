@@ -1,5 +1,6 @@
 package com.mpcs.audit.lite
 
+import com.mpcs.audit.core.data.desktop.DesktopFileSecurity
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import java.awt.BorderLayout
 import java.awt.Desktop
@@ -18,7 +19,7 @@ private fun defaultAppDir(): File {
     } else {
         File(System.getProperty("user.home"), ".local/share/mpcs-audit")
     }
-    baseDir.mkdirs()
+    DesktopFileSecurity.restrictDirectoryToOwner(baseDir)
     return baseDir
 }
 

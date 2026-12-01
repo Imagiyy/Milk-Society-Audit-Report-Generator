@@ -1,11 +1,13 @@
 package com.mpcs.audit.lite
 
+import com.mpcs.audit.core.data.desktop.DesktopFileSecurity
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import com.mpcs.audit.core.engine.AuditEngine
 import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.ReportExportRequest
 import com.mpcs.audit.core.export.desktop.DesktopPdfReportExporter
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
+import com.mpcs.audit.core.model.backup.MsarArchiveSecurity
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.*
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
@@ -17,11 +19,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.URI
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.Executors
 
 @Serializable
 data class LiteStateDto(
@@ -44,9 +50,20 @@ data class LiteStateDto(
 @Serializable data class LiteYearDto(val id: String, val label: String, val status: String)
 @Serializable data class LiteCheckDto(val id: String, val status: String, val message: String)
 
+private data class CachedStateKey(
+    val societyId: String?,
+    val yearId: String?,
+    val mutationVersion: Long,
+)
+
 /**
- * Localhost-only WebView2 backend for Milk Audit Lite.
- * All accounting math runs in Kotlin [AuditEngine]; the WebView2 UI only renders JSON & sends form posts.
+ * Hardened localhost-only WebView2 backend for Milk Audit Lite.
+ *
+ * Security & performance guarantees:
+ * - Binds strictly to IPv4 loopback (`127.0.0.1`) with strict `Host`/`Origin` validation to block DNS rebinding & CSRF.
+ * - Constant-time bearer check requiring `X-Lite-Token` header on `/api/...` (`?token=` accepted only on initial `/` bootstrap).
+ * - Method enforcement (`POST` required for mutations), 256 KiB POST body limit, and canonical export path confinement.
+ * - Daemon thread pool (`4` workers) + memoized `(societyId, yearId, mutationVersion)` state JSON cache.
  */
 class LiteServer(
     private val storage: DesktopSqliteStorage,
@@ -55,21 +72,29 @@ class LiteServer(
 ) {
     private val rules = AuditRulesEngine(storage)
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
-    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
+    private val tokenBytes = token.toByteArray(Charsets.UTF_8)
+    private val executor = Executors.newFixedThreadPool(4) { runnable ->
+        Thread(runnable, "mpcs-lite-http").apply { isDaemon = true }
+    }
+    private val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0).apply {
+        executor = this@LiteServer.executor
+    }
 
     @Volatile var selectedSocietyId: String? = null
     @Volatile var selectedYearId: String? = null
+    @Volatile private var stateCache: Pair<CachedStateKey, String>? = null
 
     val port: Int get() = server.address.port
     val appUrl: String get() = "http://127.0.0.1:$port/?token=$token"
 
     init {
         server.createContext("/") { ex -> handleRoot(ex) }
-        server.createContext("/api/state") { ex -> handleApi(ex) { buildStateJson() } }
+        server.createContext("/api/state") { ex -> handleApiGet(ex) { buildStateJson() } }
         server.createContext("/api/select") { ex ->
             handlePost(ex) { params ->
                 params["societyId"]?.takeIf { it.isNotBlank() }?.let { selectedSocietyId = it; selectedYearId = null }
                 params["yearId"]?.takeIf { it.isNotBlank() }?.let { selectedYearId = it }
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -87,6 +112,7 @@ class LiteServer(
                 }
                 selectedSocietyId = soc.id
                 selectedYearId = null
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -109,6 +135,7 @@ class LiteServer(
                 )
                 runBlocking { storage.insertYear(yr) }
                 selectedYearId = yr.id
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -119,7 +146,7 @@ class LiteServer(
                 val part = DayBookPart.valueOf(params["part"] ?: "RECEIPT")
                 val cat = DayBookCategory.valueOf(params["category"] ?: "R1B_DIRECT_INCOME_MISC")
                 val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
-                val note = params["note"] ?: ""
+                val note = params["note"]?.take(200).orEmpty()
                 runBlocking {
                     rules.assertYearEditable(yrId)
                     val headId = storage.getHeads(socId).firstOrNull()?.id ?: "sys"
@@ -128,6 +155,7 @@ class LiteServer(
                         DayBookEntry(UUID.randomUUID().toString(), yrId, part, cat, headId, amount = amt, note = note),
                     )
                 }
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -143,6 +171,7 @@ class LiteServer(
                         OpeningBalance(UUID.randomUUID().toString(), yrId, kind, null, amt),
                     )
                 }
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -153,7 +182,7 @@ class LiteServer(
                 val side = BankSide.valueOf(params["side"] ?: "CREDIT")
                 val cat = BankCategory.valueOf(params["category"] ?: "C_UNION_BILL_PAYMENT")
                 val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
-                val note = params["note"] ?: ""
+                val note = params["note"]?.take(200).orEmpty()
                 runBlocking {
                     rules.assertYearEditable(yrId)
                     val headId = storage.getHeads(socId).firstOrNull()?.id ?: "sys"
@@ -162,6 +191,7 @@ class LiteServer(
                         BankEntry(UUID.randomUUID().toString(), yrId, side, cat, headId, amount = amt, note = note),
                     )
                 }
+                stateCache = null
                 buildStateJson()
             }
         }
@@ -169,26 +199,56 @@ class LiteServer(
             handlePost(ex) { params ->
                 val yrId = selectedYearId ?: error("Select a year first")
                 val kind = params["kind"] ?: "pdf"
-                val outDir = File(System.getProperty("user.home"), "MPCS_Lite_Exports").apply { mkdirs() }
+                val outDir = File(System.getProperty("user.home"), "MPCS_Lite_Exports")
+                DesktopFileSecurity.restrictDirectoryToOwner(outDir)
                 val input = runBlocking { storage.getAuditInput(yrId) } ?: error("Year not found")
+                val safeCode = MsarArchiveSecurity.sanitizeFileComponent(input.society.code, "MPCS")
+                val safeYear = MsarArchiveSecurity.sanitizeFileComponent(input.year.label, "audit")
                 val result = AuditEngine.compute(input)
-                val req = ReportExportRequest(input = input, result = result, reportLanguage = AppLanguage.BILINGUAL, allowDraftWhenFailingChecks = true, scope = ExportScope.FullBundle)
-                val outFile = when (kind) {
-                    "xlsx" -> DesktopPdfReportExporter.exportXlsx(req, File(outDir, "${input.society.code}_${input.year.label}.xlsx"))
-                    "msar" -> File(outDir, "${input.society.code}_${input.year.label}.msar").also { f ->
-                        runBlocking { storage.exportYearMsar(yrId, f, null) }
-                    }
-                    else -> DesktopPdfReportExporter.exportPdf(req, File(outDir, "${input.society.code}_${input.year.label}.pdf"))
+                val req = ReportExportRequest(
+                    input = input,
+                    result = result,
+                    reportLanguage = AppLanguage.BILINGUAL,
+                    allowDraftWhenFailingChecks = true,
+                    scope = ExportScope.FullBundle,
+                )
+                val ext = when (kind) {
+                    "xlsx" -> "xlsx"
+                    "msar" -> "msar"
+                    else -> "pdf"
                 }
-                """{"exported":"${outFile.absolutePath.replace("\\", "\\\\")}"}"""
+                val candidate = File(outDir, "${safeCode}_${safeYear}.$ext")
+                require(candidate.canonicalFile.toPath().startsWith(outDir.canonicalFile.toPath())) {
+                    "Invalid export path rejected"
+                }
+                val outFile = when (ext) {
+                    "xlsx" -> DesktopPdfReportExporter.exportXlsx(req, candidate)
+                    "msar" -> candidate.also { f -> runBlocking { storage.exportYearMsar(yrId, f, null) } }
+                    else -> DesktopPdfReportExporter.exportPdf(req, candidate)
+                }
+                DesktopFileSecurity.restrictFileToOwner(outFile)
+                json.encodeToString(mapOf("exported" to outFile.absolutePath))
             }
         }
     }
 
     fun start() = server.start()
-    fun stop() = server.stop(0)
+    fun stop() {
+        server.stop(0)
+        executor.shutdownNow()
+    }
 
     private fun buildStateJson(): String = runBlocking {
+        val currentVersion = storage.mutationVersion
+        val cached = stateCache
+        if (cached != null &&
+            cached.first.societyId == selectedSocietyId &&
+            cached.first.yearId == selectedYearId &&
+            cached.first.mutationVersion == currentVersion
+        ) {
+            return@runBlocking cached.second
+        }
+
         val socList = firstOrNullOrEmpty(storage)
         val activeSocId = selectedSocietyId?.takeIf { id -> socList.any { it.id == id } } ?: socList.firstOrNull()?.id
         selectedSocietyId = activeSocId
@@ -216,56 +276,123 @@ class LiteServer(
             dayBookCount = input?.dayBookEntries?.size ?: 0,
             bankCount = input?.bankEntries?.size ?: 0,
         )
-        json.encodeToString(dto)
+        val encoded = json.encodeToString(dto)
+        stateCache = CachedStateKey(activeSocId, activeYearId, storage.mutationVersion) to encoded
+        encoded
     }
 
-    private fun checkToken(ex: HttpExchange): Boolean {
+    private fun isAllowedHostAndOrigin(ex: HttpExchange): Boolean {
+        val hostHeader = ex.requestHeaders.getFirst("Host")?.lowercase()
+        val validHosts = setOf("127.0.0.1:$port", "localhost:$port", "[::1]:$port")
+        if (hostHeader != null && hostHeader !in validHosts) return false
+
+        val originHeader = ex.requestHeaders.getFirst("Origin") ?: return true
+        val parsed = runCatching { URI(originHeader) }.getOrNull() ?: return false
+        val host = parsed.host?.lowercase() ?: return false
+        val originPort = if (parsed.port == -1) 80 else parsed.port
+        return host in setOf("127.0.0.1", "localhost", "::1", "[::1]") && originPort == port
+    }
+
+    private fun constantTimeEquals(candidate: String?): Boolean {
+        if (candidate.isNullOrEmpty()) return false
+        return MessageDigest.isEqual(candidate.toByteArray(Charsets.UTF_8), tokenBytes)
+    }
+
+    private fun checkApiAuth(ex: HttpExchange): Boolean =
+        isAllowedHostAndOrigin(ex) && constantTimeEquals(ex.requestHeaders.getFirst("X-Lite-Token"))
+
+    private fun checkRootAuth(ex: HttpExchange): Boolean {
+        if (!isAllowedHostAndOrigin(ex)) return false
         val headerTok = ex.requestHeaders.getFirst("X-Lite-Token")
         val queryTok = ex.requestURI.rawQuery?.split("&")
             ?.firstOrNull { it.startsWith("token=") }?.removePrefix("token=")
-        return headerTok == token || queryTok == token
+        return constantTimeEquals(headerTok) || constantTimeEquals(queryTok)
     }
 
-    private fun handleApi(ex: HttpExchange, block: () -> String) {
-        if (!checkToken(ex)) { send(ex, 403, "application/json", """{"error":"Forbidden"}"""); return }
+    private fun handleApiGet(ex: HttpExchange, block: () -> String) {
+        if (!ex.requestMethod.equals("GET", ignoreCase = true) && !ex.requestMethod.equals("POST", ignoreCase = true)) {
+            send(ex, 405, "application/json", """{"error":"Method not allowed"}""")
+            return
+        }
+        if (!checkApiAuth(ex)) { send(ex, 403, "application/json", """{"error":"Forbidden"}"""); return }
         runCatching { block() }
             .onSuccess { send(ex, 200, "application/json; charset=utf-8", it) }
-            .onFailure { send(ex, 400, "application/json; charset=utf-8", """{"error":"${it.message.orEmpty().replace("\"", "'")}"}""") }
+            .onFailure { sendErrorJson(ex, 400, it.message ?: "Request failed") }
     }
 
     private fun handlePost(ex: HttpExchange, block: (Map<String, String>) -> String) {
-        if (!checkToken(ex)) { send(ex, 403, "application/json", """{"error":"Forbidden"}"""); return }
-        val body = ex.requestBody.bufferedReader(Charsets.UTF_8).readText()
+        if (!ex.requestMethod.equals("POST", ignoreCase = true)) {
+            send(ex, 405, "application/json", """{"error":"POST method required"}""")
+            return
+        }
+        if (!checkApiAuth(ex)) { send(ex, 403, "application/json", """{"error":"Forbidden"}"""); return }
+
+        val rawBodyBytes = readBoundedRequestBody(ex, MAX_POST_BODY_BYTES) ?: run {
+            sendErrorJson(ex, 413, "Request payload too large")
+            return
+        }
+        val body = rawBodyBytes.toString(Charsets.UTF_8)
         val params = body.split("&").filter { it.contains("=") }.associate { pair ->
             val (k, v) = pair.split("=", limit = 2)
             URLDecoder.decode(k, "UTF-8") to URLDecoder.decode(v, "UTF-8")
         }
         runCatching { block(params) }
             .onSuccess { send(ex, 200, "application/json; charset=utf-8", it) }
-            .onFailure { send(ex, 400, "application/json; charset=utf-8", """{"error":"${it.message.orEmpty().replace("\"", "'")}"}""") }
+            .onFailure { sendErrorJson(ex, 400, it.message ?: "Request failed") }
+    }
+
+    private fun readBoundedRequestBody(ex: HttpExchange, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        ex.requestBody.use { stream ->
+            while (true) {
+                val n = stream.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > maxBytes) return null
+                out.write(buf, 0, n)
+            }
+        }
+        return out.toByteArray()
     }
 
     private fun handleRoot(ex: HttpExchange) {
-        if (!checkToken(ex)) { send(ex, 403, "text/plain", "Forbidden"); return }
+        if (ex.requestURI.path != "/") {
+            send(ex, 404, "text/plain", "Not found")
+            return
+        }
+        if (!checkRootAuth(ex)) { send(ex, 403, "text/plain", "Forbidden"); return }
         send(ex, 200, "text/html; charset=utf-8", liteHtmlPage(token))
+    }
+
+    private fun sendErrorJson(ex: HttpExchange, code: Int, message: String) {
+        send(ex, code, "application/json; charset=utf-8", json.encodeToString(mapOf("error" to message)))
     }
 
     private fun send(ex: HttpExchange, code: Int, contentType: String, body: String) {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        ex.responseHeaders.set("Content-Type", contentType)
+        ex.responseHeaders.apply {
+            set("Content-Type", contentType)
+            set("X-Content-Type-Options", "nosniff")
+            set("X-Frame-Options", "DENY")
+            set("Referrer-Policy", "no-referrer")
+            set("Cache-Control", "no-store")
+            set(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+            )
+        }
         ex.sendResponseHeaders(code, bytes.size.toLong())
         ex.responseBody.use { it.write(bytes) }
     }
+
+    companion object {
+        private const val MAX_POST_BODY_BYTES = 256 * 1024
+    }
 }
 
-private suspend fun kotlinx.coroutines.flow.Flow<List<Society>>.firstList(): List<Society> {
-    var out = emptyList<Society>()
-    this.collect { out = it; throw StopCollect() }
-    return out
-}
 private class StopCollect : Throwable()
-
-private suspend fun kotlinx.coroutines.flow.Flow<*>.unused() {}
 
 private suspend fun firstOrNullOrEmpty(storage: DesktopSqliteStorage): List<Society> {
     var res = emptyList<Society>()

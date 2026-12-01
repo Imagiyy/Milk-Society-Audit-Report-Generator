@@ -1,5 +1,6 @@
 package com.mpcs.audit.core.data.desktop
 
+import com.mpcs.audit.core.model.backup.MsarArchiveSecurity
 import com.mpcs.audit.core.model.domain.PortableAuditBundle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -117,10 +118,18 @@ object MsarDesktopCodec {
 
         var bundleJson: String? = null
         ZipInputStream(ByteArrayInputStream(plainZip)).use { zip ->
+            var entries = 0
             var entry = zip.nextEntry
             while (entry != null) {
-                if (entry.name == PortableAuditBundle.ARCHIVE_JSON_ENTRY) {
-                    bundleJson = zip.readBytes().toString(Charsets.UTF_8)
+                entries++
+                require(entries <= MsarArchiveSecurity.MAX_ZIP_ENTRIES) { "Too many archive entries" }
+                val safeName = MsarArchiveSecurity.validateZipEntryName(entry.name)
+                if (safeName == PortableAuditBundle.ARCHIVE_JSON_ENTRY) {
+                    bundleJson = MsarArchiveSecurity.readBoundedBytes(
+                        zip,
+                        MsarArchiveSecurity.MAX_ENTRY_UNCOMPRESSED_BYTES,
+                        safeName,
+                    ).toString(Charsets.UTF_8)
                 }
                 zip.closeEntry()
                 entry = zip.nextEntry
@@ -131,12 +140,17 @@ object MsarDesktopCodec {
     }
 
     fun writeToFile(file: File, bundle: PortableAuditBundle, password: String? = null) {
-        file.parentFile?.mkdirs()
+        file.parentFile?.let { DesktopFileSecurity.restrictDirectoryToOwner(it) }
         file.writeBytes(encodeBundle(bundle, password))
+        DesktopFileSecurity.restrictFileToOwner(file)
     }
 
-    fun readFromFile(file: File, password: String? = null): PortableAuditBundle =
-        decodeBundle(file.readBytes(), password)
+    fun readFromFile(file: File, password: String? = null): PortableAuditBundle {
+        val raw = file.inputStream().use {
+            MsarArchiveSecurity.readBoundedBytes(it, MsarArchiveSecurity.MAX_ARCHIVE_BYTES, file.name)
+        }
+        return decodeBundle(raw, password)
+    }
 
     fun encryptWithPassword(plainBytes: ByteArray, password: String): ByteArray {
         require(password.length >= 4) { "Backup encryption password must be at least 4 characters." }

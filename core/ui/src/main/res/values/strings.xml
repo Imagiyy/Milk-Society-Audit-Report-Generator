@@ -437,6 +437,7 @@
     <string name="pin_error_digits">Enter 4 to 8 numeric digits.</string>
     <string name="pin_error_mismatch">PIN entries do not match.</string>
     <string name="pin_error_wrong">Incorrect PIN.</string>
+    <string name="pin_error_rate_limited">Too many failed attempts. Try again in %1$d seconds.</string>
     <string name="pin_saved_msg">App Lock PIN updated</string>
     <string name="pin_removed_msg">App Lock disabled and PIN cleared</string>
     <string name="lock_gate_title">Milk Society Audit Locked</string>

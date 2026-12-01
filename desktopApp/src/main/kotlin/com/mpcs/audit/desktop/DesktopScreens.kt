@@ -90,10 +90,30 @@ fun DesktopBrandLoadingScreen() {
 fun DesktopAppLockScreen(
     lang: AppLanguage,
     onUnlock: suspend (String) -> Boolean,
+    lockoutSeconds: () -> Long = { 0L },
 ) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    fun tryUnlock() {
+        val waitSec = lockoutSeconds()
+        if (waitSec > 0L) {
+            error = bi("Too many failed attempts. Wait ${waitSec}s.", "பல தவறான முயற்சிகள். ${waitSec}வி காத்திருக்கவும்.", lang)
+            return
+        }
+        scope.launch {
+            if (!onUnlock(pin)) {
+                val postWait = lockoutSeconds()
+                error = if (postWait > 0L) {
+                    bi("Too many failed attempts. Wait ${postWait}s.", "பல தவறான முயற்சிகள். ${postWait}வி காத்திருக்கவும்.", lang)
+                } else {
+                    bi("Incorrect PIN", "தவறான PIN", lang)
+                }
+                pin = ""
+            }
+        }
+    }
 
     Box(
         modifier = Modifier.fillMaxSize().background(DesktopPalette.splashGradient()),
@@ -124,20 +144,14 @@ fun DesktopAppLockScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { ev ->
                         if (ev.type == KeyEventType.KeyDown && ev.key == Key.Enter && pin.length >= 4) {
-                            scope.launch {
-                                if (!onUnlock(pin)) error = bi("Incorrect PIN", "தவறான PIN", lang)
-                            }
+                            tryUnlock()
                             true
                         } else false
                     },
                 )
                 error?.let { Text(it, color = DesktopPalette.StatusFailRed, style = MaterialTheme.typography.bodySmall) }
                 Button(
-                    onClick = {
-                        scope.launch {
-                            if (!onUnlock(pin)) error = bi("Incorrect PIN", "தவறான PIN", lang)
-                        }
-                    },
+                    onClick = { tryUnlock() },
                     enabled = pin.length >= 4,
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
                     modifier = Modifier.fillMaxWidth(),

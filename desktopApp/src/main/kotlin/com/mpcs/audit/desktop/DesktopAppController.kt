@@ -1,5 +1,6 @@
 package com.mpcs.audit.desktop
 
+import com.mpcs.audit.core.data.desktop.DesktopFileSecurity
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import com.mpcs.audit.core.data.desktop.MsarDesktopCodec
 import com.mpcs.audit.core.engine.AuditEngine
@@ -13,6 +14,7 @@ import com.mpcs.audit.core.model.types.Litres
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.usecases.port.AuditStoragePort
 import com.mpcs.audit.core.usecases.rules.*
+import com.mpcs.audit.core.usecases.security.PinAttemptGuard
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +61,7 @@ class DesktopAppController(
     private var yearObserverJob: Job? = null
     private var auditInputJob: Job? = null
     private var lastActivityMs: Long = System.currentTimeMillis()
+    private val pinAttemptGuard = PinAttemptGuard()
 
     init {
         scope.launch {
@@ -111,11 +114,17 @@ class DesktopAppController(
         }
     }
 
+    fun pinLockoutRemainingSeconds(): Long = pinAttemptGuard.remainingLockSeconds()
+
     suspend fun unlockWithPin(pin: String): Boolean {
+        if (pinAttemptGuard.remainingLockSeconds() > 0L) return false
         val ok = storage.verifyAppPin(pin)
         if (ok) {
+            pinAttemptGuard.recordSuccess()
             lastActivityMs = System.currentTimeMillis()
             _state.update { it.copy(isLocked = false, errorBanner = null) }
+        } else {
+            pinAttemptGuard.recordFailure()
         }
         return ok
     }
@@ -527,7 +536,10 @@ class DesktopAppController(
             allowDraftWhenFailingChecks = allowDraft,
             scope = scopeEnum,
         )
-        withContext(ioDispatcher) { DesktopPdfReportExporter.exportPdf(req, outputFile) }
+        withContext(ioDispatcher) {
+            DesktopPdfReportExporter.exportPdf(req, outputFile)
+            DesktopFileSecurity.restrictFileToOwner(outputFile)
+        }
         "PDF exported: ${outputFile.absolutePath}"
     }
 
@@ -542,7 +554,10 @@ class DesktopAppController(
             allowDraftWhenFailingChecks = allowDraft,
             scope = scopeEnum,
         )
-        withContext(ioDispatcher) { DesktopPdfReportExporter.exportXlsx(req, outputFile) }
+        withContext(ioDispatcher) {
+            DesktopPdfReportExporter.exportXlsx(req, outputFile)
+            DesktopFileSecurity.restrictFileToOwner(outputFile)
+        }
         "Excel exported: ${outputFile.absolutePath}"
     }
 

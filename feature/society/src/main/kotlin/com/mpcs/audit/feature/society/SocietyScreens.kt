@@ -2474,10 +2474,12 @@ fun LockGateScreen(
     onVerifyPin: suspend (String) -> Boolean,
     onUnlock: () -> Unit,
     onUseBiometric: () -> Unit,
+    onVerifyPinRateLimited: (suspend (String) -> Long)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
     var wrongPinError by remember { mutableStateOf(false) }
+    var lockoutSeconds by remember { mutableStateOf(0L) }
 
     Box(
         modifier = Modifier
@@ -2529,14 +2531,20 @@ fun LockGateScreen(
                 )
                 OutlinedTextField(
                     value = pin,
-                    onValueChange = { pin = it.filter(Char::isDigit).take(8); wrongPinError = false },
+                    onValueChange = { pin = it.filter(Char::isDigit).take(8); wrongPinError = false; lockoutSeconds = 0L },
                     label = { Text(text = stringResource(R.string.pin_new_label)) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (wrongPinError) {
+                if (lockoutSeconds > 0L) {
+                    Text(
+                        text = stringResource(R.string.pin_error_rate_limited, lockoutSeconds.toInt()),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else if (wrongPinError) {
                     Text(
                         text = stringResource(R.string.pin_error_wrong),
                         color = MaterialTheme.colorScheme.error,
@@ -2550,8 +2558,28 @@ fun LockGateScreen(
                     enabled = pin.length >= 4,
                     onClick = {
                         scope.launch {
-                            if (onVerifyPin(pin)) {
+                            val checker = onVerifyPinRateLimited
+                            if (checker != null) {
+                                when (val res = checker(pin)) {
+                                    0L -> {
+                                        wrongPinError = false
+                                        lockoutSeconds = 0L
+                                        pin = ""
+                                    }
+                                    -1L -> {
+                                        lockoutSeconds = 0L
+                                        wrongPinError = true
+                                        pin = ""
+                                    }
+                                    else -> {
+                                        wrongPinError = false
+                                        lockoutSeconds = res
+                                        pin = ""
+                                    }
+                                }
+                            } else if (onVerifyPin(pin)) {
                                 wrongPinError = false
+                                lockoutSeconds = 0L
                                 pin = ""
                                 onUnlock()
                             } else {

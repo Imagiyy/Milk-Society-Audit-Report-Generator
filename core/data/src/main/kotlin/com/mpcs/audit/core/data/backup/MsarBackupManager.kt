@@ -11,6 +11,7 @@ import com.mpcs.audit.core.data.mapper.toEntity
 import com.mpcs.audit.core.data.repo.AuditRepository
 import com.mpcs.audit.core.data.security.FailingPinProtector
 import com.mpcs.audit.core.data.security.PinKeyProtector
+import com.mpcs.audit.core.model.backup.MsarArchiveSecurity
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.bilingual.BilingualText
 import com.mpcs.audit.core.model.domain.AuditInput
@@ -140,7 +141,11 @@ class MsarBackupManager @Inject constructor(
      * Keystore-encrypted `MSARKS01`, and plain zip formats) and checks if the same society-year exists locally.
      */
     suspend fun inspectMsar(inputStream: InputStream, password: String? = null): MsarRestorePreview {
-        val rawBytes = inputStream.readBytes()
+        val rawBytes = runCatching {
+            MsarArchiveSecurity.readBoundedBytes(inputStream, MsarArchiveSecurity.MAX_ARCHIVE_BYTES, ".msar file")
+        }.getOrElse { err ->
+            throw InvalidMsarException("Invalid .msar file: ${err.message}", err)
+        }
         val zipBytes = when (MsarCrypto.detectFormat(rawBytes)) {
             MsarWireFormat.PASSWORD_ENCRYPTED -> {
                 if (password.isNullOrBlank()) {
@@ -156,13 +161,25 @@ class MsarBackupManager @Inject constructor(
         var bundleJsonText: String? = null
         runCatching {
             ZipInputStream(ByteArrayInputStream(zipBytes)).use { zip ->
+                var entries = 0
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    when (entry.name) {
+                    entries++
+                    require(entries <= MsarArchiveSecurity.MAX_ZIP_ENTRIES) { "Too many archive entries" }
+                    val safeName = MsarArchiveSecurity.validateZipEntryName(entry.name)
+                    when (safeName) {
                         PortableAuditBundle.ARCHIVE_MANIFEST_ENTRY ->
-                            manifestJsonText = zip.readBytes().toString(Charsets.UTF_8)
+                            manifestJsonText = MsarArchiveSecurity.readBoundedBytes(
+                                zip,
+                                MsarArchiveSecurity.MAX_ENTRY_UNCOMPRESSED_BYTES,
+                                safeName,
+                            ).toString(Charsets.UTF_8)
                         PortableAuditBundle.ARCHIVE_JSON_ENTRY ->
-                            bundleJsonText = zip.readBytes().toString(Charsets.UTF_8)
+                            bundleJsonText = MsarArchiveSecurity.readBoundedBytes(
+                                zip,
+                                MsarArchiveSecurity.MAX_ENTRY_UNCOMPRESSED_BYTES,
+                                safeName,
+                            ).toString(Charsets.UTF_8)
                     }
                     entry = zip.nextEntry
                 }
@@ -425,13 +442,14 @@ class MsarBackupManager @Inject constructor(
         val dir = File(context.filesDir, "rolling_backups").apply { mkdirs() }
         val seq = backupSeq.getAndIncrement().toString().padStart(12, '0')
         val ts = System.currentTimeMillis().toString().padStart(15, '0')
+        val safeYearId = MsarArchiveSecurity.sanitizeFileComponent(yearId, "year")
         val jsonBytes = dataJson.encodeToString(PortableAuditBundle.serializer(), bundle).toByteArray(Charsets.UTF_8)
         val file = if (encrypt) {
-            File(dir, "backup_${ts}_${seq}_${yearId}.msar.enc").apply {
+            File(dir, "backup_${ts}_${seq}_${safeYearId}.msar.enc").apply {
                 writeBytes(MsarCrypto.encryptWithKeystore(jsonBytes, pinProtector))
             }
         } else {
-            File(dir, "backup_${ts}_${seq}_${yearId}.json").apply {
+            File(dir, "backup_${ts}_${seq}_${safeYearId}.json").apply {
                 writeBytes(jsonBytes)
             }
         }

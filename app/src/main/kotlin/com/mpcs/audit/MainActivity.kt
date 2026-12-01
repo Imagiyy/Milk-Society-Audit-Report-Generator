@@ -223,6 +223,9 @@ class MainActivity : AppCompatActivity() {
                         LockGateScreen(
                             biometricAvailable = settings.biometricEnabled && isBiometricSupported(),
                             onVerifyPin = { pin -> repository.verifyAppPin(pin) },
+                            onVerifyPinRateLimited = { pin ->
+                                appLockSessionState.verifyWithRateLimit(pin) { candidate -> repository.verifyAppPin(candidate) }
+                            },
                             onUnlock = { appLockSessionState.unlock() },
                             onUseBiometric = { launchBiometricUnlock() },
                         )
