@@ -131,6 +131,40 @@ class LiteServer(
                 buildStateJson()
             }
         }
+        server.createContext("/api/opening") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val kind = OpeningKind.valueOf(params["kind"] ?: "CASH_OB")
+                val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.saveOpeningBalance(
+                        yrId,
+                        OpeningBalance(UUID.randomUUID().toString(), yrId, kind, null, amt),
+                    )
+                }
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/bank") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val side = BankSide.valueOf(params["side"] ?: "CREDIT")
+                val cat = BankCategory.valueOf(params["category"] ?: "C_UNION_BILL_PAYMENT")
+                val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
+                val note = params["note"] ?: ""
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val headId = storage.getHeads(socId).firstOrNull()?.id ?: "sys"
+                    storage.saveBankEntry(
+                        yrId,
+                        BankEntry(UUID.randomUUID().toString(), yrId, side, cat, headId, amount = amt, note = note),
+                    )
+                }
+                buildStateJson()
+            }
+        }
         server.createContext("/api/export") { ex ->
             handlePost(ex) { params ->
                 val yrId = selectedYearId ?: error("Select a year first")
