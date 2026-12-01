@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -172,7 +173,7 @@ fun AuditWorkspaceScaffold(
                 if (moveLangToggleBelowAppBar || showPhoneStepBar) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFFF6FAFE),
+                        color = AuditPalette.SubHeaderSurface,
                     ) {
                         FlowRow(
                             modifier = Modifier
@@ -290,6 +291,32 @@ fun AuditWorkspaceScaffold(
                         }
                     }
                 }
+                if (activeStyle != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(AuditPalette.SubHeaderSurface)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        WorkspaceSection.entries.forEach { sec ->
+                            val st = sec.visualStyle()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        when {
+                                            st.stepNumber == activeStyle.stepNumber -> AuditPalette.SecondaryTeal
+                                            st.stepNumber < activeStyle.stepNumber -> AuditPalette.PrimaryBlue
+                                            else -> AuditPalette.CardBorderWarm
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             }
         },
@@ -331,7 +358,7 @@ fun AuditWorkspaceScaffold(
                             .width(248.dp)
                             .fillMaxHeight()
                             .verticalScroll(rememberScrollState())
-                            .background(Color(0xFFF6FAFE))
+                            .background(AuditPalette.SubHeaderSurface)
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -382,27 +409,35 @@ fun AuditWorkspaceScaffold(
                             .fillMaxHeight()
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
-                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        if (activeSection != null && activeStyle != null) {
-                            PageGuidePointerStrip(
-                                pointerText = stringResource(activeStyle.pointerRes),
-                                accentColor = activeStyle.accentColor,
-                                containerColor = activeStyle.tintColor,
-                                helpTopic = ScreenHelpTopic.fromWorkspaceSection(activeSection),
-                                nextStepLabel = activeStyle.nextSection?.let { nextSec ->
-                                    stringResource(
-                                        R.string.next_step_btn_fmt,
-                                        stringResource(nextSec.visualStyle().shortLabelRes),
-                                    )
-                                },
-                                onNextStepClick = activeStyle.nextSection?.let { nextSec ->
-                                    { onNavigateSection(nextSec) }
-                                },
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            content()
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Column(
+                            modifier = Modifier.widthIn(max = 980.dp).fillMaxSize(),
+                        ) {
+                            if (activeSection != null && activeStyle != null) {
+                                PageGuidePointerStrip(
+                                    pointerText = stringResource(activeStyle.pointerRes),
+                                    accentColor = activeStyle.accentColor,
+                                    containerColor = activeStyle.tintColor,
+                                    helpTopic = ScreenHelpTopic.fromWorkspaceSection(activeSection),
+                                    stepNumber = activeStyle.stepNumber,
+                                    nextStepLabel = activeStyle.nextSection?.let { nextSec ->
+                                        stringResource(
+                                            R.string.next_step_btn_fmt,
+                                            stringResource(nextSec.visualStyle().shortLabelRes),
+                                        )
+                                    },
+                                    onNextStepClick = activeStyle.nextSection?.let { nextSec ->
+                                        { onNavigateSection(nextSec) }
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -414,6 +449,16 @@ fun AuditWorkspaceScaffold(
                             accentColor = activeStyle.accentColor,
                             containerColor = activeStyle.tintColor,
                             helpTopic = ScreenHelpTopic.fromWorkspaceSection(activeSection),
+                            stepNumber = activeStyle.stepNumber,
+                            nextStepLabel = activeStyle.nextSection?.let { nextSec ->
+                                stringResource(
+                                    R.string.next_step_btn_fmt,
+                                    stringResource(nextSec.visualStyle().shortLabelRes),
+                                )
+                            },
+                            onNextStepClick = activeStyle.nextSection?.let { nextSec ->
+                                { onNavigateSection(nextSec) }
+                            },
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }

@@ -518,8 +518,8 @@
 
     <string name="how_it_works_btn">How this app works</string>
     <string name="how_it_works_title">How Milk Audit App Works</string>
-    <string name="how_it_works_subtitle">Follow these 4 simple stages for every MPCS society audit year</string>
-    <string name="onboarding_quick_overview_title">Quick 4-step workflow</string>
+    <string name="how_it_works_subtitle">Follow these 5 clear steps from setup to signed report</string>
+    <string name="onboarding_quick_overview_title">Quick 5-step workflow</string>
     <string name="onboarding_workflow_chip_1">1. Society</string>
     <string name="onboarding_workflow_chip_2">2. Audit Year</string>
     <string name="onboarding_workflow_chip_3">3. Ledgers 1–7</string>
@@ -541,6 +541,12 @@
     <string name="tour_page_4_title">4. Verify Statements, Clear Checks &amp; Export</string>
     <string name="tour_page_4_body">Review R&amp;C, Trading, P&amp;L &amp; Balance Sheet (Step 8), resolve every blocking check in Check Centre (Step 9) until the footer pill turns green PASS, then generate PDF &amp; Excel (.xlsx) in Step 10.</string>
     <string name="tour_page_4_pointer">Pointer: Tap any total card or statement row to see its exact formula &amp; Posting Trace.</string>
+    <string name="tour_page_5_title">5. Back Up (.msar), Close Year &amp; Sync to PC</string>
+    <string name="tour_page_5_body">Once all checks pass, lock &amp; close the year so figures cannot be accidentally changed. Export a password-protected .msar file in Settings to back up safely or open the exact same audit on Windows/Linux Desktop.</string>
+    <string name="tour_page_5_pointer">Pointer: Only password-protected .msar backups can be restored on another phone or PC.</string>
+    <string name="empty_cta_add_society">Create First Society</string>
+    <string name="empty_cta_import_msar">Import .msar Backup</string>
+    <string name="step_pill_fmt">Step %1$d / %2$d</string>
 
     <string name="empty_societies_pointer">Start here: Tap the + button at bottom-right to create a society, or tap the Upload icon at top-right to import a .msar file.</string>
     <string name="empty_years_pointer">Tap the + button at bottom-right to add an audit year (e.g. 2024-25).</string>

@@ -212,7 +212,7 @@ class AccessibilityComplianceTest {
 
     @Test
     @Config(qualifiers = "ta-rIN-w360dp-h800dp")
-    fun `branded loading screens section styles and 4-step walkthrough render cleanly`() {
+    fun `branded loading screens section styles and 5-step walkthrough render cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
         val styles = WorkspaceSection.entries.map { it.visualStyle() }
@@ -238,11 +238,11 @@ class AccessibilityComplianceTest {
         composeRule.onNodeWithText(context.getString(R.string.loading_preparing_workspace)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.how_it_works_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tour_page_1_title)).assertIsDisplayed()
-        repeat(3) {
+        repeat(4) {
             composeRule.onNodeWithText(context.getString(R.string.tour_next_btn)).performClick()
             composeRule.waitForIdle()
         }
-        composeRule.onNodeWithText(context.getString(R.string.tour_page_4_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.tour_page_5_title)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.tour_done_btn)).performClick()
         composeRule.waitForIdle()
         assertTrue(tourDismissed)

@@ -91,7 +91,7 @@ fun AuditBrandLoadingScreen(modifier: Modifier = Modifier) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = AuditPalette.GoldHighlight,
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
@@ -109,7 +109,7 @@ fun AuditBrandLoadingScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth(0.65f)
                     .height(6.dp)
                     .clip(RoundedCornerShape(3.dp)),
-                color = AuditPalette.GoldHighlight,
+                color = AuditPalette.SecondaryTeal,
                 trackColor = Color.White.copy(alpha = 0.25f),
             )
 

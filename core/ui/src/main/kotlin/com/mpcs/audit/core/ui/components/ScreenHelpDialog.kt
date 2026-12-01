@@ -107,6 +107,7 @@ fun ScreenHelpIconButton(
 
     if (open) {
         AlertDialog(
+            containerColor = AuditPalette.SurfaceBackground,
             onDismissRequest = { open = false },
             title = {
                 Text(

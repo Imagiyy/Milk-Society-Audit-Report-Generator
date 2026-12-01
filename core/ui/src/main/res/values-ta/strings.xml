@@ -518,8 +518,8 @@
 
     <string name="how_it_works_btn">செயலி எப்படி செயல்படுகிறது</string>
     <string name="how_it_works_title">பால் சங்கத் தணிக்கை செயலி வழிகாட்டி</string>
-    <string name="how_it_works_subtitle">ஒவ்வொரு சங்கத் தணிக்கை ஆண்டிற்கும் இந்த 4 எளிய படிகளைப் பின்பற்றவும்</string>
-    <string name="onboarding_quick_overview_title">சுருக்கமான 4-படி செயல்முறை</string>
+    <string name="how_it_works_subtitle">தொடக்கம் முதல் கையொப்பமிட்ட அறிக்கை வரை 5 எளிய படிகள்</string>
+    <string name="onboarding_quick_overview_title">சுருக்கமான 5-படி செயல்முறை</string>
     <string name="onboarding_workflow_chip_1">1. சங்கம்</string>
     <string name="onboarding_workflow_chip_2">2. தணிக்கை ஆண்டு</string>
     <string name="onboarding_workflow_chip_3">3. ஏடுகள் 1–7</string>
@@ -541,6 +541,12 @@
     <string name="tour_page_4_title">4. அறிக்கை பார்வை, சரிபார்ப்பு &amp; ஏற்றுமதி</string>
     <string name="tour_page_4_body">படி 8-இல் வரவு செலவு, வியாபாரம், இலாப நட்டம் &amp; இருப்புநிலையைப் பார்க்கவும்; படி 9-இல் சிவப்புத் தடைகளைத் தீர்த்து கீழ்ப்பட்டை பச்சையானதும் படி 10-இல் PDF &amp; Excel (.xlsx) எடுக்கவும்.</string>
     <string name="tour_page_4_pointer">வழிகாட்டி: எந்தத் தொகையையும் தட்டினால் அது எங்கிருந்து கணக்கிடப்பட்டது (Posting Trace) எனக் காணலாம்!</string>
+    <string name="tour_page_5_title">5. காப்புப்பிரதி (.msar), ஆண்டு பூட்டு &amp; கணினி ஒத்திசைவு</string>
+    <string name="tour_page_5_body">அனைத்து சரிபார்ப்புகளும் தேர்ச்சி பெற்றதும் ஆண்டைப் பூட்டவும். அமைப்புகளில் கடவுச்சொல் பாதுகாக்கப்பட்ட .msar கோப்பை உருவாக்கிப் பாதுகாப்பாக சேமிக்கவும் அல்லது Windows/Linux கணினியில் திறக்கவும்.</string>
+    <string name="tour_page_5_pointer">வழிகாட்டி: கடவுச்சொல் கொண்ட .msar காப்பு மட்டுமே வேறொரு தொலைபேசி அல்லது கணினியில் திறக்கும்.</string>
+    <string name="empty_cta_add_society">முதல் சங்கத்தை உருவாக்கு</string>
+    <string name="empty_cta_import_msar">.msar காப்பை ஏற்று</string>
+    <string name="step_pill_fmt">படி %1$d / %2$d</string>
 
     <string name="empty_societies_pointer">இங்கே தொடங்கவும்: கீழ்-வலது + பொத்தானைத் தட்டி புதிய சங்கத்தைச் சேர்க்கவும், அல்லது மேல் உள்ள பதிவேற்றம் மூலம் .msar கோப்பை ஏற்றவும்.</string>
     <string name="empty_years_pointer">புதிய தணிக்கை ஆண்டை (எ.கா. 2024-25) சேர்க்கக் கீழ்-வலது + பொத்தானைத் தட்டவும்.</string>

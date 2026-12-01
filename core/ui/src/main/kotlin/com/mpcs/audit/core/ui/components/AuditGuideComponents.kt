@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CompassCalibration
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -62,16 +63,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mpcs.audit.core.ui.R
 import com.mpcs.audit.core.ui.theme.AuditPalette
 
 /**
- * Distinct vivid accent, pastel surface tint, step number, icon, and bilingual pointer
- * metadata for each of the 10 workspace sections.
+ * Unified Japanese 3-Color visual metadata (Ai-iro structure + Shu-iro focal accent)
+ * with step numbers (1..10), icons, and bilingual action pointers for every workspace section.
  */
 data class WorkspaceVisualStyle(
     val stepNumber: Int,
@@ -90,8 +89,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_opening,
         pointerRes = R.string.pointer_opening,
         phaseRes = R.string.phase_setup,
-        accentColor = AuditPalette.StatusWarnAmber,
-        tintColor = AuditPalette.AmberTint,
+        accentColor = AuditPalette.PrimaryBlue,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.AccountBalanceWallet,
         nextSection = WorkspaceSection.MILK,
     )
@@ -100,8 +99,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_milk,
         pointerRes = R.string.pointer_milk,
         phaseRes = R.string.phase_transactions,
-        accentColor = AuditPalette.SkyAccent,
-        tintColor = AuditPalette.SkyTint,
+        accentColor = AuditPalette.PrimaryBlue,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.LocalDrink,
         nextSection = WorkspaceSection.DAYBOOK,
     )
@@ -110,8 +109,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_daybook,
         pointerRes = R.string.pointer_daybook,
         phaseRes = R.string.phase_transactions,
-        accentColor = AuditPalette.StatusPassGreen,
-        tintColor = AuditPalette.EmeraldTint,
+        accentColor = AuditPalette.PrimaryBlue,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.MenuBook,
         nextSection = WorkspaceSection.BANK,
     )
@@ -120,8 +119,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_bank,
         pointerRes = R.string.pointer_bank,
         phaseRes = R.string.phase_transactions,
-        accentColor = AuditPalette.SecondaryTeal,
-        tintColor = AuditPalette.TealTint,
+        accentColor = AuditPalette.PrimaryBlue,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.AccountBalance,
         nextSection = WorkspaceSection.UNION,
     )
@@ -131,7 +130,7 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         pointerRes = R.string.pointer_union,
         phaseRes = R.string.phase_transactions,
         accentColor = AuditPalette.PrimaryBlue,
-        tintColor = AuditPalette.SkyTint,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.SyncAlt,
         nextSection = WorkspaceSection.SCHEDULES,
     )
@@ -140,7 +139,7 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_schedules,
         pointerRes = R.string.pointer_schedules,
         phaseRes = R.string.phase_schedules,
-        accentColor = AuditPalette.IndigoAccent,
+        accentColor = AuditPalette.PrimaryBlue,
         tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.TableChart,
         nextSection = WorkspaceSection.STOCK_MANUAL,
@@ -150,8 +149,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_stock,
         pointerRes = R.string.pointer_stock,
         phaseRes = R.string.phase_schedules,
-        accentColor = AuditPalette.PlumAccent,
-        tintColor = AuditPalette.PlumTint,
+        accentColor = AuditPalette.PrimaryBlue,
+        tintColor = AuditPalette.IndigoTint,
         icon = Icons.Default.Inventory2,
         nextSection = WorkspaceSection.STATEMENTS,
     )
@@ -160,8 +159,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_statements,
         pointerRes = R.string.pointer_statements,
         phaseRes = R.string.phase_verify_export,
-        accentColor = AuditPalette.PrimaryBlue,
-        tintColor = AuditPalette.IndigoTint,
+        accentColor = AuditPalette.SecondaryTeal, // Shu-iro focal accent for review/verify/export finish
+        tintColor = AuditPalette.TealTint,
         icon = Icons.Default.Assessment,
         nextSection = WorkspaceSection.CHECKS,
     )
@@ -170,8 +169,8 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_checks,
         pointerRes = R.string.pointer_checks,
         phaseRes = R.string.phase_verify_export,
-        accentColor = AuditPalette.StatusFailRed,
-        tintColor = AuditPalette.RoseTint,
+        accentColor = AuditPalette.SecondaryTeal,
+        tintColor = AuditPalette.TealTint,
         icon = Icons.Default.VerifiedUser,
         nextSection = WorkspaceSection.REPORT,
     )
@@ -180,16 +179,16 @@ fun WorkspaceSection.visualStyle(): WorkspaceVisualStyle = when (this) {
         shortLabelRes = R.string.short_sec_report,
         pointerRes = R.string.pointer_report,
         phaseRes = R.string.phase_verify_export,
-        accentColor = AuditPalette.StatusPassGreen,
-        tintColor = AuditPalette.EmeraldTint,
+        accentColor = AuditPalette.SecondaryTeal,
+        tintColor = AuditPalette.TealTint,
         icon = Icons.Default.PictureAsPdf,
         nextSection = null,
     )
 }
 
 /**
- * Compact, colourful, collapsible "What to do on this page" pointer card with optional
- * 1-tap Next Step navigation button and inline expanded posting guide.
+ * Editorial Japanese-palette contextual pointer strip ("What to do on this page") with
+ * step indicator, collapsible detailed posting guide, and accessible Next Step CTA.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -199,51 +198,63 @@ fun PageGuidePointerStrip(
     containerColor: Color,
     helpTopic: ScreenHelpTopic,
     modifier: Modifier = Modifier,
+    stepNumber: Int? = null,
+    totalSteps: Int = WorkspaceSection.entries.size,
     nextStepLabel: String? = null,
     onNextStepClick: (() -> Unit)? = null,
     initiallyExpanded: Boolean = false,
 ) {
     var expanded by rememberSaveable(helpTopic.name) { mutableStateOf(initiallyExpanded) }
     val toggleDesc = stringResource(if (expanded) R.string.guide_collapse_desc else R.string.guide_expand_desc)
+    val pointerColor = AuditPalette.SecondaryTeal // 10% Shu-iro accent focuses user's eye on the pointer
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = containerColor,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(accentColor),
+                        .background(pointerColor),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lightbulb,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(17.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                Text(
-                    text = stringResource(R.string.pointer_prefix_fmt, pointerText),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = AuditPalette.TextPrimary,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (stepNumber != null) {
+                        Text(
+                            text = stringResource(R.string.step_pill_fmt, stepNumber, totalSteps),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = pointerColor,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.pointer_prefix_fmt, pointerText),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = AuditPalette.TextPrimary,
+                    )
+                }
                 IconButton(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -257,32 +268,38 @@ fun PageGuidePointerStrip(
             }
 
             AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, AuditPalette.CardBorderWarm),
                 ) {
-                    Text(
-                        text = stringResource(R.string.help_what_to_enter_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor,
-                    )
-                    Text(
-                        text = stringResource(helpTopic.whatToEnterRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AuditPalette.TextPrimary,
-                    )
-                    Text(
-                        text = stringResource(R.string.help_where_it_posts_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = accentColor,
-                    )
-                    Text(
-                        text = stringResource(helpTopic.whereItPostsRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AuditPalette.TextPrimary,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.help_what_to_enter_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AuditPalette.PrimaryBlue,
+                        )
+                        Text(
+                            text = stringResource(helpTopic.whatToEnterRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AuditPalette.TextPrimary,
+                        )
+                        Text(
+                            text = stringResource(R.string.help_where_it_posts_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = pointerColor,
+                        )
+                        Text(
+                            text = stringResource(helpTopic.whereItPostsRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AuditPalette.TextPrimary,
+                        )
+                    }
                 }
             }
 
@@ -294,10 +311,10 @@ fun PageGuidePointerStrip(
                 ) {
                     OutlinedButton(
                         onClick = onNextStepClick,
-                        border = BorderStroke(1.2.dp, accentColor),
+                        border = BorderStroke(1.2.dp, pointerColor),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = Color.White,
-                            contentColor = accentColor,
+                            contentColor = pointerColor,
                         ),
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
@@ -322,7 +339,8 @@ private data class TourStepSpec(
 )
 
 /**
- * Interactive 4-stage bilingual walkthrough explaining how the entire audit app flows end to end.
+ * Interactive 5-stage bilingual walkthrough using the Japanese 3-color palette
+ * (Ai-iro structure + Shu-iro focal accent on Washi surface).
  */
 @Composable
 fun AppHowItWorksDialog(
@@ -335,22 +353,22 @@ fun AppHowItWorksDialog(
                 bodyRes = R.string.tour_page_1_body,
                 pointerRes = R.string.tour_page_1_pointer,
                 accentColor = AuditPalette.PrimaryBlue,
-                tintColor = AuditPalette.SkyTint,
+                tintColor = AuditPalette.IndigoTint,
                 icon = Icons.Default.AccountBalance,
             ),
             TourStepSpec(
                 titleRes = R.string.tour_page_2_title,
                 bodyRes = R.string.tour_page_2_body,
                 pointerRes = R.string.tour_page_2_pointer,
-                accentColor = AuditPalette.StatusWarnAmber,
-                tintColor = AuditPalette.AmberTint,
+                accentColor = AuditPalette.PrimaryBlue,
+                tintColor = AuditPalette.IndigoTint,
                 icon = Icons.Default.AccountBalanceWallet,
             ),
             TourStepSpec(
                 titleRes = R.string.tour_page_3_title,
                 bodyRes = R.string.tour_page_3_body,
                 pointerRes = R.string.tour_page_3_pointer,
-                accentColor = AuditPalette.IndigoAccent,
+                accentColor = AuditPalette.PrimaryBlue,
                 tintColor = AuditPalette.IndigoTint,
                 icon = Icons.Default.MenuBook,
             ),
@@ -358,9 +376,17 @@ fun AppHowItWorksDialog(
                 titleRes = R.string.tour_page_4_title,
                 bodyRes = R.string.tour_page_4_body,
                 pointerRes = R.string.tour_page_4_pointer,
-                accentColor = AuditPalette.StatusPassGreen,
-                tintColor = AuditPalette.EmeraldTint,
+                accentColor = AuditPalette.SecondaryTeal, // Shu-iro for verification milestone
+                tintColor = AuditPalette.TealTint,
                 icon = Icons.Default.VerifiedUser,
+            ),
+            TourStepSpec(
+                titleRes = R.string.tour_page_5_title,
+                bodyRes = R.string.tour_page_5_body,
+                pointerRes = R.string.tour_page_5_pointer,
+                accentColor = AuditPalette.SecondaryTeal,
+                tintColor = AuditPalette.TealTint,
+                icon = Icons.Default.Backup,
             ),
         )
     }
@@ -369,6 +395,7 @@ fun AppHowItWorksDialog(
     val current = pages[pageIndex]
 
     AlertDialog(
+        containerColor = AuditPalette.SurfaceBackground,
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -380,14 +407,14 @@ fun AppHowItWorksDialog(
                 Text(
                     text = stringResource(R.string.tour_step_indicator, pageIndex + 1, pages.size),
                     style = MaterialTheme.typography.labelMedium,
-                    color = current.accentColor,
+                    color = AuditPalette.SecondaryTeal,
                 )
             }
         },
         text = {
             Column(
                 modifier = Modifier
-                    .heightIn(max = 360.dp)
+                    .heightIn(max = 380.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -395,14 +422,18 @@ fun AppHowItWorksDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    pages.forEachIndexed { idx, spec ->
+                    pages.forEachIndexed { idx, _ ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(
-                                    if (idx <= pageIndex) spec.accentColor else AuditPalette.TextSecondary.copy(alpha = 0.2f),
+                                    when {
+                                        idx == pageIndex -> AuditPalette.SecondaryTeal
+                                        idx < pageIndex -> AuditPalette.PrimaryBlue
+                                        else -> AuditPalette.CardBorderWarm
+                                    },
                                 ),
                         )
                     }
@@ -411,12 +442,13 @@ fun AppHowItWorksDialog(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = current.tintColor),
                     shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, current.accentColor.copy(alpha = 0.25f)),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
@@ -449,21 +481,21 @@ fun AppHowItWorksDialog(
                 )
 
                 Surface(
-                    color = AuditPalette.WarmCreamSurface,
+                    color = AuditPalette.TealTint,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, AuditPalette.GoldHighlight),
+                    border = BorderStroke(1.dp, AuditPalette.SecondaryTeal.copy(alpha = 0.45f)),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(10.dp),
+                            .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Icon(
                             imageVector = Icons.Default.CompassCalibration,
                             contentDescription = null,
-                            tint = AuditPalette.StatusWarnAmber,
+                            tint = AuditPalette.SecondaryTeal,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
@@ -480,6 +512,7 @@ fun AppHowItWorksDialog(
             if (pageIndex < pages.lastIndex) {
                 Button(
                     onClick = { pageIndex++ },
+                    colors = ButtonDefaults.buttonColors(containerColor = AuditPalette.SecondaryTeal),
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Text(text = stringResource(R.string.tour_next_btn))
@@ -493,7 +526,7 @@ fun AppHowItWorksDialog(
             } else {
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = AuditPalette.StatusPassGreen),
+                    colors = ButtonDefaults.buttonColors(containerColor = AuditPalette.PrimaryBlue),
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Text(text = stringResource(R.string.tour_done_btn))
@@ -519,4 +552,3 @@ fun AppHowItWorksDialog(
         },
     )
 }
-

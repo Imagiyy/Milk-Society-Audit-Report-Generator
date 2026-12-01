@@ -135,8 +135,8 @@ fun TopBarLanguageToggle(
             FilterChipDefaults.filterChipColors(
                 containerColor = Color.White.copy(alpha = 0.14f),
                 labelColor = Color.White,
-                selectedContainerColor = AuditPalette.GoldHighlight,
-                selectedLabelColor = AuditPalette.TextPrimary,
+                selectedContainerColor = AuditPalette.SecondaryTeal,
+                selectedLabelColor = Color.White,
             )
         } else {
             FilterChipDefaults.filterChipColors(
