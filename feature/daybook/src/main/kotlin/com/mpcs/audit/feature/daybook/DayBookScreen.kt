@@ -183,13 +183,13 @@ fun DayBookScreen(
                                 viewModel.tracesForIds(auto.tracePostingLineIds),
                             )
                         },
-                        colors = CardDefaults.cardColors(containerColor = AuditPalette.EmeraldTint),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.IndigoTint),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = AuditPalette.StatusPassGreen)
+                            Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.locked_auto_badge), tint = AuditPalette.PrimaryBlue)
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 BilingualLabel(textEn = auto.sourceScreenLabelEn, textTa = auto.sourceScreenLabelTa, primaryStyle = MaterialTheme.typography.labelMedium)

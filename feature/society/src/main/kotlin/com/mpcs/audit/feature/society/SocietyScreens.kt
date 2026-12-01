@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -265,7 +266,7 @@ fun SocietyListScreen(
                     }
                 }
                 if (isCompactPhone) {
-                    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFF6FAFE)) {
+                    Surface(modifier = Modifier.fillMaxWidth(), color = AuditPalette.SubHeaderSurface) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -285,7 +286,7 @@ fun SocietyListScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                containerColor = AuditPalette.PrimaryBlue,
+                containerColor = AuditPalette.SecondaryTeal, // 10% Shu-iro accent for primary creation CTA
                 contentColor = Color.White,
                 onClick = {
                     editingSociety = null
@@ -296,10 +297,16 @@ fun SocietyListScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 920.dp)
+                .fillMaxSize(),
         ) {
             if (databaseIntegrityOk == false) {
                 Card(
@@ -393,18 +400,53 @@ fun SocietyListScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = AuditPalette.WarmCreamSurface),
-                        border = BorderStroke(1.2.dp, AuditPalette.GoldHighlight),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.TealTint),
+                        border = BorderStroke(1.2.dp, AuditPalette.SecondaryTeal.copy(alpha = 0.45f)),
                         shape = MaterialTheme.shapes.medium,
                     ) {
-                        Text(
-                            text = stringResource(R.string.empty_societies_pointer),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = AuditPalette.TextPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(14.dp),
-                        )
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.empty_societies_pointer),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = AuditPalette.TextPrimary,
+                                textAlign = TextAlign.Center,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        editingSociety = null
+                                        showDialog = true
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AuditPalette.SecondaryTeal),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = stringResource(R.string.empty_cta_add_society))
+                                }
+                                OutlinedButton(
+                                    onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                                    border = BorderStroke(1.2.dp, AuditPalette.PrimaryBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        containerColor = Color.White,
+                                        contentColor = AuditPalette.PrimaryBlue,
+                                    ),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                ) {
+                                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = stringResource(R.string.empty_cta_import_msar))
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -492,6 +534,7 @@ fun SocietyListScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -585,9 +628,9 @@ private fun LanguageOnboardingDialog(
                         ) {
                             listOf(
                                 R.string.onboarding_workflow_chip_1 to AuditPalette.PrimaryBlue,
-                                R.string.onboarding_workflow_chip_2 to AuditPalette.StatusWarnAmber,
-                                R.string.onboarding_workflow_chip_3 to AuditPalette.IndigoAccent,
-                                R.string.onboarding_workflow_chip_4 to AuditPalette.StatusPassGreen,
+                                R.string.onboarding_workflow_chip_2 to AuditPalette.PrimaryBlue,
+                                R.string.onboarding_workflow_chip_3 to AuditPalette.PrimaryBlue,
+                                R.string.onboarding_workflow_chip_4 to AuditPalette.SecondaryTeal,
                             ).forEach { (chipRes, badgeColor) ->
                                 Surface(color = badgeColor, shape = RoundedCornerShape(8.dp)) {
                                     Text(
@@ -816,7 +859,7 @@ fun YearListScreen(
                     }
                 }
                 if (isCompactPhone) {
-                    Surface(modifier = Modifier.fillMaxWidth(), color = Color(0xFFF6FAFE)) {
+                    Surface(modifier = Modifier.fillMaxWidth(), color = AuditPalette.SubHeaderSurface) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -844,10 +887,16 @@ fun YearListScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 920.dp)
+                .fillMaxSize(),
         ) {
             PageGuidePointerStrip(
                 pointerText = stringResource(R.string.pointer_year),
@@ -872,17 +921,31 @@ fun YearListScreen(
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = AuditPalette.WarmCreamSurface),
-                        border = BorderStroke(1.2.dp, AuditPalette.GoldHighlight),
+                        colors = CardDefaults.cardColors(containerColor = AuditPalette.TealTint),
+                        border = BorderStroke(1.2.dp, AuditPalette.SecondaryTeal.copy(alpha = 0.45f)),
                     ) {
-                        Text(
-                            text = stringResource(R.string.empty_years_pointer),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = AuditPalette.TextPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(14.dp),
-                        )
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.empty_years_pointer),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = AuditPalette.TextPrimary,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = { showAddDialog = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = AuditPalette.SecondaryTeal),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(text = stringResource(R.string.add_audit_year))
+                            }
+                        }
                     }
                 }
             } else {
@@ -996,6 +1059,7 @@ fun YearListScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -1213,8 +1277,12 @@ fun YearWorkspaceScreen(
         onBadgeClick = { onOpenSection(WorkspaceSection.CHECKS) },
         onExportClick = { onOpenSection(WorkspaceSection.REPORT) },
     ) {
-        LazyColumn(
+        Box(
             modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = 920.dp).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1357,6 +1425,7 @@ fun YearWorkspaceScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -2422,7 +2491,7 @@ fun LockGateScreen(
             colors = CardDefaults.cardColors(containerColor = Color.White),
             shape = MaterialTheme.shapes.large,
             elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier

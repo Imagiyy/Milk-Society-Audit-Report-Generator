@@ -10,36 +10,36 @@
         android:fillColor="#40041426"
         android:pathData="M29,29C29,26.8 30.8,25 33,25H64C66.2,25 68,26.8 68,29V77C68,79.2 66.2,81 64,81H33C30.8,81 29,79.2 29,77Z" />
 
-    <!-- Main statutory audit ledger sheet -->
+    <!-- Main statutory audit ledger sheet (Shironeri Washi cream) -->
     <path
-        android:fillColor="#FFFFFBF2"
+        android:fillColor="#FFFAF7F0"
         android:pathData="M27,27C27,24.8 28.8,23 31,23H62C64.2,23 66,24.8 66,27V75C66,77.2 64.2,79 62,79H31C28.8,79 27,77.2 27,75Z" />
 
-    <!-- Deep sapphire ledger top header bar -->
+    <!-- Deep Ai-iro Japanese indigo ledger header bar -->
     <path
-        android:fillColor="#FF0D3B66"
+        android:fillColor="#FF1B365D"
         android:pathData="M27,27C27,24.8 28.8,23 31,23H62C64.2,23 66,24.8 66,27V34H27Z" />
 
-    <!-- Golden accent ribbon along header bottom -->
+    <!-- Shu-iro vermilion accent ribbon along header bottom -->
     <path
-        android:fillColor="#FFF59E0B"
-        android:pathData="M27,34H66V36.5H27Z" />
+        android:fillColor="#FFB03F24"
+        android:pathData="M27,34H66V36.8H27Z" />
 
     <!-- Crisp R&C statement table ruled rows -->
     <path
-        android:fillColor="#FF0E4D8B"
+        android:fillColor="#FF1B365D"
         android:pathData="M32,41H52V43.5H32Z" />
     <path
-        android:fillColor="#FF38BDF8"
+        android:fillColor="#FF8FA3BD"
         android:pathData="M32,48H49V50.5H32Z" />
     <path
-        android:fillColor="#FF0E4D8B"
+        android:fillColor="#FF1B365D"
         android:pathData="M32,55H50V57.5H32Z" />
     <path
-        android:fillColor="#FF38BDF8"
+        android:fillColor="#FF8FA3BD"
         android:pathData="M32,62H47V64.5H32Z" />
     <path
-        android:fillColor="#FF0F766E"
+        android:fillColor="#FFB03F24"
         android:pathData="M32,69H48V72H32Z" />
 
     <!-- Co-operative stainless dairy milk can silhouette (front right) -->
@@ -55,16 +55,16 @@
         android:strokeLineJoin="round"
         android:strokeWidth="2.2" />
 
-    <!-- Sky-blue vertical gloss highlight on milk can -->
+    <!-- Ai-iro soft vertical sheen on milk can -->
     <path
-        android:fillColor="#FFE0F2FE"
+        android:fillColor="#FFE9EFF7"
         android:pathData="M65,48H75V76C75,77.2 74,78 72.8,78H65Z" />
 
-    <!-- Can collar & lid in warm dairy gold -->
+    <!-- Can collar & lid in Shu-iro persimmon-vermilion -->
     <path
-        android:fillColor="#FFF59E0B"
+        android:fillColor="#FFB03F24"
         android:pathData="M55,36C55,34.8 56,34 57.2,34H71.8C73,34 74,34.8 74,36V41H55Z"
-        android:strokeColor="#FF0A2E4D"
+        android:strokeColor="#FF122643"
         android:strokeLineJoin="round"
         android:strokeWidth="2" />
 
@@ -72,13 +72,13 @@
     <path
         android:fillColor="#00000000"
         android:pathData="M58,34C58,30.2 61,28 64.5,28C68,28 71,30.2 71,34"
-        android:strokeColor="#FFFDE68A"
+        android:strokeColor="#FFFAF7F0"
         android:strokeLineCap="round"
         android:strokeWidth="2.5" />
 
-    <!-- Luminous milk drop emblem centered inside can -->
+    <!-- Luminous Ai-iro milk drop emblem centered inside can -->
     <path
-        android:fillColor="#FF0EA5E9"
+        android:fillColor="#FF1B365D"
         android:pathData="M64.5,51C64.5,51 58.5,58.5 58.5,62.8C58.5,66.2 61.2,69 64.5,69C67.8,69 70.5,66.2 70.5,62.8C70.5,58.5 64.5,51 64.5,51Z" />
     <path
         android:fillColor="#FFFFFFFF"

@@ -14,26 +14,22 @@
                 android:startY="0"
                 android:type="linear">
                 <item
-                    android:color="#FF0A2E4D"
+                    android:color="#FF122643"
                     android:offset="0" />
                 <item
-                    android:color="#FF0E5A8A"
-                    android:offset="0.52" />
+                    android:color="#FF1B365D"
+                    android:offset="0.58" />
                 <item
-                    android:color="#FF0F766E"
+                    android:color="#FF234678"
                     android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Soft radiant aura behind center emblem -->
+    <!-- Subtle geometric Washi & Shu-iro halo -->
     <path
-        android:fillColor="#18FFFFFF"
+        android:fillColor="#16FAF7F0"
         android:pathData="M54,12A42,42 0 1,1 53.9,12Z" />
     <path
-        android:fillColor="#1438BDF8"
-        android:pathData="M86,10A26,26 0 1,1 85.9,10Z" />
-    <path
-        android:fillColor="#1AFBBF24"
-        android:pathData="M18,74A22,22 0 1,1 17.9,74Z" />
+        android:fillColor="#1EB03F24"
+        android:pathData="M86,16A22,22 0 1,1 85.9,16Z" />
 </vector>
-
