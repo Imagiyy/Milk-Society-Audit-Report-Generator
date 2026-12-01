@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -215,6 +216,9 @@ fun MilkDataScreen(
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
                             if (!isLocked) {
+                                IconButton(onClick = { editingPurchaseId = item.id; showPurchaseDialog = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
                                 IconButton(onClick = { viewModel.deletePurchase(item.id, head?.nameEn ?: "Purchase") }) {
                                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                                 }
@@ -284,6 +288,9 @@ fun MilkDataScreen(
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
                             if (!isLocked) {
+                                IconButton(onClick = { editingSaleId = item.id; showSaleDialog = true }) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
                                 IconButton(onClick = { viewModel.deleteSale(item.id, head?.nameEn ?: "Sale") }) {
                                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                                 }
@@ -333,7 +340,13 @@ fun MilkDataScreen(
 
             AlertDialog(
                 onDismissRequest = { showPurchaseDialog = false },
-                title = { Text(text = stringResource(R.string.add_milk_purchase)) },
+                title = {
+                    Text(
+                        text = stringResource(
+                            if (editingPurchase != null) R.string.edit_milk_purchase else R.string.add_milk_purchase,
+                        ),
+                    )
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HeadPickerField(
@@ -417,9 +430,29 @@ fun MilkDataScreen(
             }
             var showErr by rememberSaveable { mutableStateOf(false) }
 
+            val selectSaleType: (MilkSaleType) -> Unit = { t ->
+                saleType = t
+                val autoSysKey = when (t) {
+                    MilkSaleType.LOCAL -> SystemHeadKeys.MILK_SALE_LOCAL
+                    MilkSaleType.UNION_COW -> SystemHeadKeys.MILK_SALE_UNION_COW
+                    MilkSaleType.UNION_BUFFALO -> SystemHeadKeys.MILK_SALE_UNION_BUFFALO
+                    MilkSaleType.STAFF_FREE -> SystemHeadKeys.MILK_SALE_STAFF_FREE
+                    MilkSaleType.OTHER -> null
+                }
+                if (autoSysKey != null) {
+                    saleHeads.firstOrNull { it.systemKey == autoSysKey }?.let { selectedHeadId = it.id }
+                }
+            }
+
             AlertDialog(
                 onDismissRequest = { showSaleDialog = false },
-                title = { Text(text = stringResource(R.string.add_milk_sale)) },
+                title = {
+                    Text(
+                        text = stringResource(
+                            if (editingSale != null) R.string.edit_milk_sale else R.string.add_milk_sale,
+                        ),
+                    )
+                },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -428,22 +461,10 @@ fun MilkDataScreen(
                         Text(text = stringResource(R.string.milk_sale_type_label), style = MaterialTheme.typography.labelLarge)
                         MilkSaleType.entries.forEach { t ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    saleType = t
-                                    val autoSysKey = when (t) {
-                                        MilkSaleType.LOCAL -> SystemHeadKeys.MILK_SALE_LOCAL
-                                        MilkSaleType.UNION_COW -> SystemHeadKeys.MILK_SALE_UNION_COW
-                                        MilkSaleType.UNION_BUFFALO -> SystemHeadKeys.MILK_SALE_UNION_BUFFALO
-                                        MilkSaleType.STAFF_FREE -> SystemHeadKeys.MILK_SALE_STAFF_FREE
-                                        MilkSaleType.OTHER -> null
-                                    }
-                                    if (autoSysKey != null) {
-                                        saleHeads.firstOrNull { it.systemKey == autoSysKey }?.let { selectedHeadId = it.id }
-                                    }
-                                },
+                                modifier = Modifier.fillMaxWidth().clickable { selectSaleType(t) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                RadioButton(selected = saleType == t, onClick = { saleType = t })
+                                RadioButton(selected = saleType == t, onClick = { selectSaleType(t) })
                                 Text(text = stringResource(saleTypeLabelRes(t)), style = MaterialTheme.typography.bodySmall)
                             }
                         }

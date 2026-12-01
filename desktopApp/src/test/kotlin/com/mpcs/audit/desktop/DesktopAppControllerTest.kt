@@ -3,7 +3,8 @@ package com.mpcs.audit.desktop
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.model.bilingual.AppLanguage
-import com.mpcs.audit.core.model.domain.AuditYearStatus
+import com.mpcs.audit.core.model.domain.*
+import com.mpcs.audit.core.model.types.Money
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,6 +89,75 @@ class DesktopAppControllerTest {
         assertFalse(controller.unlockWithPin("0000"))
         assertTrue(controller.unlockWithPin("4321"))
         assertFalse(controller.state.value.isLocked)
+    }
+
+    @Test
+    fun `milk edit-delete, daybook P2_OTHER-R1_OTHER, and opening subheads compute accurately`() = runBlocking {
+        controller.createSociety("DEM02", "Feature Verify Society", "சிறப்பு சரிபார்ப்பு சங்கம்")
+        delay(80)
+        val socId = requireNotNull(controller.state.value.selectedSocietyId)
+        controller.createYear(socId, "2024-25", "2024-04-01", "2025-03-31")
+        delay(80)
+
+        val heads = controller.state.value.auditInput?.heads.orEmpty()
+        val milkPurchHead = heads.first { it.systemKey == SystemHeadKeys.MILK_PURCHASE_COW }.id
+        val milkCredHead = heads.first { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }.id
+        val milkSaleHead = heads.first { it.systemKey == SystemHeadKeys.MILK_SALE_LOCAL }.id
+
+        // 1. Milk Purchase Edit & Delete
+        controller.saveMilkPurchase(milkPurchHead, milkCredHead, "100", "4000")
+        delay(60)
+        val mpId = controller.state.value.auditInput!!.milkPurchases.single().id
+        controller.saveMilkPurchase(milkPurchHead, milkCredHead, "120", "4800", editingId = mpId)
+        delay(60)
+        assertEquals(Money.ofRupees(4_800), controller.state.value.auditInput!!.milkPurchases.single().amount)
+        controller.deleteMilkPurchase(mpId)
+        delay(60)
+        assertTrue(controller.state.value.auditInput!!.milkPurchases.isEmpty())
+
+        // Milk Sale Edit & Delete
+        controller.saveMilkSale(MilkSaleType.LOCAL, milkSaleHead, "50", "2500")
+        delay(60)
+        val msId = controller.state.value.auditInput!!.milkSales.single().id
+        controller.saveMilkSale(MilkSaleType.LOCAL, milkSaleHead, "60", "3000", editingId = msId)
+        delay(60)
+        assertEquals(Money.ofRupees(3_000), controller.state.value.auditInput!!.milkSales.single().amount)
+        controller.deleteMilkSale(msId)
+        delay(60)
+        assertTrue(controller.state.value.auditInput!!.milkSales.isEmpty())
+
+        // 2. Day Book P2_OTHER -> Sch 1 & Sch 2, R1_OTHER -> Sch 3 with notes
+        val sch1OtherHead = heads.first { it.systemKey == SystemHeadKeys.SCH1_OTHER_EXPENSES }.id
+        val sch2OtherHead = heads.first { it.systemKey == SystemHeadKeys.SCH2_OTHER_EXPENSES }.id
+        val sch3OtherHead = heads.first { it.systemKey == SystemHeadKeys.SCH3_OTHER_INCOMES }.id
+        controller.addDayBookEntry(
+            DayBookPart.PAYMENT, DayBookCategory.P2_OTHER, sch1OtherHead, "1500", "Filter pads",
+            ScheduleId.SCH_1_TRADING_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+        )
+        controller.addDayBookEntry(
+            DayBookPart.PAYMENT, DayBookCategory.P2_OTHER, sch2OtherHead, "2200", "Repair bill",
+            ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+        )
+        controller.addDayBookEntry(
+            DayBookPart.RECEIPT, DayBookCategory.R1_OTHER, sch3OtherHead, "900", "Scrap sale",
+            ScheduleId.SCH_3_MISC_INCOME, ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+        )
+        delay(80)
+        val resAfterDb = controller.state.value.auditResult!!
+        assertEquals(Money.ofRupees(1_500), resAfterDb.schedules.getValue(ScheduleId.SCH_1_TRADING_EXPENSES).totalA)
+        assertEquals(Money.ofRupees(2_200), resAfterDb.schedules.getValue(ScheduleId.SCH_2_EC_EXPENSES).totalA)
+        assertEquals(Money.ofRupees(900), resAfterDb.schedules.getValue(ScheduleId.SCH_3_MISC_INCOME).totalA)
+
+        // 3. Opening Balance: Union Net receivable A, Milk Purchase Net payable A, and Other with Note
+        val unionHead = heads.first { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }.id
+        controller.saveOpeningBalance(OpeningKind.SCH5_DEBTOR_OB, unionHead, "55000", note = "Union OB")
+        controller.saveOpeningBalance(OpeningKind.SCH4_CREDITOR_OB, milkCredHead, "42000", note = "Milk OB")
+        controller.saveOpeningBalance(OpeningKind.SCH4_CREDITOR_OB, null, "3300", note = "Vendor X", isOtherSubHead = true)
+        delay(80)
+        val resAfterOb = controller.state.value.auditResult!!
+        assertEquals(Money.ofRupees(55_000), resAfterOb.unionReconciliation.netLastYearReceivableA)
+        assertEquals(Money.ofRupees(45_300), resAfterOb.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).totalA)
+        assertTrue(resAfterOb.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows.any { it.labelEn == "Vendor X" })
     }
 }
 

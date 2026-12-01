@@ -209,7 +209,8 @@ class DesktopSqliteStorage(
                 yearId TEXT NOT NULL REFERENCES audit_years(id) ON DELETE CASCADE,
                 kind TEXT NOT NULL,
                 headId TEXT,
-                amountPaise INTEGER NOT NULL
+                amountPaise INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT ''
             )
         """.trimIndent())
         st.executeUpdate("""
@@ -376,6 +377,17 @@ class DesktopSqliteStorage(
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_stock_year ON stock_items(yearId, isOpening)")
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_fd_year ON fixed_deposits(yearId)")
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_conf_year ON validation_confirmations(yearId, checkId, targetKey)")
+        // Incremental column upgrade for pre-v1.4.0 desktop databases
+        val hasObNote = st.executeQuery("PRAGMA table_info(opening_balances)").use { rs ->
+            var found = false
+            while (rs.next()) {
+                if (rs.getString("name") == "note") found = true
+            }
+            found
+        }
+        if (!hasObNote) {
+            st.executeUpdate("ALTER TABLE opening_balances ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        }
             }
             c.commit()
         } catch (t: Throwable) {
@@ -676,6 +688,7 @@ class DesktopSqliteStorage(
                 kind = OpeningKind.valueOf(getString("kind")),
                 headId = getString("headId"),
                 amount = Money(getLong("amountPaise")),
+                note = runCatching { getString("note") }.getOrNull().orEmpty(),
             )
         }
         val priors = query("SELECT * FROM prior_year_lines WHERE yearId=? ORDER BY sortOrder", year.id) {
@@ -852,6 +865,12 @@ class DesktopSqliteStorage(
         dbWrite { saveMilkPurchaseSync(yearId, purchase) }
     }
 
+    override suspend fun deleteMilkPurchase(purchaseId: String) {
+        dbWrite {
+            conn.prepareStatement("DELETE FROM milk_purchases WHERE id=?").use { it.setString(1, purchaseId); it.executeUpdate() }
+        }
+    }
+
     private fun saveMilkPurchaseSync(yearId: String, purchase: MilkPurchase) {
         conn.prepareStatement("INSERT OR REPLACE INTO milk_purchases VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, purchase.id)
@@ -866,6 +885,12 @@ class DesktopSqliteStorage(
 
     override suspend fun saveMilkSale(yearId: String, sale: MilkSale) {
         dbWrite { saveMilkSaleSync(yearId, sale) }
+    }
+
+    override suspend fun deleteMilkSale(saleId: String) {
+        dbWrite {
+            conn.prepareStatement("DELETE FROM milk_sales WHERE id=?").use { it.setString(1, saleId); it.executeUpdate() }
+        }
     }
 
     private fun saveMilkSaleSync(yearId: String, sale: MilkSale) {
@@ -1076,12 +1101,13 @@ class DesktopSqliteStorage(
     }
 
     private fun saveOpeningBalanceSync(yearId: String, ob: OpeningBalance) {
-        conn.prepareStatement("INSERT OR REPLACE INTO opening_balances VALUES(?,?,?,?,?)").use { ps ->
+        conn.prepareStatement("INSERT OR REPLACE INTO opening_balances VALUES(?,?,?,?,?,?)").use { ps ->
             ps.setString(1, ob.id)
             ps.setString(2, yearId)
             ps.setString(3, ob.kind.name)
             ps.setString(4, ob.headId)
             ps.setLong(5, ob.amount.paise)
+            ps.setString(6, ob.note)
             ps.executeUpdate()
         }
     }
@@ -1110,6 +1136,15 @@ class DesktopSqliteStorage(
             conn.prepareStatement("DELETE FROM opening_balances WHERE headId=? AND yearId=?").use { ps ->
                 ps.setString(1, headId)
                 ps.setString(2, yearId)
+                ps.executeUpdate()
+            }
+        }
+    }
+
+    override suspend fun deleteOpeningBalanceById(obId: String) {
+        dbWrite {
+            conn.prepareStatement("DELETE FROM opening_balances WHERE id=?").use { ps ->
+                ps.setString(1, obId)
                 ps.executeUpdate()
             }
         }

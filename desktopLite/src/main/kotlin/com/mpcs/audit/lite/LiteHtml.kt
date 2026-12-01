@@ -103,7 +103,7 @@ internal fun liteHtmlPage(token: String): String = """
   </div>
   <div class="header-actions">
     <button class="btn-outline-light" onclick="toggleGuide()">How It Works / வழிகாட்டி</button>
-    <span class="badge">v1.3.0 · Offline Vault</span>
+    <span class="badge">v1.4.0 · Offline Vault</span>
   </div>
 </header>
 
@@ -147,38 +147,92 @@ internal fun liteHtmlPage(token: String): String = """
       <div class="pointer">Pointer: Switch tabs to record Opening Balance, Day Book, or Bank transactions.</div>
       <div class="tabs">
         <button class="tab active" onclick="showEntryTab('db', this)">Day Book / நாள் புத்தகம்</button>
+        <button class="tab" onclick="showEntryTab('mk', this)">Milk / பால்</button>
         <button class="tab" onclick="showEntryTab('ob', this)">Opening / தொடக்கம்</button>
         <button class="tab" onclick="showEntryTab('bk', this)">Bank / வங்கி</button>
       </div>
+      <div id="tab-mk" style="display:none">
+        <b style="font-size:12px;color:var(--ai)">Milk Purchase / பால் கொள்முதல்</b>
+        <div class="row" style="margin-top:4px">
+          <select id="mpHead"></select>
+          <input id="mpLit" placeholder="Litres (L)"/>
+          <input id="mpAmt" placeholder="Amount (₹)"/>
+          <button class="shu" id="mpBtn" onclick="saveMilkPurchase()">Save Purchase</button>
+          <button class="ghost" id="mpCancel" style="display:none" onclick="resetMilkPurchase()">Cancel</button>
+        </div>
+        <div id="mpList" style="max-height:110px;overflow:auto;margin-bottom:8px"></div>
+        <b style="font-size:12px;color:var(--ai)">Milk Sales / பால் விற்பனை</b>
+        <div class="row" style="margin-top:4px">
+          <select id="msType" onchange="syncSaleHeadForType()">
+            <option value="LOCAL">LOCAL</option>
+            <option value="UNION_COW">UNION_COW</option>
+            <option value="UNION_BUFFALO">UNION_BUFFALO</option>
+            <option value="STAFF_FREE">STAFF_FREE</option>
+            <option value="OTHER">OTHER</option>
+          </select>
+          <select id="msHead"></select>
+          <input id="msLit" placeholder="Litres (L)"/>
+          <input id="msAmt" placeholder="Amount (₹)"/>
+          <button class="shu" id="msBtn" onclick="saveMilkSale()">Save Sale</button>
+          <button class="ghost" id="msCancel" style="display:none" onclick="resetMilkSale()">Cancel</button>
+        </div>
+        <div id="msList" style="max-height:110px;overflow:auto"></div>
+      </div>
       <div id="tab-db">
         <div class="row">
-          <select id="part">
+          <select id="part" onchange="syncDbCategories()">
             <option value="RECEIPT">RECEIPT / வரவு</option>
             <option value="PAYMENT">PAYMENT / செலவு</option>
           </select>
-          <select id="cat">
-            <option value="R1B_DIRECT_INCOME_MISC">Misc Income (Sch 3A)</option>
-            <option value="P2A_TRADE_EXPENSE">Trade Expense (Sch 1A)</option>
-            <option value="P2B_EC_EXPENSE">EC Expense (Sch 2A)</option>
-          </select>
+          <select id="cat" onchange="syncDbHeadingUi()"></select>
+        </div>
+        <div class="row" id="dbOtherRow" style="display:none">
+          <select id="dbOtherHead" onchange="syncDbOtherHead()"></select>
+          <input id="dbOtherNote" placeholder="Notes (e.g. details)"/>
         </div>
         <div class="row">
+          <select id="dbHead"></select>
           <input id="amt" placeholder="Amount (₹, Tamil digits OK)"/>
           <input id="note" placeholder="Note"/>
-          <button class="shu" onclick="addDayBook()">Save</button>
+          <button class="shu" id="dbBtn" onclick="addDayBook()">Save</button>
+          <button class="ghost" id="dbCancel" style="display:none" onclick="resetDb()">Cancel</button>
         </div>
+        <div id="dbList" style="max-height:110px;overflow:auto"></div>
       </div>
       <div id="tab-ob" style="display:none">
         <div class="row">
-          <select id="obKind">
-            <option value="CASH_OB">Cash O/B</option>
-            <option value="BANK_OB">Bank O/B</option>
+          <select id="obKind" onchange="syncObSubHeads()">
+            <option value="CASH_OB">Cash in hand O/B</option>
+            <option value="BANK_OB">Cash at bank O/B</option>
             <option value="SHARE_CAPITAL_OB">Share Capital O/B</option>
+            <option value="FIXED_ASSETS_OB">Fixed Assets O/B</option>
             <option value="UNDIVIDED_PROFIT_OB">Undivided Profit O/B</option>
+            <option value="PROVISIONS_OB">Provisions O/B</option>
+            <option value="OTHER_LIABILITIES_OB">Other Liabilities O/B</option>
+            <option value="ACCUMULATED_LOSS_OB">Accumulated Loss O/B</option>
+            <option value="SCH1_LAST_YEAR_DUE_C">Schedule 1 – Trading Due</option>
+            <option value="SCH2_LAST_YEAR_DUE_C">Schedule 2 – E&amp;C Due</option>
+            <option value="SCH3_LAST_YEAR_DUE_C">Schedule 3 – Misc Income Due</option>
+            <option value="SCH4_CREDITOR_OB">Sundry Creditors O/B (Sch 4)</option>
+            <option value="SCH5_DEBTOR_OB">Sundry Debtors O/B (Sch 5)</option>
+            <option value="SCH6_PAYABLE_OB">Schedule 6 – Payable O/B</option>
+            <option value="SCH7_RESERVE_OB">Schedule 7 – Reserves O/B</option>
           </select>
-          <input id="obAmt" placeholder="Opening Amount (₹)"/>
-          <button class="shu" onclick="saveOpening()">Save O/B</button>
         </div>
+        <div class="row">
+          <select id="obSubHead"></select>
+          <input id="obNote" placeholder="Notes"/>
+        </div>
+        <div class="row">
+          <input id="obAmt" placeholder="Opening Amount (₹)"/>
+          <button class="shu" id="obBtn" onclick="saveOpening()">Save O/B</button>
+          <button class="ghost" id="obCancel" style="display:none" onclick="resetOb()">Cancel</button>
+        </div>
+        <div class="row">
+          <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH5_DEBTOR_OB','sys_sch5_union_milk_sales')">Union: Net receivable A (Debtors)</button>
+          <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH4_CREDITOR_OB','sys_sch4_milk_purchase_payable')">Milk: Net payable A (Creditors)</button>
+        </div>
+        <div id="obList" style="max-height:110px;overflow:auto"></div>
       </div>
       <div id="tab-bk" style="display:none">
         <div class="row">
@@ -233,9 +287,51 @@ function toggleGuide() {
   el.style.display = (el.style.display === 'none') ? 'block' : 'none';
 }
 function showEntryTab(which, btn) {
-  ['db','ob','bk'].forEach(k => document.getElementById('tab-'+k).style.display = (k===which?'block':'none'));
+  ['db','mk','ob','bk'].forEach(k => document.getElementById('tab-'+k).style.display = (k===which?'block':'none'));
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
+}
+let editingMpId = '', editingMsId = '', editingDbId = '', editingObId = '', lastLiteState = null;
+const DB_CATS = {
+  RECEIPT: [
+    ['R1B_DIRECT_INCOME_MISC','Misc Income (Sch 3A)'],
+    ['R1A_SHARE_CAPITAL_RECEIVED','Share Capital Received'],
+    ['R1C_SUNDRY_DEBTOR_RECEIVED','Sundry Debtor Received (Sch 5C)'],
+    ['R1D_SUNDRY_CREDITOR_RECEIVED','Sundry Creditor Received (Sch 4B)'],
+    ['R1_OTHER','R1_OTHER (Sch_3_Other Incomes / Custom)']
+  ],
+  PAYMENT: [
+    ['P2A_TRADE_EXPENSE','Trade Expense (Sch 1A)'],
+    ['P2B_EC_EXPENSE','EC Expense (Sch 2A)'],
+    ['P2C_SUNDRY_DEBTOR_PAID','Sundry Debtor Paid (Sch 5B)'],
+    ['P2D_SUNDRY_CREDITOR_PAID','Sundry Creditor Paid (Sch 4C)'],
+    ['P2F_NET_PROFIT_SHARE_PAID','Net Profit Share Paid (Sch 6C)'],
+    ['P2G_SHARE_CAPITAL_RETURNED','Share Capital Returned'],
+    ['P2I_FUNDS_UTILISED','Funds Utilised (Sch 7C)'],
+    ['P2J_FIXED_ASSET_PURCHASED','Fixed Asset Purchased'],
+    ['P2_OTHER','P2_OTHER (Sch_1 / Sch_2 Other Expenses)']
+  ]
+};
+const OB_SCHED_MAP = {
+  SCH1_LAST_YEAR_DUE_C:'SCH_1_TRADING_EXPENSES',
+  SCH2_LAST_YEAR_DUE_C:'SCH_2_EC_EXPENSES',
+  SCH3_LAST_YEAR_DUE_C:'SCH_3_MISC_INCOME',
+  SCH4_CREDITOR_OB:'SCH_4_SUNDRY_CREDITORS',
+  SCH5_DEBTOR_OB:'SCH_5_SUNDRY_DEBTORS',
+  SCH6_PAYABLE_OB:'SCH_6_NET_PROFIT_SHARE',
+  SCH7_RESERVE_OB:'SCH_7_RESERVES_FUNDS'
+};
+function dbSchedFor(c) {
+  return ({
+    R1A_SHARE_CAPITAL_RECEIVED:'SHARE_CAPITAL', P2G_SHARE_CAPITAL_RETURNED:'SHARE_CAPITAL',
+    R1B_DIRECT_INCOME_MISC:'SCH_3_MISC_INCOME',
+    R1C_SUNDRY_DEBTOR_RECEIVED:'SCH_5_SUNDRY_DEBTORS', P2C_SUNDRY_DEBTOR_PAID:'SCH_5_SUNDRY_DEBTORS',
+    R1D_SUNDRY_CREDITOR_RECEIVED:'SCH_4_SUNDRY_CREDITORS', P2D_SUNDRY_CREDITOR_PAID:'SCH_4_SUNDRY_CREDITORS',
+    P2A_TRADE_EXPENSE:'SCH_1_TRADING_EXPENSES', P2B_EC_EXPENSE:'SCH_2_EC_EXPENSES',
+    P2F_NET_PROFIT_SHARE_PAID:'SCH_6_NET_PROFIT_SHARE', P2I_FUNDS_UTILISED:'SCH_7_RESERVES_FUNDS',
+    P2J_FIXED_ASSET_PURCHASED:'FIXED_ASSETS',
+    R1_OTHER:'SCH_3_MISC_INCOME', P2_OTHER:'SCH_1_TRADING_EXPENSES'
+  })[c] || 'SCH_2_EC_EXPENSES';
 }
 async function api(url, body) {
   const opts = body ? { method: 'POST', headers: {'X-Lite-Token': TOK, 'Content-Type':'application/x-www-form-urlencoded'}, body: new URLSearchParams(body) }
@@ -254,8 +350,21 @@ function showMsg(t, isErr) {
 }
 function render(s) {
   if (!s) return;
+  lastLiteState = s;
   document.getElementById('socSel').innerHTML = s.societies.map(x => `<option value="${'$'}{esc(x.id)}" ${'$'}{x.id===s.selectedSocietyId?'selected':''}>${'$'}{esc(x.code)} - ${'$'}{esc(x.nameEn)}</option>`).join('');
   document.getElementById('yrSel').innerHTML = s.years.map(x => `<option value="${'$'}{esc(x.id)}" ${'$'}{x.id===s.selectedYearId?'selected':''}>${'$'}{esc(x.label)} (${'$'}{esc(x.status)})</option>`).join('');
+  const prevMpH = document.getElementById('mpHead').value;
+  document.getElementById('mpHead').innerHTML = (s.milkPurchaseHeads || []).map(h => `<option value="${'$'}{esc(h.id)}">${'$'}{esc(h.label)}</option>`).join('');
+  if (prevMpH) document.getElementById('mpHead').value = prevMpH;
+  const prevMsH = document.getElementById('msHead').value;
+  document.getElementById('msHead').innerHTML = (s.milkSaleHeads || []).map(h => `<option value="${'$'}{esc(h.id)}">${'$'}{esc(h.label)}</option>`).join('');
+  if (prevMsH) document.getElementById('msHead').value = prevMsH;
+  document.getElementById('mpList').innerHTML = (s.milkPurchases || []).map(p => `<div class="kpi"><span>${'$'}{esc(p.label)} (${'$'}{esc(p.litres)} L)</span><span><b>${'$'}{esc(p.amount)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px" onclick="editMilkPurchase('${'$'}{esc(p.id)}')">Edit</button> <button class="ghost" style="padding:2px 6px;min-height:24px;color:var(--fail);border-color:var(--fail)" onclick="delMilkPurchase('${'$'}{esc(p.id)}')">Del</button></span></div>`).join('');
+  document.getElementById('msList').innerHTML = (s.milkSales || []).map(x => `<div class="kpi"><span>${'$'}{esc(x.label)} (${'$'}{esc(x.litres)} L)</span><span><b>${'$'}{esc(x.amount)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px" onclick="editMilkSale('${'$'}{esc(x.id)}')">Edit</button> <button class="ghost" style="padding:2px 6px;min-height:24px;color:var(--fail);border-color:var(--fail)" onclick="delMilkSale('${'$'}{esc(x.id)}')">Del</button></span></div>`).join('');
+  document.getElementById('dbList').innerHTML = (s.dayBookEntries || []).map(e => `<div class="kpi"><span>${'$'}{esc(e.label)} ${'$'}{e.note?'('+esc(e.note)+')':''}</span><span><b>${'$'}{esc(e.amount)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px" onclick="editDb('${'$'}{esc(e.id)}')">Edit</button> <button class="ghost" style="padding:2px 6px;min-height:24px;color:var(--fail);border-color:var(--fail)" onclick="delDb('${'$'}{esc(e.id)}')">Del</button></span></div>`).join('');
+  document.getElementById('obList').innerHTML = (s.openingBalances || []).map(o => `<div class="kpi"><span>${'$'}{esc(o.label)}</span><span><b>${'$'}{esc(o.amount)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px" onclick="editOb('${'$'}{esc(o.id)}')">Edit</button> <button class="ghost" style="padding:2px 6px;min-height:24px;color:var(--fail);border-color:var(--fail)" onclick="delOb('${'$'}{esc(o.id)}')">Del</button></span></div>`).join('');
+  if (!document.getElementById('cat').innerHTML) syncDbCategories(); else syncDbHeads();
+  syncObSubHeads(true);
   document.getElementById('kpis').innerHTML = [
     ['R&C Receipts', s.rcReceiptsTotal], ['R&C Charges', s.rcChargesTotal],
     ['Gross Profit', s.grossProfit], ['Net Profit', s.netProfit],
@@ -272,9 +381,142 @@ async function selectSoc(id) { render(await api('/api/select', {societyId: id}))
 async function selectYr(id) { render(await api('/api/select', {yearId: id})); }
 async function addSoc() { const d = await api('/api/society', {code: code.value, nameEn: nameEn.value}); if (d) { render(d); showMsg('Society created.'); } }
 async function addYr() { const d = await api('/api/year', {label: yrLabel.value}); if (d) { render(d); showMsg('Audit year created.'); } }
-async function addDayBook() { const d = await api('/api/daybook', {part: part.value, category: cat.value, amount: amt.value, note: note.value}); if (d) { amt.value=''; note.value=''; render(d); showMsg('Day Book entry saved.'); } }
-async function saveOpening() { const d = await api('/api/opening', {kind: obKind.value, amount: obAmt.value}); if (d) { obAmt.value=''; render(d); showMsg('Opening balance saved.'); } }
+function syncDbCategories() {
+  const prevCat = cat.value;
+  cat.innerHTML = (DB_CATS[part.value] || []).map(([k,lbl]) => `<option value="${'$'}{k}">${'$'}{lbl}</option>`).join('');
+  if ([...cat.options].some(o => o.value===prevCat)) cat.value = prevCat;
+  syncDbHeadingUi();
+}
+function syncDbHeadingUi() {
+  const c = cat.value;
+  const isO = (c === 'P2_OTHER' || c === 'R1_OTHER');
+  dbOtherRow.style.display = isO ? 'flex' : 'none';
+  note.style.display = isO ? 'none' : 'block';
+  if (isO) {
+    const opts = (c === 'P2_OTHER')
+      ? [['SCH1_OTHER','Sch_1_Other Expenses (→ Sch 1)'], ['SCH2_OTHER','Sch_2_Other Expenses (→ Sch 2)']]
+      : [['SCH3_OTHER','Sch_3_Other Incomes (→ Sch 3)']];
+    const prev = dbOtherHead.value;
+    dbOtherHead.innerHTML = opts.map(([k,l]) => `<option value="${'$'}{k}">${'$'}{l}</option>`).join('');
+    if ([...dbOtherHead.options].some(o => o.value===prev)) dbOtherHead.value = prev;
+  }
+  syncDbOtherHead();
+}
+function syncDbOtherHead() { syncDbHeads(); }
+function syncDbHeads() {
+  const heads = lastLiteState?.allHeads || [];
+  let sched = dbSchedFor(cat.value);
+  let preferKey = null;
+  if (cat.value === 'P2_OTHER') {
+    if (dbOtherHead.value === 'SCH2_OTHER') { sched = 'SCH_2_EC_EXPENSES'; preferKey = 'sys_sch2_other_expenses'; }
+    else { sched = 'SCH_1_TRADING_EXPENSES'; preferKey = 'sys_sch1_other_expenses'; }
+  } else if (cat.value === 'R1_OTHER') {
+    sched = 'SCH_3_MISC_INCOME'; preferKey = 'sys_sch3_other_incomes';
+  }
+  const filtered = heads.filter(h => h.schedule === sched);
+  const prevH = dbHead.value;
+  dbHead.innerHTML = (filtered.length ? filtered : heads).map(h => `<option value="${'$'}{esc(h.id)}">${'$'}{esc(h.label)}</option>`).join('');
+  if (preferKey) {
+    const found = filtered.find(h => h.systemKey === preferKey);
+    if (found) dbHead.value = found.id;
+  } else if (prevH && [...dbHead.options].some(o => o.value===prevH)) {
+    dbHead.value = prevH;
+  }
+}
+function resetDb() { editingDbId=''; amt.value=''; note.value=''; dbOtherNote.value=''; dbBtn.textContent='Save'; dbCancel.style.display='none'; }
+function editDb(id) {
+  const e = (lastLiteState?.dayBookEntries||[]).find(x => x.id===id); if (!e) return;
+  editingDbId = e.id; part.value = e.part; syncDbCategories(); cat.value = e.category;
+  if (e.category === 'P2_OTHER') dbOtherHead.value = (e.customTargetSchedule==='SCH_2_EC_EXPENSES') ? 'SCH2_OTHER' : 'SCH1_OTHER';
+  if (e.category === 'R1_OTHER') dbOtherHead.value = 'SCH3_OTHER';
+  syncDbHeadingUi(); dbHead.value = e.headId; amt.value = e.rawAmount;
+  if (e.category==='P2_OTHER'||e.category==='R1_OTHER') dbOtherNote.value = e.note; else note.value = e.note;
+  dbBtn.textContent='Update'; dbCancel.style.display='inline-block';
+}
+async function addDayBook() {
+  const isO = (cat.value==='P2_OTHER'||cat.value==='R1_OTHER');
+  const d = await api('/api/daybook', {
+    id: editingDbId, part: part.value, category: cat.value, headId: dbHead.value,
+    otherHeading: isO ? dbOtherHead.value : '', amount: amt.value,
+    note: isO ? dbOtherNote.value : note.value
+  });
+  if (d) { resetDb(); render(d); showMsg('Day Book entry saved.'); }
+}
+async function delDb(id) {
+  const d = await api('/api/daybook/delete', {id});
+  if (d) { if (editingDbId===id) resetDb(); render(d); showMsg('Day Book entry deleted.'); }
+}
+function syncObSubHeads(preserve) {
+  const sched = OB_SCHED_MAP[obKind.value];
+  const prev = preserve ? obSubHead.value : '';
+  if (!sched) {
+    obSubHead.innerHTML = '<option value="">Standard / Primary</option><option value="__OTHER_SCALAR__">Other (with Notes)</option>';
+    if (prev && [...obSubHead.options].some(o => o.value===prev)) obSubHead.value = prev;
+    return;
+  }
+  const heads = (lastLiteState?.allHeads || []).filter(h => h.schedule === sched);
+  obSubHead.innerHTML = heads.map(h => `<option value="${'$'}{esc(h.id)}">${'$'}{esc(h.label)}</option>`).join('') +
+    '<option value="__OTHER__">Other (with Notes)</option>';
+  if (prev && [...obSubHead.options].some(o => o.value===prev)) obSubHead.value = prev;
+}
+function quickObPreset(k, sysKey) {
+  editingObId=''; obKind.value = k; syncObSubHeads(false);
+  const found = (lastLiteState?.allHeads||[]).find(h => h.systemKey===sysKey);
+  if (found) obSubHead.value = found.id;
+}
+function resetOb() { editingObId=''; obAmt.value=''; obNote.value=''; obBtn.textContent='Save O/B'; obCancel.style.display='none'; }
+function editOb(id) {
+  const o = (lastLiteState?.openingBalances||[]).find(x => x.id===id); if (!o) return;
+  editingObId = o.id; obKind.value = o.kind; syncObSubHeads(false);
+  if (o.headId) obSubHead.value = o.headId;
+  obNote.value = o.note || ''; obAmt.value = o.rawAmount;
+  obBtn.textContent='Update O/B'; obCancel.style.display='inline-block';
+}
+async function saveOpening() {
+  const val = obSubHead.value;
+  const subHead = (val === '__OTHER__') ? '__OTHER__' : '';
+  const headId = (val && val !== '__OTHER__' && val !== '__OTHER_SCALAR__') ? val : '';
+  const d = await api('/api/opening', {id: editingObId, kind: obKind.value, headId, subHead, note: obNote.value, amount: obAmt.value});
+  if (d) { resetOb(); render(d); showMsg('Opening balance saved.'); }
+}
+async function delOb(id) {
+  const d = await api('/api/opening/delete', {id});
+  if (d) { if (editingObId===id) resetOb(); render(d); showMsg('Opening balance deleted.'); }
+}
 async function addBank() { const d = await api('/api/bank', {side: bkSide.value, category: bkCat.value, amount: bkAmt.value, note: bkNote.value}); if (d) { bkAmt.value=''; bkNote.value=''; render(d); showMsg('Bank entry saved.'); } }
+function resetMilkPurchase() { editingMpId=''; mpLit.value=''; mpAmt.value=''; mpBtn.textContent='Save Purchase'; mpCancel.style.display='none'; }
+function editMilkPurchase(id) {
+  const p = (lastLiteState?.milkPurchases||[]).find(x => x.id===id); if (!p) return;
+  editingMpId = p.id; mpHead.value = p.headId; mpLit.value = p.rawLitres; mpAmt.value = p.rawAmount;
+  mpBtn.textContent='Update Purchase'; mpCancel.style.display='inline-block';
+}
+async function saveMilkPurchase() {
+  const d = await api('/api/milk/purchase', {id: editingMpId, headId: mpHead.value, litres: mpLit.value, amount: mpAmt.value});
+  if (d) { resetMilkPurchase(); render(d); showMsg('Milk purchase saved.'); }
+}
+async function delMilkPurchase(id) {
+  const d = await api('/api/milk/purchase/delete', {id});
+  if (d) { if (editingMpId===id) resetMilkPurchase(); render(d); showMsg('Milk purchase deleted.'); }
+}
+function syncSaleHeadForType() {
+  const map = {LOCAL:'sys_milk_sale_local',UNION_COW:'sys_milk_sale_union_cow',UNION_BUFFALO:'sys_milk_sale_union_buffalo',STAFF_FREE:'sys_milk_sale_staff_free'};
+  const k = map[msType.value]; const found = (lastLiteState?.milkSaleHeads||[]).find(h => h.systemKey===k);
+  if (found) msHead.value = found.id;
+}
+function resetMilkSale() { editingMsId=''; msLit.value=''; msAmt.value=''; msBtn.textContent='Save Sale'; msCancel.style.display='none'; }
+function editMilkSale(id) {
+  const x = (lastLiteState?.milkSales||[]).find(item => item.id===id); if (!x) return;
+  editingMsId = x.id; msType.value = x.saleType; msHead.value = x.headId; msLit.value = x.rawLitres; msAmt.value = x.rawAmount;
+  msBtn.textContent='Update Sale'; msCancel.style.display='inline-block';
+}
+async function saveMilkSale() {
+  const d = await api('/api/milk/sale', {id: editingMsId, saleType: msType.value, headId: msHead.value, litres: msLit.value, amount: msAmt.value});
+  if (d) { resetMilkSale(); render(d); showMsg('Milk sale saved.'); }
+}
+async function delMilkSale(id) {
+  const d = await api('/api/milk/sale/delete', {id});
+  if (d) { if (editingMsId===id) resetMilkSale(); render(d); showMsg('Milk sale deleted.'); }
+}
 async function doExport(kind) { const r = await api('/api/export', {kind}); if (r && r.exported) showMsg('Exported: ' + r.exported); }
 refresh();
 </script>

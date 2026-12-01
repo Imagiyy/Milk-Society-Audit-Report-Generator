@@ -115,8 +115,16 @@ class RoomAuditStorage(
         dataDao.upsertMilkPurchases(listOf(purchase.copy(yearId = yearId).toEntity()))
     }
 
+    override suspend fun deleteMilkPurchase(purchaseId: String) {
+        dataDao.deleteMilkPurchaseById(purchaseId)
+    }
+
     override suspend fun saveMilkSale(yearId: String, sale: MilkSale) {
         dataDao.upsertMilkSales(listOf(sale.copy(yearId = yearId).toEntity()))
+    }
+
+    override suspend fun deleteMilkSale(saleId: String) {
+        dataDao.deleteMilkSaleById(saleId)
     }
 
     override suspend fun saveDayBookEntry(yearId: String, entry: DayBookEntry) {
@@ -188,6 +196,10 @@ class RoomAuditStorage(
         dataDao.getOpeningBalances(yearId)
             .filter { it.headId == headId }
             .forEach { dataDao.deleteOpeningBalanceById(it.id) }
+    }
+
+    override suspend fun deleteOpeningBalanceById(obId: String) {
+        dataDao.deleteOpeningBalanceById(obId)
     }
 
     override suspend fun saveConfirmation(yearId: String, conf: ValidationConfirmation) {

@@ -127,6 +127,14 @@
     <string name="fd_bank_name">Bank Name</string>
     <string name="fd_number">FD Number</string>
     <string name="add_due_entry">Add Opening Due Row</string>
+    <string name="edit_due_entry">Edit Opening Due Row</string>
+    <string name="opening_heading_label">Heading / Schedule</string>
+    <string name="opening_subheading_label">Sub-Heading</string>
+    <string name="opening_subheading_standard">Standard / Primary</string>
+    <string name="opening_subheading_other">Other</string>
+    <string name="opening_notes_label">Notes</string>
+    <string name="opening_union_net_receivable_a">Net receivable A – Union Account</string>
+    <string name="opening_milk_net_payable_a">Net payable A – Milk Purchase</string>
     <string name="prior_statement_lines">Comparative Prior-Year Lines</string>
     <string name="add_prior_line">Add Comparative Line</string>
 
@@ -134,7 +142,9 @@
     <string name="milk_tab_purchases">Milk Purchases</string>
     <string name="milk_tab_sales">Milk Sales</string>
     <string name="add_milk_purchase">Add Milk Purchase</string>
+    <string name="edit_milk_purchase">Edit Milk Purchase</string>
     <string name="add_milk_sale">Add Milk Sale</string>
+    <string name="edit_milk_sale">Edit Milk Sale</string>
     <string name="milk_litres_label">Litres (L)</string>
     <string name="milk_amount_label">Amount (₹)</string>
     <string name="milk_sale_type_label">Sale Type</string>
@@ -152,8 +162,15 @@
     <string name="daybook_part2_payments">Part 2 – Payments</string>
     <string name="add_daybook_receipt">Add Receipt</string>
     <string name="add_daybook_payment">Add Payment</string>
+    <string name="edit_daybook_entry">Edit Day Book Entry</string>
     <string name="daybook_category_label">Category</string>
     <string name="daybook_note_label">Note (Optional)</string>
+    <string name="daybook_note_short">Notes</string>
+    <string name="daybook_other_heading_label">Heading / Schedule Target</string>
+    <string name="daybook_heading_sch1_other">Sch_1_Other Expenses (→ Schedule 1)</string>
+    <string name="daybook_heading_sch2_other">Sch_2_Other Expenses (→ Schedule 2)</string>
+    <string name="daybook_heading_sch3_other">Sch_3_Other Incomes (→ Schedule 3)</string>
+    <string name="daybook_heading_custom">Custom Schedule Target</string>
     <string name="locked_auto_badge">Locked Auto</string>
     <string name="target_schedule_label">Target Schedule</string>
     <string name="target_column_label">Target Column</string>

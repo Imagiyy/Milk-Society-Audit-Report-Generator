@@ -8,6 +8,7 @@ import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.ReportExportRequest
 import com.mpcs.audit.core.export.desktop.DesktopPdfReportExporter
 import com.mpcs.audit.core.model.assumptions.AccountingAssumptions
+import com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.*
 import com.mpcs.audit.core.model.types.Litres
@@ -155,6 +156,7 @@ class DesktopAppController(
     }
 
     private fun selectSocietyInternal(societyId: String) {
+        scope.launch { runCatching { storage.ensureSystemHeads(societyId) } }
         yearObserverJob?.cancel()
         yearObserverJob = scope.launch {
             storage.observeYears(societyId).distinctUntilChanged().collect { years ->
@@ -271,28 +273,113 @@ class DesktopAppController(
 
     // ── Entry CRUD ────────────────────────────────────────────────────────────
 
-    fun saveOpeningBalance(kind: OpeningKind, headId: String?, amountRaw: String) = runYearAction { yearId ->
+    fun saveOpeningBalance(
+        kind: OpeningKind,
+        headId: String?,
+        amountRaw: String,
+        note: String = "",
+        editingId: String? = null,
+        isOtherSubHead: Boolean = false,
+    ) = runYearAction { yearId ->
         val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
-        val existing = _state.value.auditInput?.openingBalances
-            ?.firstOrNull { it.kind == kind && it.headId == headId }
+        val cleanNote = note.trim()
+        val socId = _state.value.selectedSocietyId ?: error("No society selected")
+        val resolvedHeadId = when {
+            isOtherSubHead -> {
+                val sched = openingScheduleForKind(kind)
+                if (sched != null) resolveOrCreateOtherHead(socId, sched, cleanNote).id else null
+            }
+            openingScheduleForKind(kind) != null -> {
+                headId?.takeIf { it.isNotBlank() } ?: error("Select a sub-heading for ${kind.name}")
+            }
+            else -> null
+        }
+        val existing = when {
+            editingId != null -> null
+            resolvedHeadId == null -> _state.value.auditInput?.openingBalances
+                ?.firstOrNull { it.kind == kind && it.headId == null }
+            else -> _state.value.auditInput?.openingBalances
+                ?.firstOrNull { it.kind == kind && it.headId == resolvedHeadId }
+        }
         val ob = OpeningBalance(
-            id = existing?.id ?: UUID.randomUUID().toString(),
+            id = editingId ?: existing?.id ?: UUID.randomUUID().toString(),
             yearId = yearId,
             kind = kind,
-            headId = headId,
+            headId = resolvedHeadId,
             amount = money,
+            note = cleanNote,
         )
         storage.saveOpeningBalance(yearId, ob)
-        "Opening balance saved."
+        if (editingId != null) "Opening balance updated." else "Opening balance saved."
     }
 
-    fun saveMilkPurchase(headId: String, creditorHeadId: String, litresRaw: String, amountRaw: String) = runYearAction { yearId ->
+    fun deleteOpeningBalance(obId: String) = runYearAction {
+        storage.deleteOpeningBalanceById(obId)
+        "Opening balance deleted."
+    }
+
+    private fun openingScheduleForKind(kind: OpeningKind): ScheduleId? = when (kind) {
+        OpeningKind.SCH1_LAST_YEAR_DUE_C -> ScheduleId.SCH_1_TRADING_EXPENSES
+        OpeningKind.SCH2_LAST_YEAR_DUE_C -> ScheduleId.SCH_2_EC_EXPENSES
+        OpeningKind.SCH3_LAST_YEAR_DUE_C -> ScheduleId.SCH_3_MISC_INCOME
+        OpeningKind.SCH4_CREDITOR_OB -> ScheduleId.SCH_4_SUNDRY_CREDITORS
+        OpeningKind.SCH5_DEBTOR_OB -> ScheduleId.SCH_5_SUNDRY_DEBTORS
+        OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
+        OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
+        else -> null
+    }
+
+    private suspend fun resolveOrCreateOtherHead(societyId: String, schedule: ScheduleId, note: String): Head {
+        val targetEn = note.trim().ifBlank { "Other" }
+        val targetTa = note.trim().ifBlank { "பிற" }
+        val existing = storage.getHeads(societyId).firstOrNull {
+            it.schedule == schedule && (it.nameEn.equals(targetEn, ignoreCase = true) || it.nameTa.equals(targetTa, ignoreCase = true))
+        }
+        if (existing != null) return existing
+        val kind = when (schedule) {
+            ScheduleId.SCH_1_TRADING_EXPENSES, ScheduleId.SCH_2_EC_EXPENSES -> HeadKind.EXPENSE
+            ScheduleId.SCH_3_MISC_INCOME -> HeadKind.INCOME
+            ScheduleId.SCH_4_SUNDRY_CREDITORS -> HeadKind.CREDITOR
+            ScheduleId.SCH_5_SUNDRY_DEBTORS -> HeadKind.DEBTOR
+            ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
+            ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
+            ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+            ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
+            ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
+            ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
+            ScheduleId.STOCK_ITEM -> HeadKind.STOCK
+        }
+        val created = Head(
+            id = UUID.randomUUID().toString(),
+            societyId = societyId,
+            nameEn = targetEn,
+            nameTa = targetTa,
+            schedule = schedule,
+            kind = kind,
+            isSystem = false,
+            sortOrder = 950,
+            retainedOrPayable = if (schedule == ScheduleId.SCH_6_NET_PROFIT_SHARE) Sch6HeadType.PAYABLE else null,
+            matchKey = targetEn.lowercase(),
+        )
+        rules.createManualHead(societyId, created)
+        return storage.getHeads(societyId).first {
+            it.schedule == schedule && it.nameEn.equals(targetEn, ignoreCase = true)
+        }
+    }
+
+    fun saveMilkPurchase(
+        headId: String,
+        creditorHeadId: String,
+        litresRaw: String,
+        amountRaw: String,
+        editingId: String? = null,
+    ) = runYearAction { yearId ->
         val litres = Litres.parseOrNull(litresRaw) ?: error("Invalid litres: $litresRaw")
         val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
         storage.saveMilkPurchase(
             yearId,
             MilkPurchase(
-                id = UUID.randomUUID().toString(),
+                id = editingId ?: UUID.randomUUID().toString(),
                 yearId = yearId,
                 headId = headId,
                 targetCreditorHeadId = creditorHeadId,
@@ -300,42 +387,87 @@ class DesktopAppController(
                 amount = money,
             ),
         )
-        "Milk purchase saved."
+        if (editingId != null) "Milk purchase updated." else "Milk purchase saved."
     }
 
-    fun saveMilkSale(saleType: MilkSaleType, headId: String, litresRaw: String, amountRaw: String) = runYearAction { yearId ->
+    fun deleteMilkPurchase(purchaseId: String) = runYearAction {
+        storage.deleteMilkPurchase(purchaseId)
+        "Milk purchase deleted."
+    }
+
+    fun saveMilkSale(
+        saleType: MilkSaleType,
+        headId: String,
+        litresRaw: String,
+        amountRaw: String,
+        editingId: String? = null,
+        customCounterTarget: MilkSaleCounterTarget? = null,
+        customCounterHeadId: String? = null,
+    ) = runYearAction { yearId ->
         val litres = Litres.parseOrNull(litresRaw) ?: error("Invalid litres: $litresRaw")
         val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        val resolvedCounterTarget = if (saleType == MilkSaleType.OTHER) {
+            customCounterTarget ?: _state.value.auditInput?.year?.assumptions?.defaultExtraMilkSaleCounterTarget
+                ?: MilkSaleCounterTarget.CASH_DAYBOOK
+        } else {
+            null
+        }
+        val resolvedCounterHeadId = if (saleType == MilkSaleType.OTHER) customCounterHeadId else null
         storage.saveMilkSale(
             yearId,
             MilkSale(
-                id = UUID.randomUUID().toString(),
+                id = editingId ?: UUID.randomUUID().toString(),
                 yearId = yearId,
                 saleType = saleType,
                 headId = headId,
+                customCounterTarget = resolvedCounterTarget,
+                customCounterHeadId = resolvedCounterHeadId,
                 litres = litres,
                 amount = money,
             ),
         )
-        "Milk sale saved."
+        if (editingId != null) "Milk sale updated." else "Milk sale saved."
     }
 
-    fun addDayBookEntry(part: DayBookPart, category: DayBookCategory, headId: String, amountRaw: String, note: String) =
+    fun deleteMilkSale(saleId: String) = runYearAction {
+        storage.deleteMilkSale(saleId)
+        "Milk sale deleted."
+    }
+
+    fun addDayBookEntry(
+        part: DayBookPart,
+        category: DayBookCategory,
+        headId: String,
+        amountRaw: String,
+        note: String,
+        customTargetSchedule: ScheduleId? = null,
+        customTargetColumn: ScheduleColumn? = null,
+        editingId: String? = null,
+    ) =
         runYearAction { yearId ->
             val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            val isOther = category == DayBookCategory.P2_OTHER || category == DayBookCategory.R1_OTHER
+            val resolvedSched = if (isOther) {
+                customTargetSchedule ?: error("Select target schedule for $category")
+            } else null
+            val resolvedCol = if (isOther) {
+                customTargetColumn ?: ScheduleColumn.COL_A_PAID_OR_RECEIVED
+            } else null
             storage.saveDayBookEntry(
                 yearId,
                 DayBookEntry(
-                    id = UUID.randomUUID().toString(),
+                    id = editingId ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     part = part,
                     category = category,
                     headId = headId,
+                    customTargetSchedule = resolvedSched,
+                    customTargetColumn = resolvedCol,
                     amount = money,
                     note = note.trim(),
                 ),
             )
-            "Day Book entry saved."
+            if (editingId != null) "Day Book entry updated." else "Day Book entry saved."
         }
 
     fun deleteDayBookEntry(entryId: String) = runYearAction {

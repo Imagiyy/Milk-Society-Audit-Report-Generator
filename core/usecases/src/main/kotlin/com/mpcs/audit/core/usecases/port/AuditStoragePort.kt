@@ -53,7 +53,9 @@ interface AuditStoragePort {
     // ── Milk ─────────────────────────────────────────────────────────────────
 
     suspend fun saveMilkPurchase(yearId: String, purchase: MilkPurchase)
+    suspend fun deleteMilkPurchase(purchaseId: String)
     suspend fun saveMilkSale(yearId: String, sale: MilkSale)
+    suspend fun deleteMilkSale(saleId: String)
 
     // ── Day Book ─────────────────────────────────────────────────────────────
 
@@ -89,6 +91,7 @@ interface AuditStoragePort {
     suspend fun saveOpeningBalance(yearId: String, ob: OpeningBalance)
     suspend fun savePriorYearLine(yearId: String, line: PriorYearStatementLine)
     suspend fun deleteOpeningBalance(headId: String, yearId: String)
+    suspend fun deleteOpeningBalanceById(obId: String)
 
     // ── Validation Confirmations ─────────────────────────────────────────────
 

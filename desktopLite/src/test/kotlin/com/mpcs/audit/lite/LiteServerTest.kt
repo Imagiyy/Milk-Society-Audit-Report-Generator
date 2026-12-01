@@ -61,10 +61,19 @@ class LiteServerTest {
 
         assertEquals(200, post("/api/year", "label=2024-25").first)
         assertEquals(200, post("/api/opening", "kind=CASH_OB&amount=1000").first)
+        assertEquals(200, post("/api/opening", "kind=SCH5_DEBTOR_OB&amount=12000").first)
+        assertEquals(200, post("/api/opening", "kind=SCH4_CREDITOR_OB&subHead=__OTHER__&note=VendorLite&amount=800").first)
         assertEquals(200, post("/api/daybook", "part=RECEIPT&category=R1B_DIRECT_INCOME_MISC&amount=500&note=fee").first)
+        assertEquals(200, post("/api/daybook", "part=PAYMENT&category=P2_OTHER&otherHeading=SCH1_OTHER&amount=300&note=sch1n").first)
+        assertEquals(200, post("/api/daybook", "part=PAYMENT&category=P2_OTHER&otherHeading=SCH2_OTHER&amount=400&note=sch2n").first)
+        assertEquals(200, post("/api/daybook", "part=RECEIPT&category=R1_OTHER&otherHeading=SCH3_OTHER&amount=200&note=sch3n").first)
+        assertEquals(200, post("/api/milk/purchase", "litres=10&amount=400").first)
+        assertEquals(200, post("/api/milk/sale", "saleType=LOCAL&litres=10&amount=500").first)
         val (bkCode, bkBody) = post("/api/bank", "side=CREDIT&category=C_CASH_DEPOSIT&amount=250&note=dep")
         assertEquals(200, bkCode)
-        assertTrue(bkBody.contains("\"dayBookCount\":1") && bkBody.contains("\"bankCount\":1"))
+        assertTrue(bkBody.contains("\"dayBookCount\":4") && bkBody.contains("\"bankCount\":1"))
+        assertTrue(bkBody.contains("VendorLite"))
+        assertTrue(bkBody.contains("sch1n") && bkBody.contains("sch2n") && bkBody.contains("sch3n"))
 
         // Security assertions:
         // 1. Mutating GET is rejected with 405 Method Not Allowed

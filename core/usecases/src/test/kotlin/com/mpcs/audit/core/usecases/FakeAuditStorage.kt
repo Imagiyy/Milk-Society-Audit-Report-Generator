@@ -134,9 +134,17 @@ class FakeAuditStorage : AuditStoragePort {
         milkPurchases += purchase.copy(yearId = yearId)
     }
 
+    override suspend fun deleteMilkPurchase(purchaseId: String) {
+        milkPurchases.removeIf { it.id == purchaseId }
+    }
+
     override suspend fun saveMilkSale(yearId: String, sale: MilkSale) {
         milkSales.removeIf { it.yearId == yearId && it.id == sale.id }
         milkSales += sale.copy(yearId = yearId)
+    }
+
+    override suspend fun deleteMilkSale(saleId: String) {
+        milkSales.removeIf { it.id == saleId }
     }
 
     override suspend fun saveDayBookEntry(yearId: String, entry: DayBookEntry) {
@@ -212,6 +220,10 @@ class FakeAuditStorage : AuditStoragePort {
 
     override suspend fun deleteOpeningBalance(headId: String, yearId: String) {
         openingBalances.removeIf { it.headId == headId && it.yearId == yearId }
+    }
+
+    override suspend fun deleteOpeningBalanceById(obId: String) {
+        openingBalances.removeIf { it.id == obId }
     }
 
     override suspend fun saveConfirmation(yearId: String, conf: ValidationConfirmation) {

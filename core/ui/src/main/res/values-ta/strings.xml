@@ -127,6 +127,14 @@
     <string name="fd_bank_name">வங்கியின் பெயர்</string>
     <string name="fd_number">FD எண்</string>
     <string name="add_due_entry">தொடக்க நிலுவை சேர்க்க</string>
+    <string name="edit_due_entry">தொடக்க நிலுவை திருத்து</string>
+    <string name="opening_heading_label">தலைப்பு / அட்டவணை</string>
+    <string name="opening_subheading_label">துணைத் தலைப்பு</string>
+    <string name="opening_subheading_standard">இயல்பான தலைப்பு</string>
+    <string name="opening_subheading_other">Other / பிற</string>
+    <string name="opening_notes_label">குறிப்புகள்</string>
+    <string name="opening_union_net_receivable_a">Net receivable A – ஒன்றிய கணக்கு</string>
+    <string name="opening_milk_net_payable_a">Net payable A – பால் கொள்முதல்</string>
     <string name="prior_statement_lines">முந்தைய ஆண்டு ஒப்பீட்டு வரிகள்</string>
     <string name="add_prior_line">ஒப்பீட்டு வரி சேர்க்க</string>
 
@@ -134,7 +142,9 @@
     <string name="milk_tab_purchases">பால் கொள்முதல்</string>
     <string name="milk_tab_sales">பால் விற்பனை</string>
     <string name="add_milk_purchase">பால் கொள்முதல் சேர்க்க</string>
+    <string name="edit_milk_purchase">பால் கொள்முதல் திருத்து</string>
     <string name="add_milk_sale">பால் விற்பனை சேர்க்க</string>
+    <string name="edit_milk_sale">பால் விற்பனை திருத்து</string>
     <string name="milk_litres_label">லிட்டர் (லி.)</string>
     <string name="milk_amount_label">தொகை (₹)</string>
     <string name="milk_sale_type_label">விற்பனை வகை</string>
@@ -152,8 +162,15 @@
     <string name="daybook_part2_payments">பகுதி 2 – செலவுகள்</string>
     <string name="add_daybook_receipt">வரவு சேர்க்க</string>
     <string name="add_daybook_payment">செலவு சேர்க்க</string>
+    <string name="edit_daybook_entry">நாள் புத்தகப் பதிவு திருத்து</string>
     <string name="daybook_category_label">பிரிவு</string>
     <string name="daybook_note_label">குறிப்பு (விருப்பம்)</string>
+    <string name="daybook_note_short">குறிப்புகள்</string>
+    <string name="daybook_other_heading_label">தலைப்பு / அட்டவணை இலக்கு</string>
+    <string name="daybook_heading_sch1_other">Sch_1_Other Expenses (→ அட்டவணை 1)</string>
+    <string name="daybook_heading_sch2_other">Sch_2_Other Expenses (→ அட்டவணை 2)</string>
+    <string name="daybook_heading_sch3_other">Sch_3_Other Incomes (→ அட்டவணை 3)</string>
+    <string name="daybook_heading_custom">பிற அட்டவணை இலக்கு</string>
     <string name="locked_auto_badge">பூட்டப்பட்ட தானியங்கி</string>
     <string name="target_schedule_label">இலக்கு அட்டவணை</string>
     <string name="target_column_label">இலக்கு நெடுவரிசை</string>
