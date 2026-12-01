@@ -359,10 +359,11 @@ class Phase5DataFlowTest {
         }
         val migrated = helper.runMigrationsAndValidate(
             "mig-test-db",
-            3,
+            4,
             true,
             AuditDatabase.MIGRATION_1_2,
             AuditDatabase.MIGRATION_2_3,
+            AuditDatabase.MIGRATION_3_4,
         )
         migrated.query("SELECT lockTimeoutSeconds, hideInRecents, hideInRecentsUserSet FROM app_settings WHERE id = 1").use { c ->
             assertTrue(c.moveToFirst())
@@ -657,14 +658,19 @@ class Phase5DataFlowTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            3,
+            4,
             true,
             AuditDatabase.MIGRATION_1_2,
             AuditDatabase.MIGRATION_2_3,
+            AuditDatabase.MIGRATION_3_4,
         ).close()
 
         val migratedDb = Room.databaseBuilder(context, AuditDatabase::class.java, dbName)
-            .addMigrations(AuditDatabase.MIGRATION_1_2, AuditDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AuditDatabase.MIGRATION_1_2,
+                AuditDatabase.MIGRATION_2_3,
+                AuditDatabase.MIGRATION_3_4,
+            )
             .allowMainThreadQueries()
             .build()
         try {

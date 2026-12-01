@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -65,6 +66,7 @@ import com.mpcs.audit.core.model.domain.DayBookPart
 import com.mpcs.audit.core.model.domain.PostingTargetArea
 import com.mpcs.audit.core.model.domain.ScheduleColumn
 import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.SystemHeadKeys
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
@@ -219,6 +221,9 @@ fun DayBookScreen(
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
                             if (!isLocked) {
+                                IconButton(onClick = { editingEntryId = item.id; dialogPartName = DayBookPart.RECEIPT.name }) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
                                 IconButton(onClick = { viewModel.deleteEntry(item.id, head?.nameEn ?: "Receipt") }) {
                                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                                 }
@@ -293,6 +298,9 @@ fun DayBookScreen(
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
                             if (!isLocked) {
+                                IconButton(onClick = { editingEntryId = item.id; dialogPartName = DayBookPart.PAYMENT.name }) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
                                 IconButton(onClick = { viewModel.deleteEntry(item.id, head?.nameEn ?: "Payment") }) {
                                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                                 }
@@ -411,8 +419,30 @@ private fun DayBookEntryDialog(
     val selectedCategory = DayBookCategory.valueOf(selectedCategoryName)
 
     val defaultSchedule = scheduleForDayBookCategory(selectedCategory)
+    var otherPreset by rememberSaveable(editing?.id, selectedCategoryName) {
+        val initPreset = when {
+            editing != null && editing.category == DayBookCategory.P2_OTHER -> when {
+                editing.customTargetSchedule == ScheduleId.SCH_1_TRADING_EXPENSES -> "SCH1_OTHER"
+                editing.customTargetSchedule == ScheduleId.SCH_2_EC_EXPENSES -> "SCH2_OTHER"
+                else -> "CUSTOM"
+            }
+            editing != null && editing.category == DayBookCategory.R1_OTHER -> when {
+                editing.customTargetSchedule == ScheduleId.SCH_3_MISC_INCOME -> "SCH3_OTHER"
+                else -> "CUSTOM"
+            }
+            selectedCategory == DayBookCategory.P2_OTHER -> "SCH1_OTHER"
+            selectedCategory == DayBookCategory.R1_OTHER -> "SCH3_OTHER"
+            else -> "CUSTOM"
+        }
+        mutableStateOf(initPreset)
+    }
     var customSchedName by rememberSaveable(editing?.id) {
-        mutableStateOf((editing?.customTargetSchedule ?: ScheduleId.SCH_2_EC_EXPENSES).name)
+        val initSched = editing?.customTargetSchedule ?: when (selectedCategory) {
+            DayBookCategory.P2_OTHER -> ScheduleId.SCH_1_TRADING_EXPENSES
+            DayBookCategory.R1_OTHER -> ScheduleId.SCH_3_MISC_INCOME
+            else -> ScheduleId.SCH_2_EC_EXPENSES
+        }
+        mutableStateOf(initSched.name)
     }
     var customColName by rememberSaveable(editing?.id) {
         mutableStateOf((editing?.customTargetColumn ?: ScheduleColumn.COL_A_PAID_OR_RECEIVED).name)
@@ -424,8 +454,21 @@ private fun DayBookEntryDialog(
         allHeads.filter { it.schedule == activeSchedule }
     }
 
+    fun findOtherHeadId(sysKey: String, sched: ScheduleId): String? =
+        allHeads.firstOrNull { it.systemKey == sysKey }?.id
+            ?: allHeads.firstOrNull { it.schedule == sched }?.id
+
     var selectedHeadId by rememberSaveable(editing?.id) {
-        mutableStateOf(editing?.headId ?: candidateHeads.firstOrNull()?.id)
+        val initHead = editing?.headId ?: when {
+            selectedCategory == DayBookCategory.P2_OTHER && otherPreset == "SCH1_OTHER" ->
+                findOtherHeadId(SystemHeadKeys.SCH1_OTHER_EXPENSES, ScheduleId.SCH_1_TRADING_EXPENSES)
+            selectedCategory == DayBookCategory.P2_OTHER && otherPreset == "SCH2_OTHER" ->
+                findOtherHeadId(SystemHeadKeys.SCH2_OTHER_EXPENSES, ScheduleId.SCH_2_EC_EXPENSES)
+            selectedCategory == DayBookCategory.R1_OTHER && otherPreset == "SCH3_OTHER" ->
+                findOtherHeadId(SystemHeadKeys.SCH3_OTHER_INCOMES, ScheduleId.SCH_3_MISC_INCOME)
+            else -> candidateHeads.firstOrNull()?.id
+        }
+        mutableStateOf(initHead)
     }
     var amountText by rememberSaveable(editing?.id) {
         mutableStateOf(editing?.amount?.toBigDecimal()?.toPlainString() ?: "")
@@ -440,7 +483,15 @@ private fun DayBookEntryDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(text = stringResource(if (part == DayBookPart.RECEIPT) R.string.add_daybook_receipt else R.string.add_daybook_payment))
+            Text(
+                text = stringResource(
+                    when {
+                        editing != null -> R.string.edit_daybook_entry
+                        part == DayBookPart.RECEIPT -> R.string.add_daybook_receipt
+                        else -> R.string.add_daybook_payment
+                    },
+                ),
+            )
         },
         text = {
             Column(
@@ -462,8 +513,24 @@ private fun DayBookEntryDialog(
                                 text = { Text(text = categoryLabel(cat)) },
                                 onClick = {
                                     selectedCategoryName = cat.name
-                                    val sched = scheduleForDayBookCategory(cat)
-                                    selectedHeadId = allHeads.firstOrNull { it.schedule == sched }?.id
+                                    when (cat) {
+                                        DayBookCategory.P2_OTHER -> {
+                                            otherPreset = "SCH1_OTHER"
+                                            customSchedName = ScheduleId.SCH_1_TRADING_EXPENSES.name
+                                            customColName = ScheduleColumn.COL_A_PAID_OR_RECEIVED.name
+                                            selectedHeadId = findOtherHeadId(SystemHeadKeys.SCH1_OTHER_EXPENSES, ScheduleId.SCH_1_TRADING_EXPENSES)
+                                        }
+                                        DayBookCategory.R1_OTHER -> {
+                                            otherPreset = "SCH3_OTHER"
+                                            customSchedName = ScheduleId.SCH_3_MISC_INCOME.name
+                                            customColName = ScheduleColumn.COL_A_PAID_OR_RECEIVED.name
+                                            selectedHeadId = findOtherHeadId(SystemHeadKeys.SCH3_OTHER_INCOMES, ScheduleId.SCH_3_MISC_INCOME)
+                                        }
+                                        else -> {
+                                            val sched = scheduleForDayBookCategory(cat)
+                                            selectedHeadId = allHeads.firstOrNull { it.schedule == sched }?.id
+                                        }
+                                    }
                                     catExpanded = false
                                 },
                             )
@@ -472,41 +539,112 @@ private fun DayBookEntryDialog(
                 }
 
                 if (isOther) {
-                    val mappableTargets = listOf(
-                        ScheduleId.SCH_1_TRADING_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
-                        ScheduleId.SCH_2_EC_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
-                        ScheduleId.SCH_3_MISC_INCOME to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
-                        ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4B_RECEIVED,
-                        ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4C_PAID,
-                        ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5B_PAID,
-                        ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
-                        ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
-                        ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
-                    )
-                    var targetExpanded by remember { mutableStateOf(false) }
-                    ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = !targetExpanded }) {
-                        OutlinedTextField(
-                            value = "${stringResource(scheduleLabelRes(ScheduleId.valueOf(customSchedName)))} › $customColName",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text(text = stringResource(R.string.target_schedule_label)) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                    val headingOptions = if (selectedCategory == DayBookCategory.P2_OTHER) {
+                        listOf(
+                            "SCH1_OTHER" to stringResource(R.string.daybook_heading_sch1_other),
+                            "SCH2_OTHER" to stringResource(R.string.daybook_heading_sch2_other),
+                            "CUSTOM" to stringResource(R.string.daybook_heading_custom),
                         )
-                        ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
-                            mappableTargets.forEach { (s, c) ->
-                                DropdownMenuItem(
-                                    text = {
-                                        @Suppress("HardcodedText")
-                                        Text(text = "${s.name} › ${c.name}")
-                                    },
-                                    onClick = {
-                                        customSchedName = s.name
-                                        customColName = c.name
-                                        selectedHeadId = allHeads.firstOrNull { it.schedule == s }?.id
-                                        targetExpanded = false
-                                    },
-                                )
+                    } else {
+                        listOf(
+                            "SCH3_OTHER" to stringResource(R.string.daybook_heading_sch3_other),
+                            "CUSTOM" to stringResource(R.string.daybook_heading_custom),
+                        )
+                    }
+                    var presetExpanded by remember { mutableStateOf(false) }
+                    val activeHeadingLabel = headingOptions.firstOrNull { it.first == otherPreset }?.second
+                        ?: headingOptions.first().second
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExposedDropdownMenuBox(
+                            expanded = presetExpanded,
+                            onExpandedChange = { presetExpanded = !presetExpanded },
+                            modifier = Modifier.weight(1.2f),
+                        ) {
+                            OutlinedTextField(
+                                value = activeHeadingLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(text = stringResource(R.string.daybook_other_heading_label)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(presetExpanded) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(expanded = presetExpanded, onDismissRequest = { presetExpanded = false }) {
+                                headingOptions.forEach { (key, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(text = label) },
+                                        onClick = {
+                                            otherPreset = key
+                                            when (key) {
+                                                "SCH1_OTHER" -> {
+                                                    customSchedName = ScheduleId.SCH_1_TRADING_EXPENSES.name
+                                                    customColName = ScheduleColumn.COL_A_PAID_OR_RECEIVED.name
+                                                    selectedHeadId = findOtherHeadId(SystemHeadKeys.SCH1_OTHER_EXPENSES, ScheduleId.SCH_1_TRADING_EXPENSES)
+                                                }
+                                                "SCH2_OTHER" -> {
+                                                    customSchedName = ScheduleId.SCH_2_EC_EXPENSES.name
+                                                    customColName = ScheduleColumn.COL_A_PAID_OR_RECEIVED.name
+                                                    selectedHeadId = findOtherHeadId(SystemHeadKeys.SCH2_OTHER_EXPENSES, ScheduleId.SCH_2_EC_EXPENSES)
+                                                }
+                                                "SCH3_OTHER" -> {
+                                                    customSchedName = ScheduleId.SCH_3_MISC_INCOME.name
+                                                    customColName = ScheduleColumn.COL_A_PAID_OR_RECEIVED.name
+                                                    selectedHeadId = findOtherHeadId(SystemHeadKeys.SCH3_OTHER_INCOMES, ScheduleId.SCH_3_MISC_INCOME)
+                                                }
+                                            }
+                                            presetExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        TamilSafeTextField(
+                            value = noteText,
+                            onValueChange = { noteText = it },
+                            label = stringResource(R.string.daybook_note_short),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (otherPreset == "CUSTOM") {
+                        val mappableTargets = listOf(
+                            ScheduleId.SCH_1_TRADING_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                            ScheduleId.SCH_2_EC_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                            ScheduleId.SCH_3_MISC_INCOME to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                            ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4B_RECEIVED,
+                            ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4C_PAID,
+                            ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5B_PAID,
+                            ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
+                            ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
+                            ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                        )
+                        var targetExpanded by remember { mutableStateOf(false) }
+                        ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = !targetExpanded }) {
+                            OutlinedTextField(
+                                value = "${stringResource(scheduleLabelRes(ScheduleId.valueOf(customSchedName)))} › $customColName",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(text = stringResource(R.string.target_schedule_label)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(targetExpanded) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(expanded = targetExpanded, onDismissRequest = { targetExpanded = false }) {
+                                mappableTargets.forEach { (s, c) ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            @Suppress("HardcodedText")
+                                            Text(text = "${s.name} › ${c.name}")
+                                        },
+                                        onClick = {
+                                            customSchedName = s.name
+                                            customColName = c.name
+                                            selectedHeadId = allHeads.firstOrNull { it.schedule == s }?.id
+                                            targetExpanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -538,11 +676,13 @@ private fun DayBookEntryDialog(
                     label = stringResource(R.string.milk_amount_label),
                     isError = showErr && Money.parseOrNull(amountText) == null,
                 )
-                TamilSafeTextField(
-                    value = noteText,
-                    onValueChange = { noteText = it },
-                    label = stringResource(R.string.daybook_note_label),
-                )
+                if (!isOther) {
+                    TamilSafeTextField(
+                        value = noteText,
+                        onValueChange = { noteText = it },
+                        label = stringResource(R.string.daybook_note_label),
+                    )
+                }
                 if (showErr) {
                     Text(text = stringResource(R.string.mapping_required_error), color = AuditPalette.StatusFailRed, style = MaterialTheme.typography.bodySmall)
                 }

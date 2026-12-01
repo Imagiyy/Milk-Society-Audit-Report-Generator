@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +65,7 @@ import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.model.domain.OpeningKind
 import com.mpcs.audit.core.model.domain.PriorStatementType
 import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.SystemHeadKeys
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R
@@ -215,7 +217,10 @@ fun OpeningWizardScreen(
                 0 -> ScalarAndStockOpeningTab(
                     input = input,
                     isLocked = isLocked,
-                    onSaveScalar = { kind, raw -> viewModel.saveScalar(kind, raw) },
+                    onSaveScalar = { kind, raw, note -> viewModel.saveScalar(kind, raw, note) },
+                    onSaveHeadQuickDue = { id, kind, headId, amt, note ->
+                        viewModel.saveHeadOpening(id, kind, headId, amt, note)
+                    },
                     onAddStock = { headId, en, ta, qty, rate, value ->
                         viewModel.saveOpeningStock(headId, en, ta, qty, rate, value)
                     },
@@ -229,11 +234,13 @@ fun OpeningWizardScreen(
                 1 -> ScheduleDuesOpeningTab(
                     input = input,
                     isLocked = isLocked,
-                    onSaveHeadDue = { id, kind, headId, amt -> viewModel.saveHeadOpening(id, kind, headId, amt) },
-                    onDeleteHeadDue = { id, label -> viewModel.deleteHeadOpening(id, label) },
-                    onCreateManualHead = { en, ta, prim, extra, s6 ->
-                        viewModel.createManualHead(en, ta, prim, extra, s6)
+                    onSaveHeadDue = { id, kind, headId, amt, note ->
+                        viewModel.saveHeadOpening(id, kind, headId, amt, note)
                     },
+                    onSaveOtherDue = { id, kind, schedule, note, amt ->
+                        viewModel.saveOtherScheduleOpening(id, kind, schedule, note, amt)
+                    },
+                    onDeleteHeadDue = { id, label -> viewModel.deleteHeadOpening(id, label) },
                 )
                 2 -> PriorYearComparativeTab(
                     input = input,
@@ -255,11 +262,13 @@ fun OpeningWizardScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScalarAndStockOpeningTab(
     input: com.mpcs.audit.core.model.domain.AuditInput,
     isLocked: Boolean,
-    onSaveScalar: (OpeningKind, String) -> Unit,
+    onSaveScalar: (OpeningKind, String, String) -> Unit,
+    onSaveHeadQuickDue: (id: String?, kind: OpeningKind, headId: String, amount: Money, note: String) -> Unit,
     onAddStock: (headId: String, en: String, ta: String, qtyScaled: Long, rate: Money, value: Money) -> Unit,
     onDeleteStock: (String, String) -> Unit,
     onAddFd: (bank: String, fdNo: String, ob: Money) -> Unit,
@@ -279,6 +288,12 @@ private fun ScalarAndStockOpeningTab(
     var showAddStock by rememberSaveable { mutableStateOf(false) }
     var showAddFd by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val unionHead = remember(input.heads) {
+        input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }
+    }
+    val milkCreditorHead = remember(input.heads) {
+        input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().testTag("scalar_list"),
@@ -286,16 +301,59 @@ private fun ScalarAndStockOpeningTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         items(scalarItems, key = { it.first.name }) { (kind, en, ta) ->
-            val currentVal = input.openingBalances
-                .firstOrNull { it.kind == kind }
-                ?.amount
-                ?.toBigDecimal()
-                ?.toPlainString()
-                ?: ""
+            val currentOb = input.openingBalances.firstOrNull { it.kind == kind && it.headId == null }
+            val currentVal = currentOb?.amount?.toBigDecimal()?.toPlainString() ?: ""
+            val currentNote = currentOb?.note.orEmpty()
             var draftText by rememberSaveable(kind.name, currentVal) { mutableStateOf(currentVal) }
+            var subMode by rememberSaveable(kind.name, currentNote) {
+                mutableStateOf(if (currentNote.isNotBlank()) "OTHER" else "STD")
+            }
+            var noteText by rememberSaveable(kind.name, currentNote) { mutableStateOf(currentNote) }
+            var subExpanded by remember { mutableStateOf(false) }
+            val subLabel = if (subMode == "OTHER") {
+                stringResource(R.string.opening_subheading_other)
+            } else {
+                stringResource(R.string.opening_subheading_standard)
+            }
             Card(modifier = Modifier.fillMaxWidth().testTag("scalar_${kind.name}")) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BilingualLabel(textEn = en, textTa = ta, language = LocalAppLanguage.current)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExposedDropdownMenuBox(
+                            expanded = subExpanded,
+                            onExpandedChange = { if (!isLocked) subExpanded = !subExpanded },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            OutlinedTextField(
+                                value = subLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(text = stringResource(R.string.opening_subheading_label)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(subExpanded) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(expanded = subExpanded, onDismissRequest = { subExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.opening_subheading_standard)) },
+                                    onClick = { subMode = "STD"; noteText = ""; subExpanded = false },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(text = stringResource(R.string.opening_subheading_other)) },
+                                    onClick = { subMode = "OTHER"; subExpanded = false },
+                                )
+                            }
+                        }
+                        TamilSafeTextField(
+                            value = noteText,
+                            onValueChange = { if (!isLocked) noteText = it },
+                            label = stringResource(R.string.opening_notes_label),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -310,9 +368,109 @@ private fun ScalarAndStockOpeningTab(
                         )
                         Button(
                             enabled = !isLocked && (draftText.isBlank() || Money.parseOrNull(draftText) != null),
-                            onClick = { onSaveScalar(kind, draftText) },
+                            onClick = { onSaveScalar(kind, draftText, noteText) },
                         ) {
                             Text(text = stringResource(R.string.save))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (unionHead != null) {
+            item(key = "quick_union_net_a") {
+                val existing = input.openingBalances.firstOrNull {
+                    it.kind == OpeningKind.SCH5_DEBTOR_OB && it.headId == unionHead.id
+                }
+                val initAmt = existing?.amount?.toBigDecimal()?.toPlainString() ?: ""
+                val initNote = existing?.note.orEmpty()
+                var amtDraft by rememberSaveable("quick_union_a", initAmt) { mutableStateOf(initAmt) }
+                var noteDraft by rememberSaveable("quick_union_note", initNote) { mutableStateOf(initNote) }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.opening_union_net_receivable_a),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MoneyAmountField(
+                                rawText = amtDraft,
+                                onRawTextChange = { if (!isLocked) amtDraft = it },
+                                label = stringResource(R.string.milk_amount_label),
+                                enabled = !isLocked,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TamilSafeTextField(
+                                value = noteDraft,
+                                onValueChange = { if (!isLocked) noteDraft = it },
+                                label = stringResource(R.string.opening_notes_label),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = !isLocked && Money.parseOrNull(amtDraft) != null,
+                                onClick = {
+                                    val m = Money.parseOrNull(amtDraft) ?: return@Button
+                                    onSaveHeadQuickDue(existing?.id, OpeningKind.SCH5_DEBTOR_OB, unionHead.id, m, noteDraft)
+                                },
+                            ) {
+                                Text(text = stringResource(R.string.save))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (milkCreditorHead != null) {
+            item(key = "quick_milk_net_payable_a") {
+                val existing = input.openingBalances.firstOrNull {
+                    it.kind == OpeningKind.SCH4_CREDITOR_OB && it.headId == milkCreditorHead.id
+                }
+                val initAmt = existing?.amount?.toBigDecimal()?.toPlainString() ?: ""
+                val initNote = existing?.note.orEmpty()
+                var amtDraft by rememberSaveable("quick_milk_a", initAmt) { mutableStateOf(initAmt) }
+                var noteDraft by rememberSaveable("quick_milk_note", initNote) { mutableStateOf(initNote) }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.opening_milk_net_payable_a),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MoneyAmountField(
+                                rawText = amtDraft,
+                                onRawTextChange = { if (!isLocked) amtDraft = it },
+                                label = stringResource(R.string.milk_amount_label),
+                                enabled = !isLocked,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TamilSafeTextField(
+                                value = noteDraft,
+                                onValueChange = { if (!isLocked) noteDraft = it },
+                                label = stringResource(R.string.opening_notes_label),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = !isLocked && Money.parseOrNull(amtDraft) != null,
+                                onClick = {
+                                    val m = Money.parseOrNull(amtDraft) ?: return@Button
+                                    onSaveHeadQuickDue(existing?.id, OpeningKind.SCH4_CREDITOR_OB, milkCreditorHead.id, m, noteDraft)
+                                },
+                            ) {
+                                Text(text = stringResource(R.string.save))
+                            }
                         }
                     }
                 }
@@ -497,9 +655,9 @@ private fun ScalarAndStockOpeningTab(
 private fun ScheduleDuesOpeningTab(
     input: com.mpcs.audit.core.model.domain.AuditInput,
     isLocked: Boolean,
-    onSaveHeadDue: (id: String?, kind: OpeningKind, headId: String, amount: Money) -> Unit,
+    onSaveHeadDue: (id: String?, kind: OpeningKind, headId: String, amount: Money, note: String) -> Unit,
+    onSaveOtherDue: (id: String?, kind: OpeningKind, schedule: ScheduleId, note: String, amount: Money) -> Unit,
     onDeleteHeadDue: (String, String) -> Unit,
-    onCreateManualHead: suspend (String, String, ScheduleId, List<ScheduleId>, com.mpcs.audit.core.model.domain.Sch6HeadType?) -> com.mpcs.audit.core.model.domain.Head?,
 ) {
     val kindToSchedule = remember {
         listOf(
@@ -513,12 +671,28 @@ private fun ScheduleDuesOpeningTab(
         )
     }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedKindIdx by rememberSaveable { mutableIntStateOf(3) } // default Sch 4 Creditors
     var selectedHeadId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isOtherSelected by rememberSaveable { mutableStateOf(false) }
+    var noteText by rememberSaveable { mutableStateOf("") }
     var amountText by rememberSaveable { mutableStateOf("") }
     var showErr by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
+    val netReceivableALabel = stringResource(R.string.opening_union_net_receivable_a)
+    val netPayableALabel = stringResource(R.string.opening_milk_net_payable_a)
+    val otherLabel = stringResource(R.string.opening_subheading_other)
+    val appLang = LocalAppLanguage.current
+
+    fun subHeadLabel(head: com.mpcs.audit.core.model.domain.Head): String = when (head.systemKey) {
+        SystemHeadKeys.SCH5_UNION_MILK_SALES -> netReceivableALabel
+        SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE -> netPayableALabel
+        else -> if (appLang == AppLanguage.TA) {
+            head.nameTa.ifBlank { head.nameEn }
+        } else {
+            head.nameEn.ifBlank { head.nameTa }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -529,7 +703,10 @@ private fun ScheduleDuesOpeningTab(
             Button(
                 enabled = !isLocked,
                 onClick = {
+                    editingId = null
                     selectedHeadId = null
+                    isOtherSelected = false
+                    noteText = ""
                     amountText = ""
                     showErr = false
                     showAddDialog = true
@@ -543,6 +720,11 @@ private fun ScheduleDuesOpeningTab(
         val headOpenings = input.openingBalances.filter { it.headId != null }
         items(headOpenings, key = { it.id }) { ob ->
             val head = headsById[ob.headId]
+            val specialLabel = when (head?.systemKey) {
+                SystemHeadKeys.SCH5_UNION_MILK_SALES -> netReceivableALabel
+                SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE -> netPayableALabel
+                else -> null
+            }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -555,10 +737,25 @@ private fun ScheduleDuesOpeningTab(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        if (specialLabel != null) {
+                            Text(
+                                text = specialLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                         BilingualLabel(
                             textEn = head?.nameEn ?: ob.headId.orEmpty(),
                             textTa = head?.nameTa ?: ob.headId.orEmpty(),
                         )
+                        if (ob.note.isNotBlank()) {
+                            Text(
+                                text = ob.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     Text(
                         text = IndianNumberFormatter.formatMoney(ob.amount),
@@ -566,6 +763,21 @@ private fun ScheduleDuesOpeningTab(
                         fontWeight = FontWeight.Bold,
                     )
                     if (!isLocked) {
+                        IconButton(
+                            onClick = {
+                                val kIdx = kindToSchedule.indexOfFirst { it.first == ob.kind }.takeIf { it >= 0 } ?: 3
+                                editingId = ob.id
+                                selectedKindIdx = kIdx
+                                selectedHeadId = ob.headId
+                                isOtherSelected = false
+                                noteText = ob.note
+                                amountText = ob.amount.toBigDecimal().toPlainString()
+                                showErr = false
+                                showAddDialog = true
+                            },
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                        }
                         IconButton(onClick = { onDeleteHeadDue(ob.id, head?.nameEn ?: ob.kind.name) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
@@ -580,18 +792,40 @@ private fun ScheduleDuesOpeningTab(
         val scheduleHeads = remember(input.heads, curSchedule) {
             input.heads.filter { it.schedule == curSchedule }
         }
+        val activeHead = scheduleHeads.firstOrNull { it.id == selectedHeadId }
+        val activeSubHeadDisplay = when {
+            isOtherSelected -> otherLabel
+            activeHead != null -> subHeadLabel(activeHead)
+            else -> scheduleHeads.firstOrNull()?.let { subHeadLabel(it) } ?: otherLabel
+        }
+        LaunchedEffect(curSchedule, showAddDialog) {
+            if (!isOtherSelected && (selectedHeadId == null || scheduleHeads.none { it.id == selectedHeadId })) {
+                selectedHeadId = scheduleHeads.firstOrNull()?.id
+            }
+        }
         var kindExpanded by remember { mutableStateOf(false) }
+        var subHeadExpanded by remember { mutableStateOf(false) }
 
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text(text = stringResource(R.string.add_due_entry)) },
+            title = {
+                Text(
+                    text = stringResource(
+                        if (editingId != null) R.string.edit_due_entry else R.string.add_due_entry,
+                    ),
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     ExposedDropdownMenuBox(expanded = kindExpanded, onExpandedChange = { kindExpanded = !kindExpanded }) {
                         OutlinedTextField(
                             value = stringResource(scheduleLabelRes(curSchedule)),
                             onValueChange = {},
                             readOnly = true,
+                            label = { Text(text = stringResource(R.string.opening_heading_label)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(kindExpanded) },
                             modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
                         )
@@ -601,35 +835,73 @@ private fun ScheduleDuesOpeningTab(
                                     text = { Text(text = stringResource(scheduleLabelRes(sched))) },
                                     onClick = {
                                         selectedKindIdx = idx
-                                        selectedHeadId = null
+                                        isOtherSelected = false
+                                        val headsForNew = input.heads.filter { it.schedule == sched }
+                                        selectedHeadId = headsForNew.firstOrNull()?.id
                                         kindExpanded = false
                                     },
                                 )
                             }
                         }
                     }
-                    HeadPickerField(
-                        heads = scheduleHeads,
-                        selectedHeadId = selectedHeadId,
-                        onSelectHead = { selectedHeadId = it.id; showErr = false },
-                        onCreateManualHead = { en, ta, extras, s6 ->
-                            scope.launch {
-                                val created = onCreateManualHead(en, ta, curSchedule, extras, s6)
-                                if (created != null) {
-                                    selectedHeadId = created.id
-                                    showErr = false
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ExposedDropdownMenuBox(
+                            expanded = subHeadExpanded,
+                            onExpandedChange = { subHeadExpanded = !subHeadExpanded },
+                            modifier = Modifier.weight(1.25f),
+                        ) {
+                            OutlinedTextField(
+                                value = activeSubHeadDisplay,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(text = stringResource(R.string.opening_subheading_label)) },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(subHeadExpanded) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                            )
+                            ExposedDropdownMenu(expanded = subHeadExpanded, onDismissRequest = { subHeadExpanded = false }) {
+                                scheduleHeads.forEach { head ->
+                                    DropdownMenuItem(
+                                        text = { Text(text = subHeadLabel(head)) },
+                                        onClick = {
+                                            isOtherSelected = false
+                                            selectedHeadId = head.id
+                                            showErr = false
+                                            subHeadExpanded = false
+                                        },
+                                    )
                                 }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = { Text(text = otherLabel, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
+                                    onClick = {
+                                        isOtherSelected = true
+                                        selectedHeadId = null
+                                        showErr = false
+                                        subHeadExpanded = false
+                                    },
+                                )
                             }
-                        },
-                        primarySchedule = curSchedule,
-                    )
+                        }
+                        TamilSafeTextField(
+                            value = noteText,
+                            onValueChange = { noteText = it },
+                            label = stringResource(R.string.opening_notes_label),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
                     MoneyAmountField(
                         rawText = amountText,
                         onRawTextChange = { amountText = it; showErr = false },
                         label = stringResource(R.string.milk_amount_label),
                         isError = showErr && Money.parseOrNull(amountText) == null,
                     )
-                    if (showErr && selectedHeadId == null) {
+                    if (showErr && !isOtherSelected && selectedHeadId == null) {
                         Text(
                             text = stringResource(R.string.mapping_required_error),
                             color = AuditPalette.StatusFailRed,
@@ -641,12 +913,14 @@ private fun ScheduleDuesOpeningTab(
             confirmButton = {
                 Button(
                     onClick = {
-                        val hid = selectedHeadId
                         val amt = Money.parseOrNull(amountText)
-                        if (hid == null || amt == null) {
+                        if (amt == null || (!isOtherSelected && selectedHeadId == null)) {
                             showErr = true
+                        } else if (isOtherSelected) {
+                            onSaveOtherDue(editingId, curKind, curSchedule, noteText, amt)
+                            showAddDialog = false
                         } else {
-                            onSaveHeadDue(null, curKind, hid, amt)
+                            onSaveHeadDue(editingId, curKind, selectedHeadId!!, amt, noteText)
                             showAddDialog = false
                         }
                     },

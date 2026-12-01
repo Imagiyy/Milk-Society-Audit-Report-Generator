@@ -207,6 +207,7 @@ fun OpeningBalanceEntity.toDomain() = OpeningBalance(
     kind = OpeningKind.valueOf(kind),
     headId = headId,
     amount = Money(amountPaise),
+    note = note,
 )
 
 fun OpeningBalance.toEntity() = OpeningBalanceEntity(
@@ -215,6 +216,7 @@ fun OpeningBalance.toEntity() = OpeningBalanceEntity(
     kind = kind.name,
     headId = headId,
     amountPaise = amount.paise,
+    note = note,
 )
 
 fun PriorYearStatementLineEntity.toDomain() = PriorYearStatementLine(

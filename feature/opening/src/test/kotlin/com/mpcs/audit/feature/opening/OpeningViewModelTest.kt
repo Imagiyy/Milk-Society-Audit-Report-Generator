@@ -230,6 +230,12 @@ class OpeningViewModelTest {
             }
             assertEquals(Money.ofRupees(3_100), afterMapped.result.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS).totalA)
 
+            viewModel.saveOtherScheduleOpening(null, OpeningKind.SCH4_CREDITOR_OB, ScheduleId.SCH_4_SUNDRY_CREDITORS, "Other Supplier", Money.ofRupees(1_250))
+            val afterOther = awaitSettled {
+                it.input.openingBalances.any { ob -> ob.note == "Other Supplier" && ob.amount == Money.ofRupees(1_250) }
+            }
+            assertTrue(afterOther.result.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows.any { it.labelEn == "Other Supplier" })
+
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -182,6 +182,7 @@ data class OpeningBalance(
     val kind: OpeningKind,
     val headId: String? = null,
     val amount: Money,
+    val note: String = "",
 )
 
 @Serializable

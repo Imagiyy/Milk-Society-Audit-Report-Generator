@@ -190,6 +190,7 @@ data class OpeningBalanceEntity(
     val kind: String,
     val headId: String?,
     val amountPaise: Long,
+    val note: String = "",
 )
 
 @Entity(

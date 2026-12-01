@@ -396,28 +396,56 @@ class AuditWorkspaceUseCases @Inject constructor(
         return createdHeads.first()
     }
 
+    suspend fun resolveOrCreateOtherHead(societyId: String, schedule: ScheduleId, note: String): Head {
+        val cleanNote = BilingualText.normalizeNfc(note).trim()
+        val targetEn = cleanNote.ifBlank { "Other" }
+        val targetTa = cleanNote.ifBlank { "பிற" }
+        val existing = headDao.getForSociety(societyId).map { it.toDomain() }
+        val matched = existing.firstOrNull { h ->
+            h.schedule == schedule && (
+                h.nameEn.equals(targetEn, ignoreCase = true) ||
+                    h.nameTa.equals(targetTa, ignoreCase = true)
+                )
+        }
+        if (matched != null) return matched
+        return createManualHead(
+            societyId = societyId,
+            nameEn = targetEn,
+            nameTa = targetTa,
+            primarySchedule = schedule,
+        )
+    }
+
     suspend fun deleteHeadSafely(headId: String) = repository.deleteHeadSafely(headId)
 
     // ---- Opening Wizard Use-Cases ----
 
-    suspend fun saveScalarOpeningBalance(yearId: String, kind: OpeningKind, amount: Money) {
+    suspend fun saveScalarOpeningBalance(yearId: String, kind: OpeningKind, amount: Money, note: String = "") {
         requireUnlockedYear(yearId)
         require(kind !in scheduleOpeningKinds) { "$kind requires a headId" }
+        val cleanNote = note.trim()
         db.withTransaction {
             dataDao.deleteOpeningBalanceByKey(yearId, kind.name, null)
-            if (!amount.isZero) {
+            if (!amount.isZero || cleanNote.isNotBlank()) {
                 dataDao.upsertOpeningBalances(
-                    listOf(OpeningBalance(UUID.randomUUID().toString(), yearId, kind, null, amount).toEntity()),
+                    listOf(OpeningBalance(UUID.randomUUID().toString(), yearId, kind, null, amount, cleanNote).toEntity()),
                 )
             }
         }
     }
 
-    suspend fun upsertHeadOpeningBalance(id: String?, yearId: String, kind: OpeningKind, headId: String, amount: Money) {
+    suspend fun upsertHeadOpeningBalance(
+        id: String?,
+        yearId: String,
+        kind: OpeningKind,
+        headId: String,
+        amount: Money,
+        note: String = "",
+    ) {
         requireUnlockedYear(yearId)
         require(headId.isNotBlank()) { "Mapping headId is required" }
         require(kind in scheduleOpeningKinds) { "$kind does not take a headId" }
-        val row = OpeningBalance(id ?: UUID.randomUUID().toString(), yearId, kind, headId, amount)
+        val row = OpeningBalance(id ?: UUID.randomUUID().toString(), yearId, kind, headId, amount, note.trim())
         db.withTransaction {
             if (id != null) {
                 dataDao.upsertOpeningBalances(listOf(row.toEntity()))

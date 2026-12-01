@@ -99,6 +99,7 @@ head_paisa_varavu,head_sch3,"Paisa varavu","பைசா வரவு",false
 head_admission_fees,head_sch3,"Admission fees","சேர்க்கை கட்டணம்",false
 head_bank_interest,head_sch3,"Bank interest / Misc income","வங்கி வட்டி / பல்வகை வருமானம்",false
 head_fd_interest,head_sch3,"Fixed deposit interest","நிரந்தர வைப்பு வட்டி",false
+head_sch3_other_incomes,head_sch3,"Sch_3_Other Incomes","அட்டவணை 3 – பிற வருமானங்கள்",false
 
 # Schedule 1 Trade Expenses Heads (7.4.2a & 7.5.1b)
 head_can_welding,head_sch1,"Can welding","பால் கேன் வெல்டிங்",false
@@ -106,6 +107,7 @@ head_cleaning_materials,head_sch1,"Dr / Cleaning materials","சுத்தப�
 head_flag_day,head_sch1,"Flag day","கொடி நாள்",false
 head_ln2,head_sch1,"LN2 (Liquid Nitrogen)","திரவ நைட்ரஜன் (LN2)",false
 head_mpcs_incentive,head_sch1,"MPCS incentive","சங்க ஊக்கத்தொகை",false
+head_sch1_other_expenses,head_sch1,"Sch_1_Other Expenses","அட்டவணை 1 – பிற செலவுகள்",false
 
 # Schedule 2 E&C Expenses Heads (7.4.2b & 7.5.1d & 7.6)
 head_salary,head_sch2,"Salary","சம்பளம்",false
@@ -128,6 +130,7 @@ head_xerox,head_sch2,"Xerox","நகல் செலவு",false
 head_bank_commission,head_sch2,"Bank commission","வங்கி கமிஷன்",false
 head_anna_fund_society,head_sch2,"Anna Fund – society share","அண்ணா நிதி – சங்கப் பங்கு",false
 head_ex_gratia_society,head_sch2,"Ex gratia – society share","கருணைத் தொகை – சங்கப் பங்கு",false
+head_sch2_other_expenses,head_sch2,"Sch_2_Other Expenses","அட்டவணை 2 – பிற செலவுகள்",false
 
 # Schedule 4 Sundry Creditors Heads (7.4 & 7.5 & 8)
 head_milk_purchase_payable,head_sch4,"Milk purchase payable","பால் கொள்முதல் கொடுக்க வேண்டியது",false

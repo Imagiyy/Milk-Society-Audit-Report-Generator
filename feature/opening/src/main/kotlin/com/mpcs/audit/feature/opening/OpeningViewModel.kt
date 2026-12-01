@@ -72,18 +72,27 @@ class OpeningViewModel @Inject constructor(
         }
     }
 
-    fun saveScalar(kind: OpeningKind, rawAmount: String) {
+    fun saveScalar(kind: OpeningKind, rawAmount: String, note: String = "") {
         val yearId = yearIdFlow.value ?: return
         val money = if (rawAmount.isBlank()) Money.ZERO else Money.parseOrNull(rawAmount) ?: return
         viewModelScope.launch {
-            useCases.saveScalarOpeningBalance(yearId, kind, money)
+            useCases.saveScalarOpeningBalance(yearId, kind, money, note)
         }
     }
 
-    fun saveHeadOpening(id: String?, kind: OpeningKind, headId: String, amount: Money) {
+    fun saveHeadOpening(id: String?, kind: OpeningKind, headId: String, amount: Money, note: String = "") {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
-            useCases.upsertHeadOpeningBalance(id, yearId, kind, headId, amount)
+            useCases.upsertHeadOpeningBalance(id, yearId, kind, headId, amount, note)
+        }
+    }
+
+    fun saveOtherScheduleOpening(id: String?, kind: OpeningKind, schedule: ScheduleId, note: String, amount: Money) {
+        val yearId = yearIdFlow.value ?: return
+        val socId = liveState.value?.input?.society?.id ?: return
+        viewModelScope.launch {
+            val head = useCases.resolveOrCreateOtherHead(socId, schedule, note)
+            useCases.upsertHeadOpeningBalance(id, yearId, kind, head.id, amount, note)
         }
     }
 

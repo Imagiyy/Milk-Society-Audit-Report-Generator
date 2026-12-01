@@ -11,6 +11,7 @@ object SystemHeadKeys {
     const val SCH1_FLAG_DAY = "sys_sch1_flag_day"
     const val SCH1_LN2 = "sys_sch1_ln2"
     const val SCH1_MPCS_INCENTIVE = "sys_sch1_mpcs_incentive"
+    const val SCH1_OTHER_EXPENSES = "sys_sch1_other_expenses"
 
     // Schedule 2
     const val SCH2_FREE_MILK_EMPLOYEES = "sys_sch2_free_milk_employees"
@@ -34,12 +35,14 @@ object SystemHeadKeys {
     const val SCH2_BANK_COMMISSION = "sys_sch2_bank_commission"
     const val SCH2_ANNA_FUND_SOCIETY = "sys_sch2_anna_fund_society"
     const val SCH2_EX_GRATIA_SOCIETY = "sys_sch2_ex_gratia_society"
+    const val SCH2_OTHER_EXPENSES = "sys_sch2_other_expenses"
 
     // Schedule 3
     const val SCH3_PAISA_VARAVU = "sys_sch3_paisa_varavu"
     const val SCH3_ADMISSION_FEES = "sys_sch3_admission_fees"
     const val SCH3_BANK_INTEREST = "sys_sch3_bank_interest"
     const val SCH3_FD_INTEREST = "sys_sch3_fd_interest"
+    const val SCH3_OTHER_INCOMES = "sys_sch3_other_incomes"
 
     // Schedule 4
     const val SCH4_MILK_PURCHASE_PAYABLE = "sys_sch4_milk_purchase_payable"
@@ -119,6 +122,7 @@ object SystemHeadSeeds {
         SeedSpec(SystemHeadKeys.SCH1_FLAG_DAY, "head_flag_day", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 3),
         SeedSpec(SystemHeadKeys.SCH1_LN2, "head_ln2", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 4),
         SeedSpec(SystemHeadKeys.SCH1_MPCS_INCENTIVE, "head_mpcs_incentive", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 5),
+        SeedSpec(SystemHeadKeys.SCH1_OTHER_EXPENSES, "head_sch1_other_expenses", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 90, aliases = listOf("Sch_1_Other Expesnes", "other expenses")),
 
         // Schedule 2
         SeedSpec(SystemHeadKeys.SCH2_SALARY, "head_salary", ScheduleId.SCH_2_EC_EXPENSES, HeadKind.EXPENSE, 1, aliases = listOf("sambalam")),
@@ -142,12 +146,14 @@ object SystemHeadSeeds {
         SeedSpec(SystemHeadKeys.SCH2_FREE_MILK_EMPLOYEES, "head_free_milk_employees", ScheduleId.SCH_2_EC_EXPENSES, HeadKind.EXPENSE, 19),
         SeedSpec(SystemHeadKeys.SCH2_ANNA_FUND_SOCIETY, "head_anna_fund_society", ScheduleId.SCH_2_EC_EXPENSES, HeadKind.EXPENSE, 20),
         SeedSpec(SystemHeadKeys.SCH2_EX_GRATIA_SOCIETY, "head_ex_gratia_society", ScheduleId.SCH_2_EC_EXPENSES, HeadKind.EXPENSE, 21),
+        SeedSpec(SystemHeadKeys.SCH2_OTHER_EXPENSES, "head_sch2_other_expenses", ScheduleId.SCH_2_EC_EXPENSES, HeadKind.EXPENSE, 90, aliases = listOf("Sch_2_Other Expesnes", "other expenses")),
 
         // Schedule 3
         SeedSpec(SystemHeadKeys.SCH3_PAISA_VARAVU, "head_paisa_varavu", ScheduleId.SCH_3_MISC_INCOME, HeadKind.INCOME, 1),
         SeedSpec(SystemHeadKeys.SCH3_ADMISSION_FEES, "head_admission_fees", ScheduleId.SCH_3_MISC_INCOME, HeadKind.INCOME, 2),
         SeedSpec(SystemHeadKeys.SCH3_BANK_INTEREST, "head_bank_interest", ScheduleId.SCH_3_MISC_INCOME, HeadKind.INCOME, 3),
         SeedSpec(SystemHeadKeys.SCH3_FD_INTEREST, "head_fd_interest", ScheduleId.SCH_3_MISC_INCOME, HeadKind.INCOME, 4),
+        SeedSpec(SystemHeadKeys.SCH3_OTHER_INCOMES, "head_sch3_other_incomes", ScheduleId.SCH_3_MISC_INCOME, HeadKind.INCOME, 90, aliases = listOf("other incomes")),
 
         // Schedule 4 (Milk purchase payable MUST be first)
         SeedSpec(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE, "head_milk_purchase_payable", ScheduleId.SCH_4_SUNDRY_CREDITORS, HeadKind.CREDITOR, 1),
