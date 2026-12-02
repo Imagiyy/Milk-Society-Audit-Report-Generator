@@ -565,6 +565,28 @@ class ReportExportTest {
         assertTrue(exported.pdfPages.all { it.hasWatermark })
         assertTrue(exported.pdfPages.flatMap { it.lines }.any { it.contains("Long_Custom_Expense_Account") })
         assertTrue(exported.pdfPages.flatMap { it.lines }.any { it.contains("Rs. 12,34,56,789.00") })
+
+        // Verify R&C and Balance Sheet individual scopes show consolidated heads and omit per-item schedule sub-rows
+        val rcOnlyPdf = PdfAuditReportExporter.export(
+            context = context,
+            request = ReportExportRequest(stressed, result, AppLanguage.EN, allowDraftWhenFailingChecks = true, scope = ExportScope.ReceiptsAndCharges),
+            outputFile = File(tempDir.root, "rc_only.pdf"),
+        )
+        val rcText = rcOnlyPdf.pdfPages.flatMap { it.lines }.joinToString("\n")
+        assertTrue(rcText.contains("Trade Expenses"))
+        assertTrue(rcText.contains("Establishment & Contingent Expenses"))
+        assertTrue(rcText.contains("Miscellaneous Income"))
+        assertFalse(rcText.contains("Long_Custom_Expense_Account"))
+
+        val bsOnlyPdf = PdfAuditReportExporter.export(
+            context = context,
+            request = ReportExportRequest(stressed, result, AppLanguage.EN, allowDraftWhenFailingChecks = true, scope = ExportScope.BalanceSheet),
+            outputFile = File(tempDir.root, "bs_only.pdf"),
+        )
+        val bsText = bsOnlyPdf.pdfPages.flatMap { it.lines }.joinToString("\n")
+        assertTrue(bsText.contains("Sundry Creditors"))
+        assertTrue(bsText.contains("Sundry Debtors"))
+        assertFalse(bsText.contains("Cattle Feed"))
     }
 
     @Test

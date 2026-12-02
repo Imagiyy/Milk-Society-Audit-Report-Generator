@@ -122,16 +122,21 @@ internal object StatementBuilder {
                     ),
                 )
             }
-            sch3.rows.forEach { row ->
-                if (!row.colA.isZero) {
-                    val key = "rc_rec_sch3_${row.headId}"
-                    add(
-                        StatementLineResult(
-                            key, row.labelEn, row.labelTa, row.colA,
-                            priorRcRec[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
-                        ),
-                    )
-                }
+            val priorMiscIncomeRc = (priorRcRec[StatementLineKeys.RC_REC_MISC_INCOME] ?: Money.ZERO) +
+                priorRcRec.entries
+                    .filter { it.key.startsWith("rc_rec_sch3_") && it.key != StatementLineKeys.RC_REC_MISC_INCOME }
+                    .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+            if (!sch3.totalA.isZero || !priorMiscIncomeRc.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.RC_REC_MISC_INCOME,
+                        gEn("sec_misc_income"),
+                        gTa("sec_misc_income"),
+                        sch3.totalA,
+                        priorMiscIncomeRc,
+                        tracePostingLineIds = lines(PostingTargetArea.SCH_3, ScheduleColumn.COL_A_PAID_OR_RECEIVED).map { it.id },
+                    ),
+                )
             }
             addAll(rcSalesHeadLines)
             add(
@@ -141,7 +146,7 @@ internal object StatementBuilder {
                     "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_creditors")}",
                     sch4.totalB,
                     priorRcRec["rc_rec_adj_creditors"] ?: Money.ZERO,
-                    tracePostingLineIds = sch4.rows.flatMap { it.tracePostingLineIds },
+                    tracePostingLineIds = lines(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED).map { it.id },
                 ),
             )
             add(
@@ -151,7 +156,7 @@ internal object StatementBuilder {
                     "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_debtors")}",
                     sch5.totalC,
                     priorRcRec["rc_rec_adj_debtors"] ?: Money.ZERO,
-                    tracePostingLineIds = sch5.rows.flatMap { it.tracePostingLineIds },
+                    tracePostingLineIds = lines(PostingTargetArea.SCH_5, ScheduleColumn.COL_5C_RECEIVED).map { it.id },
                 ),
             )
             add(
@@ -212,27 +217,37 @@ internal object StatementBuilder {
                 )
             }
             addAll(rcPurchaseHeadLines)
-            sch1.rows.forEach { row ->
-                if (!row.colA.isZero) {
-                    val key = "rc_chg_sch1_${row.headId}"
-                    add(
-                        StatementLineResult(
-                            key, row.labelEn, row.labelTa, row.colA,
-                            priorRcChg[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
-                        ),
-                    )
-                }
+            val priorTradeExpRc = (priorRcChg[StatementLineKeys.RC_CHG_TRADE_EXPENSES] ?: Money.ZERO) +
+                priorRcChg.entries
+                    .filter { it.key.startsWith("rc_chg_sch1_") && it.key != StatementLineKeys.RC_CHG_TRADE_EXPENSES }
+                    .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+            if (!sch1.totalA.isZero || !priorTradeExpRc.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.RC_CHG_TRADE_EXPENSES,
+                        gEn("sec_trade_expenses"),
+                        gTa("sec_trade_expenses"),
+                        sch1.totalA,
+                        priorTradeExpRc,
+                        tracePostingLineIds = lines(PostingTargetArea.SCH_1, ScheduleColumn.COL_A_PAID_OR_RECEIVED).map { it.id },
+                    ),
+                )
             }
-            sch2.rows.forEach { row ->
-                if (!row.colA.isZero) {
-                    val key = "rc_chg_sch2_${row.headId}"
-                    add(
-                        StatementLineResult(
-                            key, row.labelEn, row.labelTa, row.colA,
-                            priorRcChg[key] ?: Money.ZERO, headId = row.headId, tracePostingLineIds = row.tracePostingLineIds,
-                        ),
-                    )
-                }
+            val priorEcExpRc = (priorRcChg[StatementLineKeys.RC_CHG_EC_EXPENSES] ?: Money.ZERO) +
+                priorRcChg.entries
+                    .filter { it.key.startsWith("rc_chg_sch2_") && it.key != StatementLineKeys.RC_CHG_EC_EXPENSES }
+                    .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+            if (!sch2.totalA.isZero || !priorEcExpRc.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.RC_CHG_EC_EXPENSES,
+                        gEn("sec_ec_expenses"),
+                        gTa("sec_ec_expenses"),
+                        sch2.totalA,
+                        priorEcExpRc,
+                        tracePostingLineIds = lines(PostingTargetArea.SCH_2, ScheduleColumn.COL_A_PAID_OR_RECEIVED).map { it.id },
+                    ),
+                )
             }
             add(
                 StatementLineResult(
@@ -241,7 +256,7 @@ internal object StatementBuilder {
                     "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_creditors")}",
                     sch4.totalC,
                     priorRcChg["rc_chg_adj_creditors"] ?: Money.ZERO,
-                    tracePostingLineIds = sch4.rows.flatMap { it.tracePostingLineIds },
+                    tracePostingLineIds = lines(PostingTargetArea.SCH_4, ScheduleColumn.COL_4C_PAID).map { it.id },
                 ),
             )
             add(
@@ -251,7 +266,7 @@ internal object StatementBuilder {
                     "${gTa("sec_adjustment_entries")} – ${gTa("sec_sundry_debtors")}",
                     sch5.totalB,
                     priorRcChg["rc_chg_adj_debtors"] ?: Money.ZERO,
-                    tracePostingLineIds = sch5.rows.flatMap { it.tracePostingLineIds },
+                    tracePostingLineIds = lines(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID).map { it.id },
                 ),
             )
             add(
@@ -429,9 +444,20 @@ internal object StatementBuilder {
                 val key = StatementLineKeys.BS_LIAB_NET_PROFIT_SHARE_PREFIX + row.headId
                 add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsLiab[key] ?: Money.ZERO, headId = row.headId))
             }
-            sch4.rows.filter { !it.closingOrTotal.isZero }.forEach { row ->
-                val key = StatementLineKeys.BS_LIAB_CREDITOR_PREFIX + row.headId
-                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsLiab[key] ?: Money.ZERO, headId = row.headId))
+            val priorCreditorsTotal = priorBsLiab.entries
+                .filter { it.key.startsWith(StatementLineKeys.BS_LIAB_CREDITOR_PREFIX) }
+                .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+            if (!sch4.totalClosingOrTotal.isZero || !priorCreditorsTotal.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.BS_LIAB_SUNDRY_CREDITORS,
+                        gEn("sec_sundry_creditors"),
+                        gTa("sec_sundry_creditors"),
+                        sch4.totalClosingOrTotal,
+                        priorCreditorsTotal,
+                        tracePostingLineIds = sch4.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
             }
             val priorOutExp = priorBsLiab[StatementLineKeys.BS_LIAB_OUTSTANDING_EXPENSES] ?: Money.ZERO
             if (!outstandingExpenses.isZero || !priorOutExp.isZero) {
@@ -459,9 +485,20 @@ internal object StatementBuilder {
             add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_IN_HAND, gEn("line_cash_in_hand"), gTa("line_cash_in_hand"), cashCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_IN_HAND] ?: Money.ZERO))
             add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_AT_BANK, gEn("line_cash_at_bank"), gTa("line_cash_at_bank"), bankCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_AT_BANK] ?: Money.ZERO))
             add(StatementLineResult(StatementLineKeys.BS_ASSET_FIXED_DEPOSITS, gEn("sch_8_title"), gTa("sch_8_title"), sch8.totalClosingOrTotal, priorBsAsset[StatementLineKeys.BS_ASSET_FIXED_DEPOSITS] ?: Money.ZERO))
-            sch5.rows.filter { !it.closingOrTotal.isZero }.forEach { row ->
-                val key = StatementLineKeys.BS_ASSET_DEBTOR_PREFIX + row.headId
-                add(StatementLineResult(key, row.labelEn, row.labelTa, row.closingOrTotal, priorBsAsset[key] ?: Money.ZERO, headId = row.headId))
+            val priorDebtorsTotal = priorBsAsset.entries
+                .filter { it.key.startsWith(StatementLineKeys.BS_ASSET_DEBTOR_PREFIX) }
+                .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+            if (!sch5.totalClosingOrTotal.isZero || !priorDebtorsTotal.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.BS_ASSET_SUNDRY_DEBTORS,
+                        gEn("sec_sundry_debtors"),
+                        gTa("sec_sundry_debtors"),
+                        sch5.totalClosingOrTotal,
+                        priorDebtorsTotal,
+                        tracePostingLineIds = sch5.rows.flatMap { it.tracePostingLineIds },
+                    ),
+                )
             }
             val priorIncRec = priorBsAsset[StatementLineKeys.BS_ASSET_INCOME_RECEIVABLE] ?: Money.ZERO
             if (!incomeReceivable.isZero || !priorIncRec.isZero) {

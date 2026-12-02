@@ -187,6 +187,35 @@ class DesktopExportTest {
                 val bsText = PDFTextStripper().getText(bsPdf)
                 assertTrue(bsText.contains("DRAFT"), "Single-scope draft PDF must render inline DRAFT status banner")
                 assertTrue(bsText.contains("TPD-9999"), "Single-scope draft PDF must render society code")
+                assertTrue(bsText.contains("Sundry Creditors"))
+                assertTrue(bsText.contains("Sundry Debtors"))
+            }
+
+            val rcFile = File.createTempFile("desktop_stress_rc_", ".pdf")
+            try {
+                val rcDoc = com.mpcs.audit.core.export.AuditReportDocumentBuilder.build(req.copy(scope = ExportScope.ReceiptsAndCharges))
+                DesktopPdfReportExporter.exportPdf(rcDoc, rcFile) { userAgent ->
+                    userAgent.eventBroadcaster.addEventListener(
+                        EventListener { event: Event ->
+                            val msg = EventFormatter.format(event)
+                            if (msg.contains("overflow", ignoreCase = true) ||
+                                msg.contains("exceed the available area", ignoreCase = true)
+                            ) {
+                                overflowWarnings += msg
+                            }
+                        },
+                    )
+                }
+                assertTrue(overflowWarnings.isEmpty(), "Expected zero FOP overflow warnings for single-scope R&C, got: $overflowWarnings")
+                PDDocument.load(rcFile).use { rcPdf ->
+                    val rcText = PDFTextStripper().getText(rcPdf)
+                    assertTrue(rcText.contains("Trade Expenses"))
+                    assertTrue(rcText.contains("Establishment & Contingent Expenses"))
+                    assertTrue(rcText.contains("Miscellaneous Income"))
+                    assertTrue(!rcText.contains("Long_Custom_Expense_Account"))
+                }
+            } finally {
+                rcFile.delete()
             }
         } finally {
             pdfFile.delete()

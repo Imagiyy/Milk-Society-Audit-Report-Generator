@@ -961,6 +961,12 @@ class DesktopSqliteStorage(
         dbWrite { saveUnionLineSync(yearId, line) }
     }
 
+    override suspend fun deleteUnionLine(lineId: String) {
+        dbWrite {
+            conn.prepareStatement("DELETE FROM union_lines WHERE id=?").use { it.setString(1, lineId); it.executeUpdate() }
+        }
+    }
+
     private fun saveUnionLineSync(yearId: String, line: UnionLine) {
         conn.prepareStatement("INSERT OR REPLACE INTO union_lines VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, line.id)

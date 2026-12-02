@@ -5,11 +5,17 @@ package com.mpcs.audit.core.model.domain
  * Check #7 (Opening vs Prior Balance Sheet) and Year-End Carry-Forward.
  */
 object StatementLineKeys {
+    // Receipts & Charges Summarised Group Lines
+    const val RC_REC_MISC_INCOME = "rc_rec_sch3_total"
+    const val RC_CHG_TRADE_EXPENSES = "rc_chg_sch1_total"
+    const val RC_CHG_EC_EXPENSES = "rc_chg_sch2_total"
+
     // Balance Sheet Liabilities
     const val BS_LIAB_SHARE_CAPITAL = "bs_liab_share_capital"
     const val BS_LIAB_RESERVE_PREFIX = "bs_liab_sch7_"
     const val BS_LIAB_NET_PROFIT_SHARE_PREFIX = "bs_liab_sch6_"
     const val BS_LIAB_CREDITOR_PREFIX = "bs_liab_sch4_"
+    const val BS_LIAB_SUNDRY_CREDITORS = "bs_liab_sch4_total"
     const val BS_LIAB_OUTSTANDING_EXPENSES = "bs_liab_outstanding_expenses"
     const val BS_LIAB_PROVISIONS = "bs_liab_provisions"
     const val BS_LIAB_UNDIVIDED_PROFIT_EARLIER = "bs_liab_undivided_profit_earlier"
@@ -21,6 +27,7 @@ object StatementLineKeys {
     const val BS_ASSET_CASH_AT_BANK = "bs_asset_cash_at_bank"
     const val BS_ASSET_FIXED_DEPOSITS = "bs_asset_fixed_deposits"
     const val BS_ASSET_DEBTOR_PREFIX = "bs_asset_sch5_"
+    const val BS_ASSET_SUNDRY_DEBTORS = "bs_asset_sch5_total"
     const val BS_ASSET_INCOME_RECEIVABLE = "bs_asset_income_receivable"
     const val BS_ASSET_CLOSING_STOCK = "bs_asset_closing_stock"
     const val BS_ASSET_FIXED_ASSETS_NET = "bs_asset_fixed_assets_net"

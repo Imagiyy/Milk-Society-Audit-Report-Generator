@@ -8,9 +8,7 @@
 | Line | Amount (₹) |
 |---|---:|
 | Share Capital / பங்கு மூலதனம் | ₹15,000.00 |
-| Paisa varavu / பைசா வரவு | ₹800.00 |
-| Admission fees / சேர்க்கை கட்டணம் | ₹1,200.00 |
-| Bank interest / Misc income / வங்கி வட்டி / பல்வகை வருமானம் | ₹12,000.00 |
+| Miscellaneous Income / பல்வகை வருமானம் | ₹14,000.00 |
 | Local milk sales / உள்ளூர் பால் விற்பனை | ₹1,80,000.00 |
 | Union cow milk sales / ஒன்றிய பசும்பால் விற்பனை | ₹13,45,200.00 |
 | Union buffalo milk sales / ஒன்றிய எருமைப்பால் விற்பனை | ₹2,35,200.00 |
@@ -37,21 +35,8 @@
 | By-products / உப பொருட்கள் | ₹15,000.00 |
 | Mineral mixture / தாது உப்புக் கலவை | ₹12,000.00 |
 | Frozen semen straw / உறைவிந்து குச்சி | ₹6,000.00 |
-| Can welding / பால் கேன் வெல்டிங் | ₹3,500.00 |
-| Dr / Cleaning materials / சுத்தப்படுத்தும் பொருட்கள் | ₹2,500.00 |
-| Flag day / கொடி நாள் | ₹1,000.00 |
-| LN2 (Liquid Nitrogen) / திரவ நைட்ரஜன் (LN2) | ₹6,000.00 |
-| MPCS incentive / சங்க ஊக்கத்தொகை | ₹3,000.00 |
-| Salary / சம்பளம் | ₹70,000.00 |
-| Society rent / சங்க வாடகை | ₹12,000.00 |
-| Stationery / எழுதுபொருட்கள் | ₹2,200.00 |
-| EB bill / மின் கட்டணம் | ₹8,400.00 |
-| Pongal parisu / பொங்கல் பரிசு | ₹6,000.00 |
-| Audit fees / தணிக்கை கட்டணம் | ₹5,000.00 |
-| Bank commission / வங்கி கமிஷன் | ₹600.00 |
-| Free milk to employees / ஊழியர்களுக்கு இலவசப் பால் | ₹4,800.00 |
-| Anna Fund – society share / அண்ணா நிதி – சங்கப் பங்கு | ₹1,000.00 |
-| Ex gratia – society share / கருணைத் தொகை – சங்கப் பங்கு | ₹2,000.00 |
+| Trade Expenses / வியாபாரச் செலவுகள் | ₹16,000.00 |
+| Establishment & Contingent Expenses / நிருவாக மற்றும் சில்லறைச் செலவுகள் | ₹1,12,000.00 |
 | Adjustment entries – Sundry Creditors / சரிக்கட்டல் கணக்கு – கொடுபட வேண்டிய இனங்கள் | ₹16,64,500.00 |
 | Adjustment entries – Sundry Debtors / சரிக்கட்டல் கணக்கு – வரவேண்டிய இனங்கள் | ₹17,60,400.00 |
 | Amount deposited in Bank / செலுத்தப்பட்ட முதலீடுகள் | ₹15,64,400.00 |
@@ -88,19 +73,15 @@
 | Share Capital | ₹1,20,000.00 | Cash in hand | ₹6,600.00 |
 | Reserve Fund | ₹1,90,000.00 | Cash at bank | ₹1,08,800.00 |
 | Building Fund | ₹80,000.00 | Schedule 8 – Fixed Deposits | ₹3,00,000.00 |
-| Cattle Development Fund | ₹35,000.00 | Union milk sales | ₹1,10,000.00 |
-| General Welfare Fund | ₹16,000.00 | Cattle feed | ₹16,000.00 |
-| Co-operative Research and Development Fund | ₹6,000.00 | By-products | ₹1,000.00 |
-| Co-operative Education Fund | ₹4,000.00 | Mineral mixture | ₹1,000.00 |
-| Employees' Bonus | ₹15,000.00 | Frozen semen straw | ₹500.00 |
-| Dividend on Members' Shares | ₹22,000.00 | Member advance | ₹12,000.00 |
-| Members' Bonus | ₹30,000.00 | TDS Q | ₹400.00 |
-| Milk purchase payable | ₹94,000.00 | NLM insurance | ₹400.00 |
-| BMC honorarium | ₹6,000.00 | Anna Fund – member share | ₹500.00 |
-| EPF member deduction | ₹6,000.00 | Ex gratia – member share | ₹200.00 |
-| FBF member deduction | ₹1,200.00 | Income receivable | ₹2,500.00 |
-| EPF | ₹500.00 | Closing Stock | ₹32,000.00 |
-| Outstanding expenses | ₹13,700.00 | Fixed Assets (net) | ₹1,23,000.00 |
+| Cattle Development Fund | ₹35,000.00 | Sundry Debtors | ₹1,42,000.00 |
+| General Welfare Fund | ₹16,000.00 | Income receivable | ₹2,500.00 |
+| Co-operative Research and Development Fund | ₹6,000.00 | Closing Stock | ₹32,000.00 |
+| Co-operative Education Fund | ₹4,000.00 | Fixed Assets (net) | ₹1,23,000.00 |
+| Employees' Bonus | ₹15,000.00 |  |  |
+| Dividend on Members' Shares | ₹22,000.00 |  |  |
+| Members' Bonus | ₹30,000.00 |  |  |
+| Sundry Creditors | ₹1,07,700.00 |  |  |
+| Outstanding expenses | ₹13,700.00 |  |  |
 | Provisions | ₹15,000.00 |  |  |
 | Undivided Profit of earlier years | ₹40,000.00 |  |  |
 | Net Profit of the year | ₹20,500.00 |  |  |

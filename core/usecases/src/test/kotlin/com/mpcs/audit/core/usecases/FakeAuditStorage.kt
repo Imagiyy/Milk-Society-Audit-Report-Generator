@@ -170,6 +170,10 @@ class FakeAuditStorage : AuditStoragePort {
         unionLines += line.copy(yearId = yearId)
     }
 
+    override suspend fun deleteUnionLine(lineId: String) {
+        unionLines.removeIf { it.id == lineId }
+    }
+
     override suspend fun saveUnionConfig(yearId: String, config: Map<String, String>) {}
 
     override suspend fun saveScheduleInput(yearId: String, input: ScheduleInput) {

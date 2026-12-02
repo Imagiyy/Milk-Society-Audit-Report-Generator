@@ -147,6 +147,10 @@ class RoomAuditStorage(
         dataDao.upsertUnionLines(listOf(line.copy(yearId = yearId).toEntity()))
     }
 
+    override suspend fun deleteUnionLine(lineId: String) {
+        dataDao.deleteUnionLineById(lineId)
+    }
+
     override suspend fun saveUnionConfig(yearId: String, config: Map<String, String>) {
         val due = config["unionPendingDuePaise"]?.toLongOrNull() ?: 0L
         dataDao.upsertUnionCalcConfig(UnionCalcConfigEntity(yearId = yearId, pendingDuePaise = due))

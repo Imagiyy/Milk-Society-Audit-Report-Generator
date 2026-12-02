@@ -70,6 +70,7 @@ interface AuditStoragePort {
     // ── Union ────────────────────────────────────────────────────────────────
 
     suspend fun saveUnionLine(yearId: String, line: UnionLine)
+    suspend fun deleteUnionLine(lineId: String)
     suspend fun saveUnionConfig(yearId: String, config: Map<String, String>)
 
     // ── Schedules ────────────────────────────────────────────────────────────
