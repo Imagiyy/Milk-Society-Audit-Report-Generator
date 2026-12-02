@@ -103,7 +103,7 @@ internal fun liteHtmlPage(token: String): String = """
   </div>
   <div class="header-actions">
     <button class="btn-outline-light" onclick="toggleGuide()">How It Works / வழிகாட்டி</button>
-    <span class="badge">v1.4.0 · Offline Vault</span>
+    <span class="badge">v1.4.1 · Offline Vault</span>
   </div>
 </header>
 
