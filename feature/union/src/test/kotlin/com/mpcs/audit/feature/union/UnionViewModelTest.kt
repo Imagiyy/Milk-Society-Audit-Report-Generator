@@ -159,6 +159,16 @@ class UnionViewModelTest {
             assertTrue(viewModel.tracesForSourceIds(setOf("ul-split")).isNotEmpty())
             assertTrue(viewModel.tracesForTargetArea(PostingTargetArea.BANK_UNION_CROSS_CHECK).isNotEmpty())
 
+            // Edit existing Union line in-place (33,000 + 2,000 - 4,000 = 31,000)
+            viewModel.saveUnionLine(
+                UnionLine("ul-ly", yearId, UnionSection.LAST_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, cattleFeedHeadId, Money.ofRupees(4_000)),
+            )
+            val afterEdit = awaitSettled {
+                it.input.unionLines.firstOrNull { ul -> ul.id == "ul-ly" }?.amount == Money.ofRupees(4_000)
+            }
+            assertEquals(2, afterEdit.input.unionLines.size)
+            assertEquals(Money.ofRupees(31_000), afterEdit.result.unionReconciliation.calculatedUnionReceipt)
+
             // Delete & Undo
             viewModel.events.test {
                 viewModel.deleteUnionLine("ul-ly", "Cattle Feed")
@@ -170,7 +180,7 @@ class UnionViewModelTest {
 
             viewModel.undoDelete()
             val afterUndo = awaitSettled { it.input.unionLines.size == 2 }
-            assertEquals(Money.ofRupees(33_000), afterUndo.result.unionReconciliation.calculatedUnionReceipt)
+            assertEquals(Money.ofRupees(31_000), afterUndo.result.unionReconciliation.calculatedUnionReceipt)
 
             // Close year -> mutations must emit Error
             repository.setYearStatus(yearId, AuditYearStatus.CLOSED)

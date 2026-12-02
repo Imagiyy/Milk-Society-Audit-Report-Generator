@@ -52,6 +52,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -63,6 +65,7 @@ import com.mpcs.audit.core.data.usecase.UnmatchedOldHead
 import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.model.domain.OpeningKind
+import com.mpcs.audit.core.model.domain.OpeningSubHeadCatalog
 import com.mpcs.audit.core.model.domain.PriorStatementType
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.SystemHeadKeys
@@ -221,11 +224,14 @@ fun OpeningWizardScreen(
                     onSaveHeadQuickDue = { id, kind, headId, amt, note ->
                         viewModel.saveHeadOpening(id, kind, headId, amt, note)
                     },
-                    onAddStock = { headId, en, ta, qty, rate, value ->
-                        viewModel.saveOpeningStock(headId, en, ta, qty, rate, value)
+                    onDeleteOpening = { id, label -> viewModel.deleteHeadOpening(id, label) },
+                    onSaveStock = { id, headId, en, ta, qty, rate, value ->
+                        viewModel.saveOpeningStock(headId, en, ta, qty, rate, value, editingId = id)
                     },
                     onDeleteStock = { id, label -> viewModel.deleteOpeningStock(id, label) },
-                    onAddFd = { bank, fdNo, ob -> viewModel.saveOpeningFd(bank, fdNo, ob) },
+                    onSaveFd = { id, headId, bank, fdNo, ob ->
+                        viewModel.saveOpeningFd(bank, fdNo, ob, editingId = id, headId = headId)
+                    },
                     onDeleteFd = { id, label -> viewModel.deleteOpeningFd(id, label) },
                     onCreateManualHead = { en, ta, prim, extra, s6 ->
                         viewModel.createManualHead(en, ta, prim, extra, s6)
@@ -247,7 +253,7 @@ fun OpeningWizardScreen(
                     otherYears = otherYears.filter { it.id != input.year.id },
                     isLocked = isLocked,
                     onImportYear = { srcId -> viewModel.importFromPreviousYear(srcId) },
-                    onAddPriorLine = { t, en, ta, amt -> viewModel.savePriorStatementLine(t, en, ta, amt) },
+                    onSavePriorLine = { id, t, en, ta, amt -> viewModel.savePriorStatementLine(t, en, ta, amt, editingId = id) },
                     onDeletePriorLine = { id -> viewModel.deletePriorStatementLine(id) },
                 )
                 3 -> OldHeadMappingTab(
@@ -269,9 +275,10 @@ private fun ScalarAndStockOpeningTab(
     isLocked: Boolean,
     onSaveScalar: (OpeningKind, String, String) -> Unit,
     onSaveHeadQuickDue: (id: String?, kind: OpeningKind, headId: String, amount: Money, note: String) -> Unit,
-    onAddStock: (headId: String, en: String, ta: String, qtyScaled: Long, rate: Money, value: Money) -> Unit,
+    onDeleteOpening: (String, String) -> Unit,
+    onSaveStock: (id: String?, headId: String, en: String, ta: String, qtyScaled: Long, rate: Money, value: Money) -> Unit,
     onDeleteStock: (String, String) -> Unit,
-    onAddFd: (bank: String, fdNo: String, ob: Money) -> Unit,
+    onSaveFd: (id: String?, headId: String?, bank: String, fdNo: String, ob: Money) -> Unit,
     onDeleteFd: (String, String) -> Unit,
     onCreateManualHead: suspend (String, String, ScheduleId, List<ScheduleId>, com.mpcs.audit.core.model.domain.Sch6HeadType?) -> com.mpcs.audit.core.model.domain.Head?,
 ) {
@@ -286,8 +293,25 @@ private fun ScalarAndStockOpeningTab(
         Triple(OpeningKind.ACCUMULATED_LOSS_OB, "Accumulated Loss O/B", "திரண்ட நட்டம் தொடக்க இருப்பு"),
     )
     var showAddStock by rememberSaveable { mutableStateOf(false) }
+    var editingStockId by rememberSaveable { mutableStateOf<String?>(null) }
+    var stockHeadId by rememberSaveable { mutableStateOf<String?>(null) }
+    var stockQtyText by rememberSaveable { mutableStateOf("1.00") }
+    var stockRateText by rememberSaveable { mutableStateOf("") }
+    var stockValueText by rememberSaveable { mutableStateOf("") }
+
     var showAddFd by rememberSaveable { mutableStateOf(false) }
+    var editingFdId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fdHeadId by rememberSaveable { mutableStateOf<String?>(null) }
+    var fdBank by rememberSaveable { mutableStateOf("") }
+    var fdNo by rememberSaveable { mutableStateOf("") }
+    var fdObText by rememberSaveable { mutableStateOf("") }
+    var fdIsOther by rememberSaveable { mutableStateOf(false) }
+    var fdOtherName by rememberSaveable { mutableStateOf("") }
+
     val scope = rememberCoroutineScope()
+    val appLang = LocalAppLanguage.current
+    val currentYearTag = stringResource(R.string.opening_current_year_tag)
+    val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
     val unionHead = remember(input.heads) {
         input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }
     }
@@ -310,14 +334,30 @@ private fun ScalarAndStockOpeningTab(
             }
             var noteText by rememberSaveable(kind.name, currentNote) { mutableStateOf(currentNote) }
             var subExpanded by remember { mutableStateOf(false) }
-            val subLabel = if (subMode == "OTHER") {
-                stringResource(R.string.opening_subheading_other)
-            } else {
-                stringResource(R.string.opening_subheading_standard)
+            val amountFocus = remember { FocusRequester() }
+            val scalarSchedule = when (kind) {
+                OpeningKind.SHARE_CAPITAL_OB -> ScheduleId.SHARE_CAPITAL
+                OpeningKind.FIXED_ASSETS_OB -> ScheduleId.FIXED_ASSETS
+                else -> null
+            }
+            val scalarHeads = remember(input, scalarSchedule) {
+                scalarSchedule?.let { OpeningSubHeadCatalog.headsForSchedule(input, it) }.orEmpty()
+            }
+            val scalarActiveIds = remember(input, scalarSchedule) {
+                scalarSchedule?.let { OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, it) }.orEmpty()
+            }
+            val scalarCurrentNotes = remember(input, scalarSchedule) {
+                scalarSchedule?.let { OpeningSubHeadCatalog.currentYearNotesForSchedule(input, it) }.orEmpty()
+            }
+            val subLabel = when {
+                subMode == "STD" -> stringResource(R.string.opening_subheading_standard)
+                noteText.isNotBlank() && (scalarHeads.any { it.nameEn.equals(noteText, true) || it.nameTa.equals(noteText, true) } ||
+                    scalarCurrentNotes.any { it.equals(noteText, true) }) -> noteText
+                else -> stringResource(R.string.opening_subheading_other)
             }
             Card(modifier = Modifier.fillMaxWidth().testTag("scalar_${kind.name}")) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BilingualLabel(textEn = en, textTa = ta, language = LocalAppLanguage.current)
+                    BilingualLabel(textEn = en, textTa = ta, language = appLang)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -341,6 +381,32 @@ private fun ScalarAndStockOpeningTab(
                                     text = { Text(text = stringResource(R.string.opening_subheading_standard)) },
                                     onClick = { subMode = "STD"; noteText = ""; subExpanded = false },
                                 )
+                                scalarHeads.forEach { head ->
+                                    val title = if (appLang == AppLanguage.TA) head.nameTa.ifBlank { head.nameEn } else head.nameEn.ifBlank { head.nameTa }
+                                    val display = if (head.id in scalarActiveIds) "★ $title ($currentYearTag)" else title
+                                    DropdownMenuItem(
+                                        text = { Text(text = display) },
+                                        onClick = {
+                                            subMode = "OTHER"
+                                            noteText = title
+                                            subExpanded = false
+                                        },
+                                    )
+                                }
+                                if (scalarCurrentNotes.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    scalarCurrentNotes.forEach { cyNote ->
+                                        DropdownMenuItem(
+                                            text = { Text(text = "★ $cyNote ($currentYearTag)") },
+                                            onClick = {
+                                                subMode = "OTHER"
+                                                noteText = cyNote
+                                                subExpanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                                HorizontalDivider()
                                 DropdownMenuItem(
                                     text = { Text(text = stringResource(R.string.opening_subheading_other)) },
                                     onClick = { subMode = "OTHER"; subExpanded = false },
@@ -364,13 +430,28 @@ private fun ScalarAndStockOpeningTab(
                             onRawTextChange = { if (!isLocked) draftText = it },
                             label = stringResource(R.string.milk_amount_label),
                             enabled = !isLocked,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).focusRequester(amountFocus),
                         )
                         Button(
                             enabled = !isLocked && (draftText.isBlank() || Money.parseOrNull(draftText) != null),
                             onClick = { onSaveScalar(kind, draftText, noteText) },
                         ) {
                             Text(text = stringResource(R.string.save))
+                        }
+                        if (!isLocked && currentOb != null) {
+                            IconButton(
+                                onClick = {
+                                    draftText = currentVal
+                                    noteText = currentNote
+                                    subMode = if (currentNote.isNotBlank()) "OTHER" else "STD"
+                                    amountFocus.requestFocus()
+                                },
+                            ) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                            }
+                            IconButton(onClick = { onDeleteOpening(currentOb.id, en) }) {
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                            }
                         }
                     }
                 }
@@ -386,6 +467,7 @@ private fun ScalarAndStockOpeningTab(
                 val initNote = existing?.note.orEmpty()
                 var amtDraft by rememberSaveable("quick_union_a", initAmt) { mutableStateOf(initAmt) }
                 var noteDraft by rememberSaveable("quick_union_note", initNote) { mutableStateOf(initNote) }
+                val unionFocus = remember { FocusRequester() }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -404,7 +486,7 @@ private fun ScalarAndStockOpeningTab(
                                 onRawTextChange = { if (!isLocked) amtDraft = it },
                                 label = stringResource(R.string.milk_amount_label),
                                 enabled = !isLocked,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).focusRequester(unionFocus),
                             )
                             TamilSafeTextField(
                                 value = noteDraft,
@@ -421,6 +503,20 @@ private fun ScalarAndStockOpeningTab(
                             ) {
                                 Text(text = stringResource(R.string.save))
                             }
+                            if (!isLocked && existing != null) {
+                                IconButton(
+                                    onClick = {
+                                        amtDraft = initAmt
+                                        noteDraft = initNote
+                                        unionFocus.requestFocus()
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
+                                IconButton(onClick = { onDeleteOpening(existing.id, unionHead.nameEn) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                                }
+                            }
                         }
                     }
                 }
@@ -436,6 +532,7 @@ private fun ScalarAndStockOpeningTab(
                 val initNote = existing?.note.orEmpty()
                 var amtDraft by rememberSaveable("quick_milk_a", initAmt) { mutableStateOf(initAmt) }
                 var noteDraft by rememberSaveable("quick_milk_note", initNote) { mutableStateOf(initNote) }
+                val milkFocus = remember { FocusRequester() }
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -454,7 +551,7 @@ private fun ScalarAndStockOpeningTab(
                                 onRawTextChange = { if (!isLocked) amtDraft = it },
                                 label = stringResource(R.string.milk_amount_label),
                                 enabled = !isLocked,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).focusRequester(milkFocus),
                             )
                             TamilSafeTextField(
                                 value = noteDraft,
@@ -471,6 +568,20 @@ private fun ScalarAndStockOpeningTab(
                             ) {
                                 Text(text = stringResource(R.string.save))
                             }
+                            if (!isLocked && existing != null) {
+                                IconButton(
+                                    onClick = {
+                                        amtDraft = initAmt
+                                        noteDraft = initNote
+                                        milkFocus.requestFocus()
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
+                                IconButton(onClick = { onDeleteOpening(existing.id, milkCreditorHead.nameEn) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                                }
+                            }
                         }
                     }
                 }
@@ -486,7 +597,17 @@ private fun ScalarAndStockOpeningTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text = stringResource(R.string.opening_stock_section), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(enabled = !isLocked, onClick = { showAddStock = true }) {
+                OutlinedButton(
+                    enabled = !isLocked,
+                    onClick = {
+                        editingStockId = null
+                        stockHeadId = null
+                        stockQtyText = "1.00"
+                        stockRateText = ""
+                        stockValueText = ""
+                        showAddStock = true
+                    },
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Text(text = stringResource(R.string.add_opening_stock))
                 }
@@ -506,6 +627,18 @@ private fun ScalarAndStockOpeningTab(
                         fontWeight = FontWeight.Bold,
                     )
                     if (!isLocked) {
+                        IconButton(
+                            onClick = {
+                                editingStockId = st.id
+                                stockHeadId = st.headId
+                                stockQtyText = Money(st.quantityScaled).toBigDecimal().toPlainString()
+                                stockRateText = st.rate.toBigDecimal().toPlainString()
+                                stockValueText = st.value.toBigDecimal().toPlainString()
+                                showAddStock = true
+                            },
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                        }
                         IconButton(onClick = { onDeleteStock(st.id, st.nameEn) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
@@ -523,13 +656,26 @@ private fun ScalarAndStockOpeningTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text = stringResource(R.string.opening_fd_section), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(enabled = !isLocked, onClick = { showAddFd = true }) {
+                OutlinedButton(
+                    enabled = !isLocked,
+                    onClick = {
+                        editingFdId = null
+                        fdHeadId = null
+                        fdBank = ""
+                        fdNo = ""
+                        fdObText = ""
+                        fdIsOther = false
+                        fdOtherName = ""
+                        showAddFd = true
+                    },
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Text(text = stringResource(R.string.add_opening_fd))
                 }
             }
         }
         items(input.fixedDeposits, key = { it.id }) { fd ->
+            val fdHead = headsById[fd.headId]
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -537,6 +683,13 @@ private fun ScalarAndStockOpeningTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        if (fdHead != null) {
+                            Text(
+                                text = "${stringResource(R.string.glossary_sch_8_title)} · ${if (appLang == AppLanguage.TA) fdHead.nameTa.ifBlank { fdHead.nameEn } else fdHead.nameEn.ifBlank { fdHead.nameTa }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         @Suppress("HardcodedText")
                         Text(text = "${fd.bankName} · ${fd.fdNumber}", style = MaterialTheme.typography.bodyLarge)
                     }
@@ -546,6 +699,20 @@ private fun ScalarAndStockOpeningTab(
                         fontWeight = FontWeight.Bold,
                     )
                     if (!isLocked) {
+                        IconButton(
+                            onClick = {
+                                editingFdId = fd.id
+                                fdHeadId = fd.headId
+                                fdBank = fd.bankName
+                                fdNo = fd.fdNumber
+                                fdObText = fd.ob.toBigDecimal().toPlainString()
+                                fdIsOther = false
+                                fdOtherName = ""
+                                showAddFd = true
+                            },
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                        }
                         IconButton(onClick = { onDeleteFd(fd.id, fd.fdNumber) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
@@ -556,50 +723,53 @@ private fun ScalarAndStockOpeningTab(
     }
 
     if (showAddStock) {
-        val stockHeads = input.heads.filter { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }
-        var selectedHeadId by rememberSaveable { mutableStateOf(stockHeads.firstOrNull()?.id) }
-        var qtyText by rememberSaveable { mutableStateOf("1.00") }
-        var rateText by rememberSaveable { mutableStateOf("") }
-        var valueText by rememberSaveable { mutableStateOf("") }
+        val stockHeads = remember(input) {
+            OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_5_SUNDRY_DEBTORS)
+        }
+        LaunchedEffect(showAddStock, stockHeads) {
+            if (stockHeadId == null || stockHeads.none { it.id == stockHeadId }) {
+                stockHeadId = stockHeads.firstOrNull()?.id
+            }
+        }
 
         AlertDialog(
             onDismissRequest = { showAddStock = false },
-            title = { Text(text = stringResource(R.string.add_opening_stock)) },
+            title = { Text(text = stringResource(if (editingStockId != null) R.string.stock_edit_item else R.string.add_opening_stock)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     HeadPickerField(
                         heads = stockHeads,
-                        selectedHeadId = selectedHeadId,
-                        onSelectHead = { selectedHeadId = it.id },
+                        selectedHeadId = stockHeadId,
+                        onSelectHead = { stockHeadId = it.id },
                         onCreateManualHead = { en, ta, extras, s6 ->
                             scope.launch {
                                 val created = onCreateManualHead(en, ta, ScheduleId.SCH_5_SUNDRY_DEBTORS, extras, s6)
-                                if (created != null) selectedHeadId = created.id
+                                if (created != null) stockHeadId = created.id
                             }
                         },
                         primarySchedule = ScheduleId.SCH_5_SUNDRY_DEBTORS,
                     )
-                    MoneyAmountField(rawText = qtyText, onRawTextChange = { qtyText = it }, label = stringResource(R.string.stock_qty_label))
-                    MoneyAmountField(rawText = rateText, onRawTextChange = {
-                        rateText = it
-                        val q = Money.parseOrNull(qtyText)?.paise
+                    MoneyAmountField(rawText = stockQtyText, onRawTextChange = { stockQtyText = it }, label = stringResource(R.string.stock_qty_label))
+                    MoneyAmountField(rawText = stockRateText, onRawTextChange = {
+                        stockRateText = it
+                        val q = Money.parseOrNull(stockQtyText)?.paise
                         val r = Money.parseOrNull(it)?.paise
                         if (q != null && r != null) {
-                            valueText = Money((q * r) / 100L).toBigDecimal().toPlainString()
+                            stockValueText = Money((q * r) / 100L).toBigDecimal().toPlainString()
                         }
                     }, label = stringResource(R.string.stock_rate_label))
-                    MoneyAmountField(rawText = valueText, onRawTextChange = { valueText = it }, label = stringResource(R.string.milk_amount_label))
+                    MoneyAmountField(rawText = stockValueText, onRawTextChange = { stockValueText = it }, label = stringResource(R.string.milk_amount_label))
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val hid = selectedHeadId ?: return@Button
+                        val hid = stockHeadId ?: return@Button
                         val h = stockHeads.firstOrNull { it.id == hid } ?: return@Button
-                        val qty = Money.parseOrNull(qtyText)?.paise ?: 0L
-                        val rate = Money.parseOrNull(rateText) ?: Money.ZERO
-                        val value = Money.parseOrNull(valueText) ?: return@Button
-                        onAddStock(hid, h.nameEn, h.nameTa, qty, rate, value)
+                        val qty = Money.parseOrNull(stockQtyText)?.paise ?: 0L
+                        val rate = Money.parseOrNull(stockRateText) ?: Money.ZERO
+                        val value = Money.parseOrNull(stockValueText) ?: return@Button
+                        onSaveStock(editingStockId, hid, h.nameEn, h.nameTa, qty, rate, value)
                         showAddStock = false
                     },
                 ) {
@@ -615,26 +785,104 @@ private fun ScalarAndStockOpeningTab(
     }
 
     if (showAddFd) {
-        var bank by rememberSaveable { mutableStateOf("") }
-        var fdNo by rememberSaveable { mutableStateOf("") }
-        var obText by rememberSaveable { mutableStateOf("") }
+        val sch8Heads = remember(input) {
+            OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_8_FIXED_DEPOSITS)
+        }
+        val sch8ActiveIds = remember(input) {
+            OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, ScheduleId.SCH_8_FIXED_DEPOSITS)
+        }
+        val sch8CurrentNotes = remember(input) {
+            OpeningSubHeadCatalog.currentYearNotesForSchedule(input, ScheduleId.SCH_8_FIXED_DEPOSITS)
+        }
+        LaunchedEffect(showAddFd, sch8Heads) {
+            if (!fdIsOther && (fdHeadId == null || sch8Heads.none { it.id == fdHeadId })) {
+                fdHeadId = sch8Heads.firstOrNull()?.id
+            }
+        }
+        var fdSubExpanded by remember { mutableStateOf(false) }
+        val selectedFdHead = sch8Heads.firstOrNull { it.id == fdHeadId }
+        val fdSubDisplay = when {
+            fdIsOther -> stringResource(R.string.opening_subheading_other)
+            selectedFdHead != null -> if (appLang == AppLanguage.TA) selectedFdHead.nameTa.ifBlank { selectedFdHead.nameEn } else selectedFdHead.nameEn.ifBlank { selectedFdHead.nameTa }
+            else -> stringResource(R.string.glossary_sch_8_title)
+        }
         AlertDialog(
             onDismissRequest = { showAddFd = false },
-            title = { Text(text = stringResource(R.string.add_opening_fd)) },
+            title = { Text(text = stringResource(if (editingFdId != null) R.string.sch_8_edit_fd else R.string.add_opening_fd)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TamilSafeTextField(value = bank, onValueChange = { bank = it }, label = stringResource(R.string.fd_bank_name))
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ExposedDropdownMenuBox(expanded = fdSubExpanded, onExpandedChange = { fdSubExpanded = !fdSubExpanded }) {
+                        OutlinedTextField(
+                            value = fdSubDisplay,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(text = stringResource(R.string.opening_subheading_label)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(fdSubExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        )
+                        ExposedDropdownMenu(expanded = fdSubExpanded, onDismissRequest = { fdSubExpanded = false }) {
+                            sch8Heads.forEach { head ->
+                                val title = if (appLang == AppLanguage.TA) head.nameTa.ifBlank { head.nameEn } else head.nameEn.ifBlank { head.nameTa }
+                                val display = if (head.id in sch8ActiveIds) "★ $title ($currentYearTag)" else title
+                                DropdownMenuItem(
+                                    text = { Text(text = display) },
+                                    onClick = {
+                                        fdIsOther = false
+                                        fdHeadId = head.id
+                                        fdSubExpanded = false
+                                    },
+                                )
+                            }
+                            if (sch8CurrentNotes.isNotEmpty()) {
+                                HorizontalDivider()
+                                sch8CurrentNotes.forEach { cyNote ->
+                                    DropdownMenuItem(
+                                        text = { Text(text = "★ $cyNote ($currentYearTag)") },
+                                        onClick = {
+                                            fdIsOther = true
+                                            fdHeadId = null
+                                            fdOtherName = cyNote
+                                            fdSubExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(text = stringResource(R.string.opening_subheading_other)) },
+                                onClick = {
+                                    fdIsOther = true
+                                    fdHeadId = null
+                                    fdSubExpanded = false
+                                },
+                            )
+                        }
+                    }
+                    if (fdIsOther) {
+                        TamilSafeTextField(value = fdOtherName, onValueChange = { fdOtherName = it }, label = stringResource(R.string.opening_notes_label))
+                    }
+                    TamilSafeTextField(value = fdBank, onValueChange = { fdBank = it }, label = stringResource(R.string.fd_bank_name))
                     TamilSafeTextField(value = fdNo, onValueChange = { fdNo = it }, label = stringResource(R.string.fd_number))
-                    MoneyAmountField(rawText = obText, onRawTextChange = { obText = it }, label = stringResource(R.string.milk_amount_label))
+                    MoneyAmountField(rawText = fdObText, onRawTextChange = { fdObText = it }, label = stringResource(R.string.milk_amount_label))
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val m = Money.parseOrNull(obText) ?: return@Button
-                        if (bank.isNotBlank() && fdNo.isNotBlank()) {
-                            onAddFd(bank, fdNo, m)
-                            showAddFd = false
+                        val m = Money.parseOrNull(fdObText) ?: return@Button
+                        if (fdBank.isNotBlank() && fdNo.isNotBlank()) {
+                            scope.launch {
+                                val resolvedHeadId = if (fdIsOther && fdOtherName.isNotBlank()) {
+                                    onCreateManualHead(fdOtherName.trim(), fdOtherName.trim(), ScheduleId.SCH_8_FIXED_DEPOSITS, emptyList(), null)?.id ?: fdHeadId
+                                } else {
+                                    fdHeadId
+                                }
+                                onSaveFd(editingFdId, resolvedHeadId, fdBank, fdNo, m)
+                                showAddFd = false
+                            }
                         }
                     },
                 ) {
@@ -789,14 +1037,29 @@ private fun ScheduleDuesOpeningTab(
 
     if (showAddDialog) {
         val (curKind, curSchedule) = kindToSchedule[selectedKindIdx]
-        val scheduleHeads = remember(input.heads, curSchedule) {
-            input.heads.filter { it.schedule == curSchedule }
+        val currentYearTag = stringResource(R.string.opening_current_year_tag)
+        val activeCurrentYearIds = remember(input, curSchedule) {
+            OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, curSchedule)
+        }
+        val scheduleHeads = remember(input, curSchedule) {
+            OpeningSubHeadCatalog.headsForSchedule(input, curSchedule)
+        }
+        val currentYearNotes = remember(input, curSchedule) {
+            OpeningSubHeadCatalog.currentYearNotesForSchedule(input, curSchedule)
         }
         val activeHead = scheduleHeads.firstOrNull { it.id == selectedHeadId }
         val activeSubHeadDisplay = when {
+            isOtherSelected && noteText.isNotBlank() && currentYearNotes.any { it.equals(noteText, ignoreCase = true) } ->
+                "★ $noteText ($currentYearTag)"
             isOtherSelected -> otherLabel
-            activeHead != null -> subHeadLabel(activeHead)
-            else -> scheduleHeads.firstOrNull()?.let { subHeadLabel(it) } ?: otherLabel
+            activeHead != null -> {
+                val lbl = subHeadLabel(activeHead)
+                if (activeHead.id in activeCurrentYearIds) "★ $lbl ($currentYearTag)" else lbl
+            }
+            else -> scheduleHeads.firstOrNull()?.let { h ->
+                val lbl = subHeadLabel(h)
+                if (h.id in activeCurrentYearIds) "★ $lbl ($currentYearTag)" else lbl
+            } ?: otherLabel
         }
         LaunchedEffect(curSchedule, showAddDialog) {
             if (!isOtherSelected && (selectedHeadId == null || scheduleHeads.none { it.id == selectedHeadId })) {
@@ -836,7 +1099,7 @@ private fun ScheduleDuesOpeningTab(
                                     onClick = {
                                         selectedKindIdx = idx
                                         isOtherSelected = false
-                                        val headsForNew = input.heads.filter { it.schedule == sched }
+                                        val headsForNew = OpeningSubHeadCatalog.headsForSchedule(input, sched)
                                         selectedHeadId = headsForNew.firstOrNull()?.id
                                         kindExpanded = false
                                     },
@@ -865,8 +1128,10 @@ private fun ScheduleDuesOpeningTab(
                             )
                             ExposedDropdownMenu(expanded = subHeadExpanded, onDismissRequest = { subHeadExpanded = false }) {
                                 scheduleHeads.forEach { head ->
+                                    val lbl = subHeadLabel(head)
+                                    val display = if (head.id in activeCurrentYearIds) "★ $lbl ($currentYearTag)" else lbl
                                     DropdownMenuItem(
-                                        text = { Text(text = subHeadLabel(head)) },
+                                        text = { Text(text = display) },
                                         onClick = {
                                             isOtherSelected = false
                                             selectedHeadId = head.id
@@ -874,6 +1139,21 @@ private fun ScheduleDuesOpeningTab(
                                             subHeadExpanded = false
                                         },
                                     )
+                                }
+                                if (currentYearNotes.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    currentYearNotes.forEach { cyNote ->
+                                        DropdownMenuItem(
+                                            text = { Text(text = "★ $cyNote ($currentYearTag)") },
+                                            onClick = {
+                                                isOtherSelected = true
+                                                selectedHeadId = null
+                                                noteText = cyNote
+                                                showErr = false
+                                                subHeadExpanded = false
+                                            },
+                                        )
+                                    }
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(
@@ -943,10 +1223,11 @@ private fun PriorYearComparativeTab(
     otherYears: List<com.mpcs.audit.core.model.domain.AuditYear>,
     isLocked: Boolean,
     onImportYear: (String) -> Unit,
-    onAddPriorLine: (PriorStatementType, String, String, Money) -> Unit,
+    onSavePriorLine: (id: String?, PriorStatementType, String, String, Money) -> Unit,
     onDeletePriorLine: (String) -> Unit,
 ) {
     var showAddLine by rememberSaveable { mutableStateOf(false) }
+    var editingPriorId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedType by rememberSaveable { mutableStateOf(PriorStatementType.BS_LIABILITIES) }
     var labelEn by rememberSaveable { mutableStateOf("") }
     var labelTa by rememberSaveable { mutableStateOf("") }
@@ -975,7 +1256,17 @@ private fun PriorYearComparativeTab(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(text = stringResource(R.string.prior_statement_lines), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(enabled = !isLocked, onClick = { showAddLine = true }) {
+                OutlinedButton(
+                    enabled = !isLocked,
+                    onClick = {
+                        editingPriorId = null
+                        selectedType = PriorStatementType.BS_LIABILITIES
+                        labelEn = ""
+                        labelTa = ""
+                        amtText = ""
+                        showAddLine = true
+                    },
+                ) {
                     Text(text = stringResource(R.string.add_prior_line))
                 }
             }
@@ -994,6 +1285,18 @@ private fun PriorYearComparativeTab(
                     }
                     Text(text = IndianNumberFormatter.formatMoney(line.amount), fontWeight = FontWeight.Bold)
                     if (!isLocked) {
+                        IconButton(
+                            onClick = {
+                                editingPriorId = line.id
+                                selectedType = line.statementType
+                                labelEn = line.labelEn
+                                labelTa = line.labelTa
+                                amtText = line.amount.toBigDecimal().toPlainString()
+                                showAddLine = true
+                            },
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                        }
                         IconButton(onClick = { onDeletePriorLine(line.id) }) {
                             Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
                         }
@@ -1006,7 +1309,7 @@ private fun PriorYearComparativeTab(
     if (showAddLine) {
         AlertDialog(
             onDismissRequest = { showAddLine = false },
-            title = { Text(text = stringResource(R.string.add_prior_line)) },
+            title = { Text(text = stringResource(if (editingPriorId != null) R.string.edit_prior_line else R.string.add_prior_line)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1029,7 +1332,7 @@ private fun PriorYearComparativeTab(
                     onClick = {
                         val m = Money.parseOrNull(amtText) ?: return@Button
                         if (labelEn.isNotBlank() || labelTa.isNotBlank()) {
-                            onAddPriorLine(selectedType, labelEn, labelTa, m)
+                            onSavePriorLine(editingPriorId, selectedType, labelEn, labelTa, m)
                             showAddLine = false
                         }
                     },

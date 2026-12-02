@@ -109,12 +109,12 @@ class OpeningViewModel @Inject constructor(
         }
     }
 
-    fun saveOpeningStock(headId: String, nameEn: String, nameTa: String, qtyScaled: Long, rate: Money, value: Money) {
+    fun saveOpeningStock(headId: String, nameEn: String, nameTa: String, qtyScaled: Long, rate: Money, value: Money, editingId: String? = null) {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
             useCases.saveStockItem(
                 StockItem(
-                    id = UUID.randomUUID().toString(),
+                    id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     headId = headId,
                     nameEn = nameEn,
@@ -142,16 +142,17 @@ class OpeningViewModel @Inject constructor(
         }
     }
 
-    fun saveOpeningFd(bankName: String, fdNumber: String, ob: Money) {
+    fun saveOpeningFd(bankName: String, fdNumber: String, ob: Money, editingId: String? = null, headId: String? = null) {
         val yearId = yearIdFlow.value ?: return
         val heads = liveState.value?.input?.heads ?: return
-        val fdHead = heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }
-            ?: heads.firstOrNull { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS }
+        val fdHead = (headId?.let { id -> heads.firstOrNull { it.id == id } }
+            ?: heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }
+            ?: heads.firstOrNull { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS })
             ?: return
         viewModelScope.launch {
             useCases.saveFixedDeposit(
                 FixedDeposit(
-                    id = UUID.randomUUID().toString(),
+                    id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     headId = fdHead.id,
                     bankName = bankName,
@@ -241,12 +242,12 @@ class OpeningViewModel @Inject constructor(
         return useCases.createManualHead(socId, nameEn, nameTa, primarySchedule, extraSchedules, sch6Type)
     }
 
-    fun savePriorStatementLine(type: PriorStatementType, labelEn: String, labelTa: String, amount: Money) {
+    fun savePriorStatementLine(type: PriorStatementType, labelEn: String, labelTa: String, amount: Money, editingId: String? = null) {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
             useCases.savePriorStatementLine(
                 PriorYearStatementLine(
-                    id = UUID.randomUUID().toString(),
+                    id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     statementType = type,
                     lineKey = "manual_${UUID.randomUUID()}",
