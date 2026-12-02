@@ -205,7 +205,7 @@ fun DesktopMainShell(
                         }
                         Column {
                             Text("MPCS Audit", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Desktop v1.4.1", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
+                            Text("Desktop v1.4.2", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -886,10 +886,23 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
     var isOtherSubHead by remember { mutableStateOf(false) }
     var noteRaw by remember { mutableStateOf("") }
     var amountRaw by remember { mutableStateOf("") }
+    var openingSubTab by remember { mutableStateOf(0) } // 0 = Balances & Sch 1-7, 1 = Stock & Sch 8 FDs
 
     val targetSched = scheduleFor(selectedKind)
-    val scheduleHeads = remember(input.heads, targetSched) {
-        if (targetSched == null) emptyList() else input.heads.filter { it.schedule == targetSched }
+    val scalarSched = when (selectedKind) {
+        OpeningKind.SHARE_CAPITAL_OB -> ScheduleId.SHARE_CAPITAL
+        OpeningKind.FIXED_ASSETS_OB -> ScheduleId.FIXED_ASSETS
+        else -> null
+    }
+    val subHeadingSched = targetSched ?: scalarSched
+    val scheduleHeads = remember(input, subHeadingSched) {
+        if (subHeadingSched == null) emptyList() else OpeningSubHeadCatalog.headsForSchedule(input, subHeadingSched)
+    }
+    val activeHeadIds = remember(input, subHeadingSched) {
+        if (subHeadingSched == null) emptySet() else OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, subHeadingSched)
+    }
+    val currentYearNotes = remember(input, subHeadingSched) {
+        if (subHeadingSched == null) emptyList() else OpeningSubHeadCatalog.currentYearNotesForSchedule(input, subHeadingSched)
     }
 
     fun resetForm() {
@@ -897,174 +910,392 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         isOtherSubHead = false
         noteRaw = ""
         amountRaw = ""
-        selectedHeadId = targetSched?.let { s -> input.heads.firstOrNull { it.schedule == s }?.id }
+        selectedHeadId = targetSched?.let { s -> OpeningSubHeadCatalog.headsForSchedule(input, s).firstOrNull()?.id }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
-        Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick = { expanded = true }) { Text(kindLabel(selectedKind)) }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                            OpeningKind.entries.forEach { k ->
-                                DropdownMenuItem(
-                                    text = { Text(kindLabel(k)) },
-                                    onClick = {
-                                        selectedKind = k
-                                        isOtherSubHead = false
-                                        val s = scheduleFor(k)
-                                        selectedHeadId = s?.let { sched -> input.heads.firstOrNull { it.schedule == sched }?.id }
-                                        expanded = false
-                                    },
-                                )
+        TabRow(selectedTabIndex = openingSubTab, containerColor = DesktopPalette.CardSurface, contentColor = DesktopPalette.DeepNavy) {
+            Tab(
+                selected = openingSubTab == 0,
+                onClick = { openingSubTab = 0 },
+                text = { Text(bi("Opening Balances & Schedules 1–7", "தொடக்க இருப்பு & அட்டவணை 1–7", lang), fontWeight = if (openingSubTab == 0) FontWeight.Bold else FontWeight.Normal) },
+            )
+            Tab(
+                selected = openingSubTab == 1,
+                onClick = { openingSubTab = 1 },
+                text = { Text(bi("Opening Stock & Sch 8 Fixed Deposits (${input.stockItems.count { it.isOpening } + input.fixedDeposits.size})", "தொடக்க சரக்கு & FD (அட்டவணை 8)", lang), fontWeight = if (openingSubTab == 1) FontWeight.Bold else FontWeight.Normal) },
+            )
+        }
+
+        if (openingSubTab == 0) {
+            Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expanded = true }) { Text(kindLabel(selectedKind)) }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                OpeningKind.entries.forEach { k ->
+                                    DropdownMenuItem(
+                                        text = { Text(kindLabel(k)) },
+                                        onClick = {
+                                            selectedKind = k
+                                            isOtherSubHead = false
+                                            val s = scheduleFor(k)
+                                            selectedHeadId = s?.let { sched -> OpeningSubHeadCatalog.headsForSchedule(input, sched).firstOrNull()?.id }
+                                            expanded = false
+                                        },
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    var expSub by remember { mutableStateOf(false) }
-                    val subDisplay = when {
-                        isOtherSubHead -> bi("Other", "Other / பிற", lang)
-                        targetSched == null -> bi("Standard / Primary", "இயல்பான தலைப்பு", lang)
-                        else -> {
-                            val h = headsById[selectedHeadId] ?: scheduleHeads.firstOrNull()
-                            h?.let { subHeadLabel(it) } ?: bi("Select Sub-Heading", "துணைத் தலைப்பு", lang)
+                        var expSub by remember { mutableStateOf(false) }
+                        val subDisplay = when {
+                            isOtherSubHead && noteRaw.isNotBlank() && currentYearNotes.any { it.equals(noteRaw, true) } -> "★ $noteRaw"
+                            isOtherSubHead -> bi("Other", "Other / பிற", lang)
+                            targetSched == null -> {
+                                if (noteRaw.isNotBlank()) noteRaw else bi("Standard / Primary", "இயல்பான தலைப்பு", lang)
+                            }
+                            else -> {
+                                val h = headsById[selectedHeadId] ?: scheduleHeads.firstOrNull()
+                                h?.let {
+                                    val base = subHeadLabel(it)
+                                    if (it.id in activeHeadIds) "★ $base" else base
+                                } ?: bi("Select Sub-Heading", "துணைத் தலைப்பு", lang)
+                            }
                         }
-                    }
-                    Box {
-                        OutlinedButton(onClick = { expSub = true }) { Text(subDisplay) }
-                        DropdownMenu(expanded = expSub, onDismissRequest = { expSub = false }) {
-                            if (targetSched == null) {
-                                DropdownMenuItem(
-                                    text = { Text(bi("Standard / Primary", "இயல்பான தலைப்பு", lang)) },
-                                    onClick = { isOtherSubHead = false; expSub = false },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang)) },
-                                    onClick = { isOtherSubHead = true; expSub = false },
-                                )
-                            } else {
-                                scheduleHeads.forEach { h ->
+                        Box {
+                            OutlinedButton(onClick = { expSub = true }) { Text(subDisplay) }
+                            DropdownMenu(expanded = expSub, onDismissRequest = { expSub = false }) {
+                                if (targetSched == null) {
                                     DropdownMenuItem(
-                                        text = { Text(subHeadLabel(h)) },
+                                        text = { Text(bi("Standard / Primary", "இயல்பான தலைப்பு", lang)) },
+                                        onClick = { isOtherSubHead = false; noteRaw = ""; expSub = false },
+                                    )
+                                    scheduleHeads.forEach { h ->
+                                        val title = subHeadLabel(h)
+                                        val lbl = if (h.id in activeHeadIds) "★ $title (Current Year)" else title
+                                        DropdownMenuItem(
+                                            text = { Text(lbl) },
+                                            onClick = {
+                                                isOtherSubHead = true
+                                                noteRaw = if (lang == AppLanguage.TA) h.nameTa.ifBlank { h.nameEn } else h.nameEn.ifBlank { h.nameTa }
+                                                expSub = false
+                                            },
+                                        )
+                                    }
+                                    if (currentYearNotes.isNotEmpty()) {
+                                        HorizontalDivider()
+                                        currentYearNotes.forEach { cyNote ->
+                                            DropdownMenuItem(
+                                                text = { Text("★ $cyNote (Current Year)") },
+                                                onClick = { isOtherSubHead = true; noteRaw = cyNote; expSub = false },
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang)) },
+                                        onClick = { isOtherSubHead = true; expSub = false },
+                                    )
+                                } else {
+                                    scheduleHeads.forEach { h ->
+                                        val title = subHeadLabel(h)
+                                        val lbl = if (h.id in activeHeadIds) "★ $title (Current Year)" else title
+                                        DropdownMenuItem(
+                                            text = { Text(lbl) },
+                                            onClick = {
+                                                isOtherSubHead = false
+                                                selectedHeadId = h.id
+                                                expSub = false
+                                            },
+                                        )
+                                    }
+                                    if (currentYearNotes.isNotEmpty()) {
+                                        HorizontalDivider()
+                                        currentYearNotes.forEach { cyNote ->
+                                            DropdownMenuItem(
+                                                text = { Text("★ $cyNote (Current Year)") },
+                                                onClick = {
+                                                    isOtherSubHead = true
+                                                    selectedHeadId = null
+                                                    noteRaw = cyNote
+                                                    expSub = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text(bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang), fontWeight = FontWeight.Bold) },
                                         onClick = {
-                                            isOtherSubHead = false
-                                            selectedHeadId = h.id
+                                            isOtherSubHead = true
+                                            selectedHeadId = null
                                             expSub = false
                                         },
                                     )
                                 }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang), fontWeight = FontWeight.Bold) },
-                                    onClick = {
-                                        isOtherSubHead = true
-                                        selectedHeadId = null
-                                        expSub = false
-                                    },
-                                )
                             }
                         }
-                    }
 
-                    OutlinedTextField(
-                        value = noteRaw,
-                        onValueChange = { noteRaw = it },
-                        label = { Text(bi("Notes", "குறிப்புகள்", lang)) },
-                        singleLine = true,
-                        modifier = Modifier.widthIn(min = 180.dp, max = 300.dp),
-                    )
-                    OutlinedTextField(
-                        value = amountRaw,
-                        onValueChange = { amountRaw = it },
-                        label = { Text(bi("Amount (₹, Tamil digits OK)", "தொகை (₹)", lang)) },
-                        singleLine = true,
-                        modifier = Modifier.widthIn(min = 180.dp, max = 280.dp),
-                    )
-                    Button(
-                        colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
-                        onClick = {
-                            val effectiveHeadId = if (targetSched != null && !isOtherSubHead) {
-                                selectedHeadId ?: scheduleHeads.firstOrNull()?.id
-                            } else null
-                            controller.saveOpeningBalance(
-                                kind = selectedKind,
-                                headId = effectiveHeadId,
-                                amountRaw = amountRaw,
-                                note = noteRaw,
-                                editingId = editingId,
-                                isOtherSubHead = isOtherSubHead && targetSched != null,
-                            )
-                            resetForm()
-                        },
-                        enabled = !state.isYearLocked,
-                    ) { Text(if (editingId != null) bi("Update", "புதுப்பி", lang) else bi("Save", "சேமி", lang)) }
-                    if (editingId != null) {
-                        OutlinedButton(onClick = { resetForm() }) { Text(bi("Cancel", "ரத்து", lang)) }
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val unionHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }?.id
-                    val milkPayHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }?.id
-                    if (unionHeadId != null) {
-                        OutlinedButton(
+                        OutlinedTextField(
+                            value = noteRaw,
+                            onValueChange = { noteRaw = it },
+                            label = { Text(bi("Notes", "குறிப்புகள்", lang)) },
+                            singleLine = true,
+                            modifier = Modifier.widthIn(min = 180.dp, max = 300.dp),
+                        )
+                        OutlinedTextField(
+                            value = amountRaw,
+                            onValueChange = { amountRaw = it },
+                            label = { Text(bi("Amount (₹, Tamil digits OK)", "தொகை (₹)", lang)) },
+                            singleLine = true,
+                            modifier = Modifier.widthIn(min = 180.dp, max = 280.dp),
+                        )
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
                             onClick = {
-                                editingId = null
-                                selectedKind = OpeningKind.SCH5_DEBTOR_OB
-                                isOtherSubHead = false
-                                selectedHeadId = unionHeadId
+                                val effectiveHeadId = if (targetSched != null && !isOtherSubHead) {
+                                    selectedHeadId ?: scheduleHeads.firstOrNull()?.id
+                                } else null
+                                controller.saveOpeningBalance(
+                                    kind = selectedKind,
+                                    headId = effectiveHeadId,
+                                    amountRaw = amountRaw,
+                                    note = noteRaw,
+                                    editingId = editingId,
+                                    isOtherSubHead = isOtherSubHead && targetSched != null,
+                                )
+                                resetForm()
                             },
-                        ) { Text(bi("Union: Net receivable A (Sundry Debtors)", "ஒன்றிய கணக்கு: Net receivable A", lang)) }
+                            enabled = !state.isYearLocked,
+                        ) { Text(if (editingId != null) bi("Update", "புதுப்பி", lang) else bi("Save", "சேமி", lang)) }
+                        if (editingId != null) {
+                            OutlinedButton(onClick = { resetForm() }) { Text(bi("Cancel", "ரத்து", lang)) }
+                        }
                     }
-                    if (milkPayHeadId != null) {
-                        OutlinedButton(
-                            onClick = {
-                                editingId = null
-                                selectedKind = OpeningKind.SCH4_CREDITOR_OB
-                                isOtherSubHead = false
-                                selectedHeadId = milkPayHeadId
-                            },
-                        ) { Text(bi("Milk Purchase: Net payable A (Sundry Creditors)", "பால் கொள்முதல்: Net payable A", lang)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val unionHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }?.id
+                        val milkPayHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }?.id
+                        if (unionHeadId != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    editingId = null
+                                    selectedKind = OpeningKind.SCH5_DEBTOR_OB
+                                    isOtherSubHead = false
+                                    selectedHeadId = unionHeadId
+                                },
+                            ) { Text(bi("Union: Net receivable A (Sundry Debtors)", "ஒன்றிய கணக்கு: Net receivable A", lang)) }
+                        }
+                        if (milkPayHeadId != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    editingId = null
+                                    selectedKind = OpeningKind.SCH4_CREDITOR_OB
+                                    isOtherSubHead = false
+                                    selectedHeadId = milkPayHeadId
+                                },
+                            ) { Text(bi("Milk Purchase: Net payable A (Sundry Creditors)", "பால் கொள்முதல்: Net payable A", lang)) }
+                        }
                     }
                 }
             }
-        }
-        Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(input.openingBalances, key = { it.id }) { ob ->
-                    val head = ob.headId?.let { headsById[it] }
-                    val subLbl = head?.let { subHeadLabel(it) } ?: bi("Standard", "இயல்பு", lang)
-                    val noteSuffix = if (ob.note.isNotBlank()) " · [${ob.note}]" else ""
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("${kindLabel(ob.kind)} › $subLbl$noteSuffix", fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(fmtMoney(ob.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
-                            if (!state.isYearLocked) {
-                                IconButton(
+            Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(input.openingBalances, key = { it.id }) { ob ->
+                        val head = ob.headId?.let { headsById[it] }
+                        val subLbl = head?.let { subHeadLabel(it) } ?: bi("Standard", "இயல்பு", lang)
+                        val noteSuffix = if (ob.note.isNotBlank()) " · [${ob.note}]" else ""
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${kindLabel(ob.kind)} › $subLbl$noteSuffix", fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1f))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(fmtMoney(ob.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                                if (!state.isYearLocked) {
+                                    IconButton(
+                                        onClick = {
+                                            editingId = ob.id
+                                            selectedKind = ob.kind
+                                            selectedHeadId = ob.headId
+                                            isOtherSubHead = ob.headId == null && ob.note.isNotBlank()
+                                            noteRaw = ob.note
+                                            amountRaw = ob.amount.toBigDecimal().toPlainString()
+                                        },
+                                    ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                    IconButton(
+                                        onClick = {
+                                            if (editingId == ob.id) resetForm()
+                                            controller.deleteOpeningBalance(ob.id)
+                                        },
+                                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed) }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = DesktopPalette.BorderSoft)
+                    }
+                }
+            }
+        } else {
+            val stockHeads = remember(input) { OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_5_SUNDRY_DEBTORS) }
+            val sch8Heads = remember(input) { OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_8_FIXED_DEPOSITS) }
+            val sch8Active = remember(input) { OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, ScheduleId.SCH_8_FIXED_DEPOSITS) }
+            val sch8Notes = remember(input) { OpeningSubHeadCatalog.currentYearNotesForSchedule(input, ScheduleId.SCH_8_FIXED_DEPOSITS) }
+
+            var stEditId by remember { mutableStateOf<String?>(null) }
+            var stHeadId by remember(stockHeads) { mutableStateOf(stockHeads.firstOrNull()?.id.orEmpty()) }
+            var stQty by remember { mutableStateOf("1.00") }
+            var stRate by remember { mutableStateOf("") }
+
+            var fdEditId by remember { mutableStateOf<String?>(null) }
+            var fdHeadId by remember(sch8Heads) { mutableStateOf(sch8Heads.firstOrNull()?.id.orEmpty()) }
+            var fdIsOther by remember { mutableStateOf(false) }
+            var fdOtherNote by remember { mutableStateOf("") }
+            var fdBank by remember { mutableStateOf("") }
+            var fdNo by remember { mutableStateOf("") }
+            var fdOb by remember { mutableStateOf("") }
+            var fdPlaced by remember { mutableStateOf("0") }
+            var fdMatured by remember { mutableStateOf("0") }
+
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(bi("Schedule 8 – Opening Fixed Deposits", "அட்டவணை 8 – தொடக்க நிரந்தர வைப்பு (FD)", lang), fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                                var expFdHead by remember { mutableStateOf(false) }
+                                val fdHeadDisp = if (fdIsOther) {
+                                    fdOtherNote.ifBlank { bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang) }
+                                } else {
+                                    val h = headsById[fdHeadId] ?: sch8Heads.firstOrNull()
+                                    h?.let { if (it.id in sch8Active) "★ ${subHeadLabel(it)}" else subHeadLabel(it) } ?: "Select Sch 8 Head"
+                                }
+                                Box {
+                                    OutlinedButton(onClick = { expFdHead = true }) { Text(fdHeadDisp) }
+                                    DropdownMenu(expanded = expFdHead, onDismissRequest = { expFdHead = false }) {
+                                        sch8Heads.forEach { h ->
+                                            val lbl = if (h.id in sch8Active) "★ ${subHeadLabel(h)} (Current Year)" else subHeadLabel(h)
+                                            DropdownMenuItem(text = { Text(lbl) }, onClick = { fdIsOther = false; fdHeadId = h.id; expFdHead = false })
+                                        }
+                                        if (sch8Notes.isNotEmpty()) {
+                                            HorizontalDivider()
+                                            sch8Notes.forEach { n ->
+                                                DropdownMenuItem(text = { Text("★ $n (Current Year)") }, onClick = { fdIsOther = true; fdOtherNote = n; expFdHead = false })
+                                            }
+                                        }
+                                        HorizontalDivider()
+                                        DropdownMenuItem(text = { Text(bi("Other (with Notes)", "பிற (குறிப்புடன்)", lang)) }, onClick = { fdIsOther = true; expFdHead = false })
+                                    }
+                                }
+                                if (fdIsOther) {
+                                    OutlinedTextField(value = fdOtherNote, onValueChange = { fdOtherNote = it }, label = { Text(bi("Notes / Sub-Heading", "குறிப்புகள்", lang)) }, singleLine = true, modifier = Modifier.widthIn(min = 160.dp, max = 220.dp))
+                                }
+                                OutlinedTextField(value = fdBank, onValueChange = { fdBank = it }, label = { Text("Bank Name") }, singleLine = true, modifier = Modifier.widthIn(min = 140.dp, max = 200.dp))
+                                OutlinedTextField(value = fdNo, onValueChange = { fdNo = it }, label = { Text("FD Number") }, singleLine = true, modifier = Modifier.widthIn(min = 120.dp, max = 180.dp))
+                                OutlinedTextField(value = fdOb, onValueChange = { fdOb = it }, label = { Text("O/B Amount (₹)") }, singleLine = true, modifier = Modifier.widthIn(min = 130.dp, max = 180.dp))
+                                Button(
+                                    colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
+                                    enabled = !state.isYearLocked,
                                     onClick = {
-                                        editingId = ob.id
-                                        selectedKind = ob.kind
-                                        selectedHeadId = ob.headId
-                                        isOtherSubHead = false
-                                        noteRaw = ob.note
-                                        amountRaw = ob.amount.toBigDecimal().toPlainString()
+                                        controller.saveFixedDeposit(
+                                            headId = if (fdIsOther) "" else (fdHeadId.ifBlank { sch8Heads.firstOrNull()?.id.orEmpty() }),
+                                            bankName = fdBank,
+                                            fdNumber = fdNo,
+                                            obRaw = fdOb,
+                                            placedRaw = fdPlaced,
+                                            maturedRaw = fdMatured,
+                                            editingId = fdEditId,
+                                            customSubHeadNote = if (fdIsOther) fdOtherNote else null,
+                                        )
+                                        fdEditId = null; fdBank = ""; fdNo = ""; fdOb = ""; fdPlaced = "0"; fdMatured = "0"; fdIsOther = false; fdOtherNote = ""
                                     },
-                                ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
-                                IconButton(
-                                    onClick = {
-                                        if (editingId == ob.id) resetForm()
-                                        controller.deleteOpeningBalance(ob.id)
-                                    },
-                                ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed) }
+                                ) { Text(if (fdEditId != null) bi("Update FD", "புதுப்பி", lang) else bi("Save FD", "சேமி", lang)) }
+                                if (fdEditId != null) {
+                                    OutlinedButton(onClick = { fdEditId = null; fdBank = ""; fdNo = ""; fdOb = ""; fdIsOther = false; fdOtherNote = "" }) { Text(bi("Cancel", "ரத்து", lang)) }
+                                }
                             }
                         }
                     }
-                    HorizontalDivider(color = DesktopPalette.BorderSoft)
+                }
+                items(input.fixedDeposits, key = { "ob_fd_${it.id}" }) { fd ->
+                    val h = headsById[fd.headId]
+                    Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (h != null) Text("${subHeadLabel(h)} (Sch 8)", style = MaterialTheme.typography.labelSmall, color = DesktopPalette.TealAccent)
+                                Text("${fd.bankName} · #${fd.fdNumber}", fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("O/B: ${fmtMoney(fd.ob, showTamilNumerals = state.settings.showTamilNumerals)}", fontWeight = FontWeight.Bold)
+                                if (!state.isYearLocked) {
+                                    IconButton(onClick = {
+                                        fdEditId = fd.id; fdHeadId = fd.headId; fdIsOther = false; fdOtherNote = ""
+                                        fdBank = fd.bankName; fdNo = fd.fdNumber; fdOb = fd.ob.toBigDecimal().toPlainString()
+                                        fdPlaced = fd.placed.toBigDecimal().toPlainString(); fdMatured = fd.matured.toBigDecimal().toPlainString()
+                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                    IconButton(onClick = { if (fdEditId == fd.id) fdEditId = null; controller.deleteFixedDeposit(fd.id) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(bi("Opening Stock Items", "தொடக்க சரக்கு இனங்கள்", lang), fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                                var expStHead by remember { mutableStateOf(false) }
+                                val stHeadObj = headsById[stHeadId] ?: stockHeads.firstOrNull()
+                                Box {
+                                    OutlinedButton(onClick = { expStHead = true }) { Text(stHeadObj?.let { subHeadLabel(it) } ?: "Select Stock Head") }
+                                    DropdownMenu(expanded = expStHead, onDismissRequest = { expStHead = false }) {
+                                        stockHeads.forEach { h ->
+                                            DropdownMenuItem(text = { Text(subHeadLabel(h)) }, onClick = { stHeadId = h.id; expStHead = false })
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(value = stQty, onValueChange = { stQty = it }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.widthIn(min = 100.dp, max = 140.dp))
+                                OutlinedTextField(value = stRate, onValueChange = { stRate = it }, label = { Text("Rate (₹)") }, singleLine = true, modifier = Modifier.widthIn(min = 120.dp, max = 170.dp))
+                                Button(
+                                    colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.DeepNavy),
+                                    enabled = !state.isYearLocked,
+                                    onClick = {
+                                        val h = headsById[stHeadId] ?: stockHeads.firstOrNull() ?: return@Button
+                                        controller.saveStockItem(h.id, h.nameEn, h.nameTa, stQty, stRate, isOpening = true, editingId = stEditId)
+                                        stEditId = null; stQty = "1.00"; stRate = ""
+                                    },
+                                ) { Text(if (stEditId != null) bi("Update Stock", "புதுப்பி", lang) else bi("Save Opening Stock", "சேமி", lang)) }
+                                if (stEditId != null) {
+                                    OutlinedButton(onClick = { stEditId = null; stQty = "1.00"; stRate = "" }) { Text(bi("Cancel", "ரத்து", lang)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                items(input.stockItems.filter { it.isOpening }, key = { "ob_st_${it.id}" }) { st ->
+                    Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (lang == AppLanguage.TA) st.nameTa else st.nameEn, fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1f))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(fmtMoney(st.value, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                                if (!state.isYearLocked) {
+                                    IconButton(onClick = {
+                                        stEditId = st.id; stHeadId = st.headId
+                                        stQty = Money(st.quantityScaled).toBigDecimal().toPlainString()
+                                        stRate = st.rate.toBigDecimal().toPlainString()
+                                    }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                    IconButton(onClick = { if (stEditId == st.id) stEditId = null; controller.deleteStockItem(st.id) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1707,18 +1938,33 @@ private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, 
 private fun UnionScreen(controller: DesktopAppController, state: DesktopUiState, lang: AppLanguage) {
     val input = state.auditInput ?: return NoYearPrompt(lang)
     val res = state.auditResult
-    var pendingRaw by remember { mutableStateOf("") }
+    val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
+
+    fun unionHeadsFor(cat: UnionLineCategory): List<Head> {
+        val prefSched = when (cat) {
+            UnionLineCategory.DED_TRADE_FLAG_DAY, UnionLineCategory.DED_TRADE_LN2, UnionLineCategory.DED_TRADE_MPCS_INCENTIVE, UnionLineCategory.DED_TRADE_OTHER -> ScheduleId.SCH_1_TRADING_EXPENSES
+            UnionLineCategory.ADD_OTHER -> ScheduleId.SCH_3_MISC_INCOME
+            UnionLineCategory.ADD_BMC_HONORARIUM -> ScheduleId.SCH_4_SUNDRY_CREDITORS
+            UnionLineCategory.DED_SPLIT_ANNA_FUND, UnionLineCategory.DED_SPLIT_EX_GRATIA, UnionLineCategory.DED_SPLIT_OTHER -> ScheduleId.SCH_5_SUNDRY_DEBTORS
+            else -> ScheduleId.SCH_5_SUNDRY_DEBTORS
+        }
+        return input.heads.sortedWith(compareByDescending<Head> { it.schedule == prefSched }.thenBy { it.sortOrder }.thenBy { it.nameEn })
+    }
+
+    var pendingRaw by remember(input.unionPendingDue) { mutableStateOf(input.unionPendingDue.toBigDecimal().toPlainString()) }
+    var editingLineId by remember { mutableStateOf<String?>(null) }
     var secSel by remember { mutableStateOf(UnionSection.CURRENT_YEAR) }
     var dirSel by remember { mutableStateOf(UnionDirection.DEDUCTION) }
     var catSel by remember { mutableStateOf(UnionLineCategory.DED_PURCHASE_CATTLE_FEED) }
+    val catHeads = remember(input.heads, catSel) { unionHeadsFor(catSel) }
+    var lineHeadId by remember { mutableStateOf(catHeads.firstOrNull()?.id.orEmpty()) }
     var lineAmt by remember { mutableStateOf("") }
-    val defHead = input.heads.firstOrNull()?.id.orEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
             FlowRow(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = pendingRaw, onValueChange = { pendingRaw = it }, label = { Text(bi("Union Pending Due (₹)", "ஒன்றிய நிலுவை (₹)", lang)) }, modifier = Modifier.widthIn(min = 220.dp, max = 340.dp), singleLine = true)
-                Button(colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent), onClick = { controller.saveUnionPendingDue(pendingRaw); pendingRaw = "" }, enabled = !state.isYearLocked) {
+                Button(colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent), onClick = { controller.saveUnionPendingDue(pendingRaw) }, enabled = !state.isYearLocked) {
                     Text(bi("Update Pending Due", "புதுப்பி", lang))
                 }
             }
@@ -1743,15 +1989,89 @@ private fun UnionScreen(controller: DesktopAppController, state: DesktopUiState,
                 Box {
                     OutlinedButton(onClick = { expC = true }) { Text(catSel.name) }
                     DropdownMenu(expanded = expC, onDismissRequest = { expC = false }) {
-                        UnionLineCategory.entries.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { catSel = c; expC = false }) }
+                        UnionLineCategory.entries.forEach { c ->
+                            DropdownMenuItem(
+                                text = { Text(c.name) },
+                                onClick = {
+                                    catSel = c
+                                    lineHeadId = unionHeadsFor(c).firstOrNull()?.id.orEmpty()
+                                    expC = false
+                                },
+                            )
+                        }
+                    }
+                }
+                var expH by remember { mutableStateOf(false) }
+                val selHead = headsById[lineHeadId] ?: catHeads.firstOrNull()
+                Box {
+                    OutlinedButton(onClick = { expH = true }) {
+                        Text(selHead?.let { if (lang == AppLanguage.TA) it.nameTa.ifBlank { it.nameEn } else it.nameEn.ifBlank { it.nameTa } } ?: "Head")
+                    }
+                    DropdownMenu(expanded = expH, onDismissRequest = { expH = false }) {
+                        catHeads.forEach { h ->
+                            val lbl = if (lang == AppLanguage.TA) h.nameTa.ifBlank { h.nameEn } else h.nameEn.ifBlank { h.nameTa }
+                            DropdownMenuItem(text = { Text(lbl) }, onClick = { lineHeadId = h.id; expH = false })
+                        }
                     }
                 }
                 OutlinedTextField(value = lineAmt, onValueChange = { lineAmt = it }, label = { Text("Amount (₹)") }, modifier = Modifier.widthIn(min = 140.dp, max = 220.dp), singleLine = true)
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.DeepNavy),
-                    onClick = { controller.addUnionLine(secSel, dirSel, catSel, defHead, lineAmt); lineAmt = "" },
+                    onClick = {
+                        val hid = lineHeadId.ifBlank { catHeads.firstOrNull()?.id.orEmpty() }
+                        controller.saveUnionLine(secSel, dirSel, catSel, hid, lineAmt, editingId = editingLineId)
+                        editingLineId = null
+                        lineAmt = ""
+                    },
                     enabled = !state.isYearLocked,
-                ) { Text(bi("Add Union Line", "வரி சேர்", lang)) }
+                ) { Text(if (editingLineId != null) bi("Update Union Line", "புதுப்பி", lang) else bi("Add Union Line", "வரி சேர்", lang)) }
+                if (editingLineId != null) {
+                    OutlinedButton(onClick = { editingLineId = null; lineAmt = "" }) { Text(bi("Cancel", "ரத்து", lang)) }
+                }
+            }
+        }
+        Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(bi("Entered Union Lines (${input.unionLines.size})", "உள்ளிட்ட ஒன்றிய வரிகள் (${input.unionLines.size})", lang), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
+                if (input.unionLines.isEmpty()) {
+                    Text(bi("No Union lines entered yet.", "ஒன்றிய வரிகள் இன்னும் இல்லை.", lang), style = MaterialTheme.typography.bodySmall, color = DesktopPalette.TextSecondary)
+                } else {
+                    input.unionLines.forEach { ul ->
+                        val head = headsById[ul.headId]
+                        val headName = head?.let { if (lang == AppLanguage.TA) it.nameTa.ifBlank { it.nameEn } else it.nameEn.ifBlank { it.nameTa } } ?: ul.headId
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${ul.section.name} · ${ul.direction.name} · ${ul.category.name}", style = MaterialTheme.typography.labelSmall, color = DesktopPalette.TealAccent)
+                                Text(headName, fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(fmtMoney(ul.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                                if (!state.isYearLocked) {
+                                    IconButton(
+                                        onClick = {
+                                            editingLineId = ul.id
+                                            secSel = ul.section
+                                            dirSel = ul.direction
+                                            catSel = ul.category
+                                            lineHeadId = ul.headId
+                                            lineAmt = ul.amount.toBigDecimal().toPlainString()
+                                        },
+                                    ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                    IconButton(
+                                        onClick = {
+                                            if (editingLineId == ul.id) {
+                                                editingLineId = null
+                                                lineAmt = ""
+                                            }
+                                            controller.deleteUnionLine(ul.id)
+                                        },
+                                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed) }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = DesktopPalette.BorderSoft)
+                    }
+                }
             }
         }
         res?.unionReconciliation?.let { u ->
@@ -1908,11 +2228,111 @@ private fun StockManualScreen(controller: DesktopAppController, state: DesktopUi
                 }
             }
         }
+        val stockHeads = remember(input) { OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_5_SUNDRY_DEBTORS) }
+        val sch8Heads = remember(input) { OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_8_FIXED_DEPOSITS) }
+        val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
+        var stEditId by remember { mutableStateOf<String?>(null) }
+        var stIsOb by remember { mutableStateOf(false) }
+        var stHeadId by remember(stockHeads) { mutableStateOf(stockHeads.firstOrNull()?.id.orEmpty()) }
+        var stQty by remember { mutableStateOf("1.00") }
+        var stRate by remember { mutableStateOf("") }
+
+        var fdEditId by remember { mutableStateOf<String?>(null) }
+        var fdHeadId by remember(sch8Heads) { mutableStateOf(sch8Heads.firstOrNull()?.id.orEmpty()) }
+        var fdBank by remember { mutableStateOf("") }
+        var fdNo by remember { mutableStateOf("") }
+        var fdOb by remember { mutableStateOf("0") }
+        var fdPlaced by remember { mutableStateOf("0") }
+        var fdMatured by remember { mutableStateOf("0") }
+
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Stock Items (${input.stockItems.size}) & Fixed Deposits (${input.fixedDeposits.size})", fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
-                input.stockItems.forEach { s -> SummaryRow("${if (s.isOpening) "[OB]" else "[CB]"} ${s.nameEn}", s.value, state.settings.showTamilNumerals) }
-                input.fixedDeposits.forEach { fd -> SummaryRow("FD ${fd.bankName} #${fd.fdNumber}", fd.ob + fd.placed - fd.matured, state.settings.showTamilNumerals) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    var expStH by remember { mutableStateOf(false) }
+                    val stH = headsById[stHeadId] ?: stockHeads.firstOrNull()
+                    Box {
+                        OutlinedButton(onClick = { expStH = true }) { Text(stH?.nameEn ?: "Stock Head") }
+                        DropdownMenu(expanded = expStH, onDismissRequest = { expStH = false }) {
+                            stockHeads.forEach { h -> DropdownMenuItem(text = { Text(h.nameEn) }, onClick = { stHeadId = h.id; expStH = false }) }
+                        }
+                    }
+                    OutlinedButton(onClick = { stIsOb = !stIsOb }) { Text(if (stIsOb) "[OB] Opening Stock" else "[CB] Closing Stock") }
+                    OutlinedTextField(value = stQty, onValueChange = { stQty = it }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.widthIn(min = 90.dp, max = 130.dp))
+                    OutlinedTextField(value = stRate, onValueChange = { stRate = it }, label = { Text("Rate (₹)") }, singleLine = true, modifier = Modifier.widthIn(min = 110.dp, max = 160.dp))
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.DeepNavy),
+                        enabled = !state.isYearLocked,
+                        onClick = {
+                            val h = headsById[stHeadId] ?: stockHeads.firstOrNull() ?: return@Button
+                            controller.saveStockItem(h.id, h.nameEn, h.nameTa, stQty, stRate, stIsOb, editingId = stEditId)
+                            stEditId = null; stQty = "1.00"; stRate = ""
+                        },
+                    ) { Text(if (stEditId != null) bi("Update Stock", "புதுப்பி", lang) else bi("Save Stock", "சேமி", lang)) }
+                    if (stEditId != null) OutlinedButton(onClick = { stEditId = null; stQty = "1.00"; stRate = "" }) { Text("Cancel") }
+                }
+                input.stockItems.forEach { s ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${if (s.isOpening) "[OB]" else "[CB]"} ${s.nameEn}", modifier = Modifier.weight(1f), color = DesktopPalette.DeepNavy)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(fmtMoney(s.value, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                            if (!state.isYearLocked) {
+                                IconButton(onClick = {
+                                    stEditId = s.id; stIsOb = s.isOpening; stHeadId = s.headId
+                                    stQty = Money(s.quantityScaled).toBigDecimal().toPlainString()
+                                    stRate = s.rate.toBigDecimal().toPlainString()
+                                }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                IconButton(onClick = { if (stEditId == s.id) stEditId = null; controller.deleteStockItem(s.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed)
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = DesktopPalette.BorderSoft)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    var expFdH by remember { mutableStateOf(false) }
+                    val fdH = headsById[fdHeadId] ?: sch8Heads.firstOrNull()
+                    Box {
+                        OutlinedButton(onClick = { expFdH = true }) { Text(fdH?.nameEn ?: "Sch 8 FD Head") }
+                        DropdownMenu(expanded = expFdH, onDismissRequest = { expFdH = false }) {
+                            sch8Heads.forEach { h -> DropdownMenuItem(text = { Text(h.nameEn) }, onClick = { fdHeadId = h.id; expFdH = false }) }
+                        }
+                    }
+                    OutlinedTextField(value = fdBank, onValueChange = { fdBank = it }, label = { Text("Bank") }, singleLine = true, modifier = Modifier.widthIn(min = 110.dp, max = 160.dp))
+                    OutlinedTextField(value = fdNo, onValueChange = { fdNo = it }, label = { Text("FD #") }, singleLine = true, modifier = Modifier.widthIn(min = 90.dp, max = 140.dp))
+                    OutlinedTextField(value = fdOb, onValueChange = { fdOb = it }, label = { Text("O/B") }, singleLine = true, modifier = Modifier.widthIn(min = 90.dp, max = 130.dp))
+                    OutlinedTextField(value = fdPlaced, onValueChange = { fdPlaced = it }, label = { Text("Placed") }, singleLine = true, modifier = Modifier.widthIn(min = 90.dp, max = 130.dp))
+                    OutlinedTextField(value = fdMatured, onValueChange = { fdMatured = it }, label = { Text("Matured") }, singleLine = true, modifier = Modifier.widthIn(min = 90.dp, max = 130.dp))
+                    Button(
+                        colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
+                        enabled = !state.isYearLocked,
+                        onClick = {
+                            controller.saveFixedDeposit(fdHeadId.ifBlank { sch8Heads.firstOrNull()?.id.orEmpty() }, fdBank, fdNo, fdOb, fdPlaced, fdMatured, editingId = fdEditId)
+                            fdEditId = null; fdBank = ""; fdNo = ""; fdOb = "0"; fdPlaced = "0"; fdMatured = "0"
+                        },
+                    ) { Text(if (fdEditId != null) bi("Update FD", "புதுப்பி", lang) else bi("Save FD", "சேமி", lang)) }
+                    if (fdEditId != null) OutlinedButton(onClick = { fdEditId = null; fdBank = ""; fdNo = ""; fdOb = "0"; fdPlaced = "0"; fdMatured = "0" }) { Text("Cancel") }
+                }
+                input.fixedDeposits.forEach { fd ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("FD ${fd.bankName} #${fd.fdNumber}", modifier = Modifier.weight(1f), color = DesktopPalette.DeepNavy)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(fmtMoney(fd.ob + fd.placed - fd.matured, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                            if (!state.isYearLocked) {
+                                IconButton(onClick = {
+                                    fdEditId = fd.id; fdHeadId = fd.headId; fdBank = fd.bankName; fdNo = fd.fdNumber
+                                    fdOb = fd.ob.toBigDecimal().toPlainString()
+                                    fdPlaced = fd.placed.toBigDecimal().toPlainString()
+                                    fdMatured = fd.matured.toBigDecimal().toPlainString()
+                                }) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                IconButton(onClick = { if (fdEditId == fd.id) fdEditId = null; controller.deleteFixedDeposit(fd.id) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

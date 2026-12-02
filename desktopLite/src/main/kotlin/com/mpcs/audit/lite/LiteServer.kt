@@ -53,16 +53,33 @@ data class LiteStateDto(
     val allHeads: List<LiteHeadOptionDto> = emptyList(),
     val dayBookEntries: List<LiteDayBookDto> = emptyList(),
     val openingBalances: List<LiteOpeningDto> = emptyList(),
+    val unionPendingDue: String = "0.00",
+    val rawUnionPendingDue: String = "0",
+    val unionLines: List<LiteUnionLineDto> = emptyList(),
+    val unionSummary: LiteUnionSummaryDto? = null,
+    val fixedDeposits: List<LiteFdDto> = emptyList(),
+    val stockItems: List<LiteStockDto> = emptyList(),
+    val currentYearNotesBySchedule: Map<String, List<String>> = emptyMap(),
 )
 
 @Serializable data class LiteSocietyDto(val id: String, val code: String, val nameEn: String, val nameTa: String)
 @Serializable data class LiteYearDto(val id: String, val label: String, val status: String)
 @Serializable data class LiteCheckDto(val id: String, val status: String, val message: String)
-@Serializable data class LiteHeadOptionDto(val id: String, val label: String, val schedule: String, val systemKey: String? = null)
+@Serializable data class LiteHeadOptionDto(
+    val id: String,
+    val label: String,
+    val schedule: String,
+    val systemKey: String? = null,
+    val activeSchedules: List<String> = emptyList(),
+)
 @Serializable data class LiteMilkPurchaseDto(val id: String, val headId: String, val creditorHeadId: String, val label: String, val litres: String, val rawLitres: String, val amount: String, val rawAmount: String)
 @Serializable data class LiteMilkSaleDto(val id: String, val saleType: String, val headId: String, val label: String, val litres: String, val rawLitres: String, val amount: String, val rawAmount: String)
 @Serializable data class LiteDayBookDto(val id: String, val part: String, val category: String, val headId: String, val label: String, val amount: String, val rawAmount: String, val note: String, val customTargetSchedule: String? = null, val customTargetColumn: String? = null)
 @Serializable data class LiteOpeningDto(val id: String, val kind: String, val headId: String? = null, val label: String, val amount: String, val rawAmount: String, val note: String = "")
+@Serializable data class LiteUnionLineDto(val id: String, val section: String, val direction: String, val category: String, val headId: String, val label: String, val amount: String, val rawAmount: String)
+@Serializable data class LiteUnionSummaryDto(val lastA: String, val curB: String, val pendC: String, val calcReceipt: String, val bankReceipt: String, val diff: String)
+@Serializable data class LiteFdDto(val id: String, val headId: String, val label: String, val bankName: String, val fdNumber: String, val ob: String, val rawOb: String)
+@Serializable data class LiteStockDto(val id: String, val headId: String, val isOpening: Boolean, val label: String, val qty: String, val rawQty: String, val rate: String, val rawRate: String, val value: String)
 
 private data class CachedStateKey(
     val societyId: String?,
@@ -357,6 +374,155 @@ class LiteServer(
                 buildStateJson()
             }
         }
+        server.createContext("/api/union/pending") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.saveUnionConfig(yrId, mapOf("unionPendingDuePaise" to amt.paise.toString()))
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/union") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val section = UnionSection.valueOf(params["section"] ?: "CURRENT_YEAR")
+                val direction = UnionDirection.valueOf(params["direction"] ?: "DEDUCTION")
+                val category = UnionLineCategory.valueOf(params["category"] ?: "DED_PURCHASE_CATTLE_FEED")
+                val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
+                val editId = params["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val headId = params["headId"]?.takeIf { it.isNotBlank() }
+                        ?: storage.getHeads(socId).firstOrNull()?.id
+                        ?: error("Head required")
+                    storage.saveUnionLine(
+                        yrId,
+                        UnionLine(
+                            id = editId,
+                            yearId = yrId,
+                            section = section,
+                            direction = direction,
+                            category = category,
+                            headId = headId,
+                            amount = amt,
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/union/delete") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val id = params["id"]?.takeIf { it.isNotBlank() } ?: error("Union line id required")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.deleteUnionLine(id)
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/fd") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val bank = params["bankName"]?.trim().orEmpty().ifBlank { error("Bank name required") }
+                val fdNo = params["fdNumber"]?.trim().orEmpty().ifBlank { error("FD number required") }
+                val obAmt = Money.parseOrNull(params["ob"] ?: "0") ?: error("Invalid O/B amount")
+                val otherNote = params["otherNote"]?.trim().orEmpty()
+                val rawHead = params["headId"]?.trim().orEmpty()
+                val editId = params["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val resolvedHeadId = when {
+                        rawHead == "__OTHER__" -> resolveOrCreateLiteOtherHead(socId, ScheduleId.SCH_8_FIXED_DEPOSITS, otherNote).id
+                        rawHead.isNotBlank() -> rawHead
+                        else -> storage.getHeads(socId).firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }?.id
+                            ?: storage.getHeads(socId).firstOrNull { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS }?.id
+                            ?: error("Schedule 8 FD head not found")
+                    }
+                    val existingFd = storage.getAuditInput(yrId)?.fixedDeposits?.firstOrNull { it.id == editId }
+                    storage.saveFixedDeposit(
+                        yrId,
+                        FixedDeposit(
+                            id = editId,
+                            yearId = yrId,
+                            headId = resolvedHeadId,
+                            bankName = bank,
+                            fdNumber = fdNo,
+                            ob = obAmt,
+                            placed = existingFd?.placed ?: Money.ZERO,
+                            matured = existingFd?.matured ?: Money.ZERO,
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/fd/delete") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val id = params["id"]?.takeIf { it.isNotBlank() } ?: error("FD id required")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.deleteFixedDeposit(id)
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/stock") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val headId = params["headId"]?.takeIf { it.isNotBlank() } ?: error("Stock head required")
+                val qty = Money.parseOrNull(params["qty"] ?: "1") ?: error("Invalid qty")
+                val rate = Money.parseOrNull(params["rate"] ?: "0") ?: error("Invalid rate")
+                val value = Money((qty.paise * rate.paise) / 100L)
+                val isOpening = (params["isOpening"] ?: "true").toBoolean()
+                val editId = params["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val h = storage.getHeads(socId).firstOrNull { it.id == headId } ?: error("Stock head not found")
+                    storage.saveStockItem(
+                        yrId,
+                        StockItem(
+                            id = editId,
+                            yearId = yrId,
+                            headId = headId,
+                            nameEn = h.nameEn,
+                            nameTa = h.nameTa,
+                            quantityScaled = qty.paise,
+                            rate = rate,
+                            value = value,
+                            isOpening = isOpening,
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/stock/delete") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val id = params["id"]?.takeIf { it.isNotBlank() } ?: error("Stock id required")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.deleteStockItem(id)
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
         server.createContext("/api/bank") { ex ->
             handlePost(ex) { params ->
                 val yrId = selectedYearId ?: error("Select a year first")
@@ -493,14 +659,20 @@ class LiteServer(
             milkSaleHeads = input?.heads?.filter { it.schedule == ScheduleId.MILK_SALE }?.map {
                 LiteHeadOptionDto(it.id, "${it.nameEn} / ${it.nameTa}", it.schedule.name, it.systemKey)
             } ?: emptyList(),
-            allHeads = input?.heads?.map { h ->
-                val lbl = when (h.systemKey) {
-                    SystemHeadKeys.SCH5_UNION_MILK_SALES -> "Net receivable A – Union Account (${h.nameEn})"
-                    SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE -> "Net payable A – Milk Purchase (${h.nameEn})"
-                    else -> "${h.nameEn} / ${h.nameTa}"
+            allHeads = run {
+                val activeBySched = if (input == null) emptyMap() else {
+                    ScheduleId.entries.associateWith { s -> OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, s) }
                 }
-                LiteHeadOptionDto(h.id, lbl, h.schedule.name, h.systemKey)
-            } ?: emptyList(),
+                input?.heads?.map { h ->
+                    val lbl = when (h.systemKey) {
+                        SystemHeadKeys.SCH5_UNION_MILK_SALES -> "Net receivable A – Union Account (${h.nameEn})"
+                        SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE -> "Net payable A – Milk Purchase (${h.nameEn})"
+                        else -> "${h.nameEn} / ${h.nameTa}"
+                    }
+                    val activeFor = activeBySched.entries.filter { (_, ids) -> h.id in ids }.map { it.key.name }
+                    LiteHeadOptionDto(h.id, lbl, h.schedule.name, h.systemKey, activeFor)
+                } ?: emptyList()
+            },
             dayBookEntries = input?.dayBookEntries?.map { d ->
                 val hLbl = headsById[d.headId]?.nameEn ?: d.headId
                 val tgt = d.customTargetSchedule?.let { " → ${it.name}" }.orEmpty()
@@ -535,6 +707,63 @@ class LiteServer(
                     note = ob.note,
                 )
             } ?: emptyList(),
+            unionPendingDue = f(input?.unionPendingDue),
+            rawUnionPendingDue = (input?.unionPendingDue ?: Money.ZERO).toBigDecimal().toPlainString(),
+            unionLines = input?.unionLines?.map { ul ->
+                val h = headsById[ul.headId]
+                val hLbl = h?.nameEn ?: ul.headId
+                LiteUnionLineDto(
+                    id = ul.id,
+                    section = ul.section.name,
+                    direction = ul.direction.name,
+                    category = ul.category.name,
+                    headId = ul.headId,
+                    label = "${ul.section.name} · ${ul.direction.name} · ${ul.category.name} · $hLbl",
+                    amount = f(ul.amount),
+                    rawAmount = ul.amount.toBigDecimal().toPlainString(),
+                )
+            } ?: emptyList(),
+            unionSummary = result?.unionReconciliation?.let { u ->
+                LiteUnionSummaryDto(
+                    lastA = f(u.netLastYearReceivableA),
+                    curB = f(u.netCurrentYearReceivableB),
+                    pendC = f(u.netPendingDueC),
+                    calcReceipt = f(u.calculatedUnionReceipt),
+                    bankReceipt = f(u.bankEnteredUnionReceipt),
+                    diff = f(u.receiptDifference),
+                )
+            },
+            fixedDeposits = input?.fixedDeposits?.map { fd ->
+                val h = headsById[fd.headId]
+                val hLbl = h?.nameEn?.let { " [$it]" }.orEmpty()
+                LiteFdDto(
+                    id = fd.id,
+                    headId = fd.headId,
+                    label = "${fd.bankName} · #${fd.fdNumber}$hLbl",
+                    bankName = fd.bankName,
+                    fdNumber = fd.fdNumber,
+                    ob = f(fd.ob),
+                    rawOb = fd.ob.toBigDecimal().toPlainString(),
+                )
+            } ?: emptyList(),
+            stockItems = input?.stockItems?.map { st ->
+                LiteStockDto(
+                    id = st.id,
+                    headId = st.headId,
+                    isOpening = st.isOpening,
+                    label = st.nameEn,
+                    qty = Money(st.quantityScaled).toBigDecimal().toPlainString(),
+                    rawQty = Money(st.quantityScaled).toBigDecimal().toPlainString(),
+                    rate = f(st.rate),
+                    rawRate = st.rate.toBigDecimal().toPlainString(),
+                    value = f(st.value),
+                )
+            } ?: emptyList(),
+            currentYearNotesBySchedule = if (input == null) emptyMap() else {
+                ScheduleId.entries.associate { s ->
+                    s.name to OpeningSubHeadCatalog.currentYearNotesForSchedule(input, s)
+                }.filterValues { it.isNotEmpty() }
+            },
         )
         val encoded = json.encodeToString(dto)
         stateCache = CachedStateKey(activeSocId, activeYearId, storage.mutationVersion) to encoded

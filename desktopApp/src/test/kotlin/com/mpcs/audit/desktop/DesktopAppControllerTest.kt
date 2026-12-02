@@ -150,7 +150,10 @@ class DesktopAppControllerTest {
 
         // 3. Opening Balance: Union Net receivable A, Milk Purchase Net payable A, and Other with Note
         val unionHead = heads.first { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }.id
+        val cattleFeedHead = heads.first { it.systemKey == SystemHeadKeys.SCH5_CATTLE_FEED }.id
         controller.saveOpeningBalance(OpeningKind.SCH5_DEBTOR_OB, unionHead, "55000", note = "Union OB")
+        controller.saveOpeningBalance(OpeningKind.SCH5_DEBTOR_OB, cattleFeedHead, "10000", note = "Feed OB")
+        controller.saveUnionPendingDue("12000")
         controller.saveOpeningBalance(OpeningKind.SCH4_CREDITOR_OB, milkCredHead, "42000", note = "Milk OB")
         controller.saveOpeningBalance(OpeningKind.SCH4_CREDITOR_OB, null, "3300", note = "Vendor X", isOtherSubHead = true)
         delay(80)
@@ -158,6 +161,41 @@ class DesktopAppControllerTest {
         assertEquals(Money.ofRupees(55_000), resAfterOb.unionReconciliation.netLastYearReceivableA)
         assertEquals(Money.ofRupees(45_300), resAfterOb.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).totalA)
         assertTrue(resAfterOb.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows.any { it.labelEn == "Vendor X" })
+
+        // Verify R&C and Balance Sheet single-head aggregation (no per-head Sch 1-5 sub-items)
+        assertEquals(1, resAfterOb.rcCharges.count { it.lineKey.startsWith("rc_chg_sch1") })
+        assertEquals(1, resAfterOb.rcCharges.count { it.lineKey.startsWith("rc_chg_sch2") })
+        assertEquals(1, resAfterOb.rcReceipts.count { it.lineKey.startsWith("rc_rec_sch3") })
+        assertEquals(1, resAfterOb.bsLiabilities.count { it.lineKey.startsWith(StatementLineKeys.BS_LIAB_CREDITOR_PREFIX) })
+        assertEquals(1, resAfterOb.bsAssets.count { it.lineKey.startsWith(StatementLineKeys.BS_ASSET_DEBTOR_PREFIX) })
+        assertEquals(
+            Money.ofRupees(22_000),
+            resAfterOb.bsAssets.single { it.lineKey == StatementLineKeys.BS_ASSET_SUNDRY_DEBTORS }.currentAmount,
+        )
+
+        // 4. Union Line Add, Edit in-place & Delete
+        val feedHead = heads.first { it.systemKey == SystemHeadKeys.SCH5_CATTLE_FEED }.id
+        controller.saveUnionLine(UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, feedHead, "2000")
+        delay(60)
+        val ulId = controller.state.value.auditInput!!.unionLines.single().id
+        controller.saveUnionLine(UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, feedHead, "3500", editingId = ulId)
+        delay(60)
+        assertEquals(1, controller.state.value.auditInput!!.unionLines.size)
+        assertEquals(Money.ofRupees(3_500), controller.state.value.auditInput!!.unionLines.single().amount)
+        controller.deleteUnionLine(ulId)
+        delay(60)
+        assertTrue(controller.state.value.auditInput!!.unionLines.isEmpty())
+
+        // 5. Opening Fixed Deposit (custom Sch 8 sub-heading) & Stock Edit / Delete
+        controller.saveFixedDeposit("", "SBI", "FD-88", "25000", "0", "0", customSubHeadNote = "Building Reserve FD")
+        delay(60)
+        val fdId = controller.state.value.auditInput!!.fixedDeposits.single().id
+        controller.saveFixedDeposit("", "SBI", "FD-88", "30000", "0", "0", editingId = fdId, customSubHeadNote = "Building Reserve FD")
+        delay(60)
+        assertEquals(Money.ofRupees(30_000), controller.state.value.auditInput!!.fixedDeposits.single().ob)
+        controller.deleteFixedDeposit(fdId)
+        delay(60)
+        assertTrue(controller.state.value.auditInput!!.fixedDeposits.isEmpty())
     }
 }
 

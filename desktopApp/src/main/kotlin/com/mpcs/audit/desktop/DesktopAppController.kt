@@ -504,23 +504,51 @@ class DesktopAppController(
         "Union pending due updated."
     }
 
+    fun saveUnionLine(
+        section: UnionSection,
+        direction: UnionDirection,
+        category: UnionLineCategory,
+        headId: String,
+        amountRaw: String,
+        editingId: String? = null,
+        splitNumerator: Int? = null,
+        splitDenominator: Int? = null,
+        memberHeadId: String? = null,
+        societyHeadId: String? = null,
+        customTargetSchedule: ScheduleId? = null,
+        customTargetHeadId: String? = null,
+        customTargetColumn: ScheduleColumn? = null,
+    ) = runYearAction { yearId ->
+        val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+        storage.saveUnionLine(
+            yearId,
+            UnionLine(
+                id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                yearId = yearId,
+                section = section,
+                direction = direction,
+                category = category,
+                headId = headId,
+                amount = money,
+                splitNumerator = splitNumerator,
+                splitDenominator = splitDenominator,
+                memberHeadId = memberHeadId,
+                societyHeadId = societyHeadId,
+                customTargetSchedule = customTargetSchedule,
+                customTargetHeadId = customTargetHeadId,
+                customTargetColumn = customTargetColumn,
+            ),
+        )
+        if (editingId != null) "Union line updated." else "Union line added."
+    }
+
     fun addUnionLine(section: UnionSection, direction: UnionDirection, category: UnionLineCategory, headId: String, amountRaw: String) =
-        runYearAction { yearId ->
-            val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
-            storage.saveUnionLine(
-                yearId,
-                UnionLine(
-                    id = UUID.randomUUID().toString(),
-                    yearId = yearId,
-                    section = section,
-                    direction = direction,
-                    category = category,
-                    headId = headId,
-                    amount = money,
-                ),
-            )
-            "Union line added."
-        }
+        saveUnionLine(section, direction, category, headId, amountRaw)
+
+    fun deleteUnionLine(lineId: String) = runYearAction {
+        storage.deleteUnionLine(lineId)
+        "Union line deleted."
+    }
 
     fun saveScheduleInput(schedule: ScheduleId, headId: String, column: ScheduleColumn, amountRaw: String) =
         runYearAction { yearId ->
@@ -558,45 +586,80 @@ class DesktopAppController(
         }
     }
 
-    fun saveStockItem(headId: String, nameEn: String, nameTa: String, qtyRaw: String, rateRaw: String, isOpening: Boolean) =
-        runYearAction { yearId ->
-            val rate = Money.parseOrNull(rateRaw) ?: error("Invalid rate: $rateRaw")
-            val qtyScaled = ((qtyRaw.trim().toDoubleOrNull() ?: error("Invalid qty")) * 100.0).toLong()
-            val value = Money((qtyScaled * rate.paise) / 100L)
-            storage.saveStockItem(
-                yearId,
-                StockItem(
-                    id = UUID.randomUUID().toString(),
-                    yearId = yearId,
-                    headId = headId,
-                    nameEn = nameEn.trim(),
-                    nameTa = nameTa.trim().ifBlank { nameEn.trim() },
-                    quantityScaled = qtyScaled,
-                    rate = rate,
-                    value = value,
-                    isOpening = isOpening,
-                ),
-            )
-            "Stock item saved."
-        }
+    fun saveStockItem(
+        headId: String,
+        nameEn: String,
+        nameTa: String,
+        qtyRaw: String,
+        rateRaw: String,
+        isOpening: Boolean,
+        editingId: String? = null,
+    ) = runYearAction { yearId ->
+        val rate = Money.parseOrNull(rateRaw) ?: error("Invalid rate: $rateRaw")
+        val qtyScaled = ((qtyRaw.trim().toDoubleOrNull() ?: error("Invalid qty")) * 100.0).toLong()
+        val value = Money((qtyScaled * rate.paise) / 100L)
+        storage.saveStockItem(
+            yearId,
+            StockItem(
+                id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                yearId = yearId,
+                headId = headId,
+                nameEn = nameEn.trim(),
+                nameTa = nameTa.trim().ifBlank { nameEn.trim() },
+                quantityScaled = qtyScaled,
+                rate = rate,
+                value = value,
+                isOpening = isOpening,
+            ),
+        )
+        if (editingId != null) "Stock item updated." else "Stock item saved."
+    }
 
-    fun saveFixedDeposit(headId: String, bankName: String, fdNumber: String, obRaw: String, placedRaw: String, maturedRaw: String) =
-        runYearAction { yearId ->
-            storage.saveFixedDeposit(
-                yearId,
-                FixedDeposit(
-                    id = UUID.randomUUID().toString(),
-                    yearId = yearId,
-                    headId = headId,
-                    bankName = bankName.trim(),
-                    fdNumber = fdNumber.trim(),
-                    ob = Money.parseOrNull(obRaw) ?: Money.ZERO,
-                    placed = Money.parseOrNull(placedRaw) ?: Money.ZERO,
-                    matured = Money.parseOrNull(maturedRaw) ?: Money.ZERO,
-                ),
-            )
-            "Fixed Deposit saved."
+    fun deleteStockItem(itemId: String) = runYearAction {
+        storage.deleteStockItem(itemId)
+        "Stock item deleted."
+    }
+
+    fun saveFixedDeposit(
+        headId: String,
+        bankName: String,
+        fdNumber: String,
+        obRaw: String,
+        placedRaw: String,
+        maturedRaw: String,
+        editingId: String? = null,
+        customSubHeadNote: String? = null,
+    ) = runYearAction { yearId ->
+        val societyId = _state.value.selectedSocietyId ?: error("No society selected")
+        val resolvedHeadId = if (!customSubHeadNote.isNullOrBlank()) {
+            resolveOrCreateOtherHead(societyId, ScheduleId.SCH_8_FIXED_DEPOSITS, customSubHeadNote).id
+        } else {
+            headId.ifBlank {
+                storage.getHeads(societyId).firstOrNull { it.systemKey == SystemHeadKeys.SCH8_FIXED_DEPOSIT }?.id
+                    ?: storage.getHeads(societyId).firstOrNull { it.schedule == ScheduleId.SCH_8_FIXED_DEPOSITS }?.id
+                    ?: error("No Schedule 8 Fixed Deposit head available")
+            }
         }
+        storage.saveFixedDeposit(
+            yearId,
+            FixedDeposit(
+                id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
+                yearId = yearId,
+                headId = resolvedHeadId,
+                bankName = bankName.trim(),
+                fdNumber = fdNumber.trim(),
+                ob = Money.parseOrNull(obRaw) ?: Money.ZERO,
+                placed = Money.parseOrNull(placedRaw) ?: Money.ZERO,
+                matured = Money.parseOrNull(maturedRaw) ?: Money.ZERO,
+            ),
+        )
+        if (editingId != null) "Fixed Deposit updated." else "Fixed Deposit saved."
+    }
+
+    fun deleteFixedDeposit(fdId: String) = runYearAction {
+        storage.deleteFixedDeposit(fdId)
+        "Fixed Deposit deleted."
+    }
 
     fun saveManualAdjustments(depRaw: String, provRaw: String, liabRaw: String) = runYearAction { yearId ->
         storage.saveManualAdjustments(

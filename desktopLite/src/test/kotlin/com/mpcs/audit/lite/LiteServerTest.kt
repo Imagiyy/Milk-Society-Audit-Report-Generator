@@ -77,6 +77,29 @@ class LiteServerTest {
         assertTrue(bkBody.contains("\"dayBookCount\":4") && bkBody.contains("\"bankCount\":1"))
         assertTrue(bkBody.contains("VendorLite"))
         assertTrue(bkBody.contains("sch1n") && bkBody.contains("sch2n") && bkBody.contains("sch3n"))
+        assertTrue(html.contains("tab-un") && html.contains("fdList"))
+
+        // Current-year notes and Union / FD / Stock edit + delete endpoints
+        assertTrue(bkBody.contains("\"currentYearNotesBySchedule\"") && bkBody.contains("sch1n"))
+        assertEquals(200, post("/api/union/pending", "amount=1200").first)
+        val (uAddCode, uAddBody) = post("/api/union", "section=CURRENT_YEAR&direction=DEDUCTION&category=DED_PURCHASE_CATTLE_FEED&amount=500")
+        assertEquals(200, uAddCode)
+        val uId = Regex("\"unionLines\":\\[\\{\"id\":\"([^\"]+)\"").find(uAddBody)!!.groupValues[1]
+        val (uEditCode, uEditBody) = post("/api/union", "id=$uId&section=CURRENT_YEAR&direction=DEDUCTION&category=DED_PURCHASE_CATTLE_FEED&amount=750")
+        assertEquals(200, uEditCode)
+        assertTrue(uEditBody.contains("\"rawAmount\":\"750.00\""))
+        assertEquals(1, Regex("\"section\":\"CURRENT_YEAR\",\"direction\":\"DEDUCTION\",\"category\":\"DED_PURCHASE_CATTLE_FEED\"").findAll(uEditBody).count())
+        val (uDelCode, uDelBody) = post("/api/union/delete", "id=$uId")
+        assertEquals(200, uDelCode)
+        assertTrue(uDelBody.contains("\"unionLines\":[]"))
+
+        val (fdAddCode, fdAddBody) = post("/api/fd", "headId=__OTHER__&otherNote=SpecialFD&bankName=SBI&fdNumber=FD77&ob=15000")
+        assertEquals(200, fdAddCode)
+        assertTrue(fdAddBody.contains("SpecialFD"))
+        val fdId = Regex("\"fixedDeposits\":\\[\\{\"id\":\"([^\"]+)\"").find(fdAddBody)!!.groupValues[1]
+        val (fdDelCode, fdDelBody) = post("/api/fd/delete", "id=$fdId")
+        assertEquals(200, fdDelCode)
+        assertTrue(fdDelBody.contains("\"fixedDeposits\":[]"))
 
         // Security assertions:
         // 1. Mutating GET is rejected with 405 Method Not Allowed
