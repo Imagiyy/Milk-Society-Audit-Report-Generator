@@ -61,6 +61,9 @@ class LiteServerTest {
 
         assertEquals(200, post("/api/year", "label=2024-25").first)
         assertEquals(200, post("/api/opening", "kind=CASH_OB&amount=1000").first)
+        val (upObCode, upObBody) = post("/api/opening", "kind=CASH_OB&amount=1500&note=upd")
+        assertEquals(200, upObCode)
+        assertEquals(1, Regex("\"kind\":\"CASH_OB\"").findAll(upObBody).count(), "Saving CASH_OB twice without id must update instead of duplicating")
         assertEquals(200, post("/api/opening", "kind=SCH5_DEBTOR_OB&amount=12000").first)
         assertEquals(200, post("/api/opening", "kind=SCH4_CREDITOR_OB&subHead=__OTHER__&note=VendorLite&amount=800").first)
         assertEquals(200, post("/api/daybook", "part=RECEIPT&category=R1B_DIRECT_INCOME_MISC&amount=500&note=fee").first)

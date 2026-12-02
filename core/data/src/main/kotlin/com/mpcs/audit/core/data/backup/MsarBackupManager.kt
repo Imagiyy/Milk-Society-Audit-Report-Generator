@@ -262,8 +262,8 @@ class MsarBackupManager @Inject constructor(
                 updatedAtEpochMs = now,
             ).also { soc ->
                 societyDao.insert(soc.toEntity())
-                headDao.insertAllIgnore(SystemHeadSeeds.createForSociety(soc.id).map { it.toEntity() })
             }
+            headDao.insertAllIgnore(SystemHeadSeeds.createForSociety(targetSociety.id).map { it.toEntity() })
 
             // Map imported head IDs -> target society head IDs (by systemKey or matchKey)
             val existingHeads = headDao.getForSociety(targetSociety.id).map { it.toDomain() }

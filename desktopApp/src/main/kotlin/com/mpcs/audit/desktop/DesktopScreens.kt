@@ -205,7 +205,7 @@ fun DesktopMainShell(
                         }
                         Column {
                             Text("MPCS Audit", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Desktop v1.2.0", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
+                            Text("Desktop v1.4.1", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 

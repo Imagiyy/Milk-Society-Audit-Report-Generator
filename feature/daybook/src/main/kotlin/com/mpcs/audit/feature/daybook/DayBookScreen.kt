@@ -736,7 +736,7 @@ private fun categoryLabel(cat: DayBookCategory): String = when (cat) {
     DayBookCategory.R1B_DIRECT_INCOME_MISC -> stringResource(R.string.glossary_sch_3_title)
     DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED -> stringResource(R.string.glossary_sch_5_title)
     DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED -> stringResource(R.string.glossary_sch_4_title)
-    DayBookCategory.R1_OTHER -> stringResource(R.string.glossary_lbl_others_add_manually)
+    DayBookCategory.R1_OTHER -> "${stringResource(R.string.glossary_lbl_others_add_manually)} (R1_OTHER)"
     DayBookCategory.P2A_TRADE_EXPENSE -> stringResource(R.string.glossary_sch_1_title)
     DayBookCategory.P2B_EC_EXPENSE -> stringResource(R.string.glossary_sch_2_title)
     DayBookCategory.P2C_SUNDRY_DEBTOR_PAID -> stringResource(R.string.glossary_sch_5_title)
@@ -745,5 +745,5 @@ private fun categoryLabel(cat: DayBookCategory): String = when (cat) {
     DayBookCategory.P2G_SHARE_CAPITAL_RETURNED -> stringResource(R.string.glossary_head_share_capital)
     DayBookCategory.P2I_FUNDS_UTILISED -> stringResource(R.string.glossary_sch_7_title)
     DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> stringResource(R.string.glossary_line_fixed_assets_purchased)
-    DayBookCategory.P2_OTHER -> stringResource(R.string.glossary_lbl_others_add_manually)
+    DayBookCategory.P2_OTHER -> "${stringResource(R.string.glossary_lbl_others_add_manually)} (P2_OTHER)"
 }

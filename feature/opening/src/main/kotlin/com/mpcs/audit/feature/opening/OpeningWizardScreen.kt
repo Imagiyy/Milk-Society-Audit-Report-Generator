@@ -389,7 +389,7 @@ private fun ScalarAndStockOpeningTab(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = stringResource(R.string.opening_union_net_receivable_a),
+                            text = "${stringResource(R.string.opening_union_net_receivable_a)} · ${stringResource(R.string.glossary_sch_5_title)}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
@@ -439,7 +439,7 @@ private fun ScalarAndStockOpeningTab(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = stringResource(R.string.opening_milk_net_payable_a),
+                            text = "${stringResource(R.string.opening_milk_net_payable_a)} · ${stringResource(R.string.glossary_sch_4_title)}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,

@@ -330,7 +330,12 @@ class LiteServer(
                             ?: storage.getHeads(socId).firstOrNull { it.schedule == sched }?.id
                             ?: error("Sub-heading required for ${kind.name}")
                     }
-                    val id = editId ?: UUID.randomUUID().toString()
+                    val existingMatchId = if (editId == null) {
+                        storage.getAuditInput(yrId)?.openingBalances
+                            ?.firstOrNull { it.kind == kind && it.headId == resolvedHeadId }
+                            ?.id
+                    } else null
+                    val id = editId ?: existingMatchId ?: UUID.randomUUID().toString()
                     storage.saveOpeningBalance(
                         yrId,
                         OpeningBalance(id, yrId, kind, resolvedHeadId, amt, note),
