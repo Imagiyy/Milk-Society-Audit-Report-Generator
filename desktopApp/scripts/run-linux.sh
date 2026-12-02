@@ -5,4 +5,4 @@ if ! command -v java >/dev/null 2>&1; then
   echo "Java 17+ is required. Install OpenJDK 17+ and retry."
   exit 1
 fi
-exec java -jar "$DIR/milk-audit-desktop-1.4.1.jar" "$@"
+exec java -jar "$DIR/milk-audit-desktop-1.4.2.jar" "$@"

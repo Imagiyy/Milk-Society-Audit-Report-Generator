@@ -19,8 +19,8 @@ jobs:
           .\gradlew.bat :desktopApp:createDistributable :desktopLite:fatJar
           if ($LASTEXITCODE -ne 0) { throw "Gradle build failed" }
           New-Item -ItemType Directory -Force -Path lite-in, lite-img | Out-Null
-          Copy-Item desktopLite\build\libs\milk-audit-lite-1.4.1.jar lite-in\
-          jpackage --type app-image --name "MilkAuditLite" --app-version "1.4.1" --vendor "MPCS Audit" --input lite-in --main-jar milk-audit-lite-1.4.1.jar --main-class com.mpcs.audit.lite.LiteMainKt --add-modules java.base,java.desktop,java.logging,java.naming,java.sql,java.xml,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets --dest lite-img
+          Copy-Item desktopLite\build\libs\milk-audit-lite-1.4.2.jar lite-in\
+          jpackage --type app-image --name "MilkAuditLite" --app-version "1.4.2" --vendor "MPCS Audit" --input lite-in --main-jar milk-audit-lite-1.4.2.jar --main-class com.mpcs.audit.lite.LiteMainKt --add-modules java.base,java.desktop,java.logging,java.naming,java.sql,java.xml,jdk.httpserver,jdk.crypto.ec,jdk.unsupported,jdk.charsets --dest lite-img
           if ($LASTEXITCODE -ne 0) { throw "jpackage failed for MilkAuditLite" }
 
       - name: Compile interactive Setup .exe installers with Inno Setup (per-user + auto-launch)
