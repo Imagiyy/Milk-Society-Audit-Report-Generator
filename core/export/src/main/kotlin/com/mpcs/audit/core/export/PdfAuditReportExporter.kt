@@ -322,27 +322,31 @@ object PdfAuditReportExporter {
             pageW: Int = PORTRAIT_W,
             pageH: Int = PORTRAIT_H,
             fontSize: Float = 8.5f,
+            headerFontSize: Float = fontSize,
         ) {
-            val headerH = helper.measureRowHeight(headerCells, colWidths, alignments, fontSize, bold = true, vPad = 6f)
-            val headerElem = DrawElement.TableHeaderRow(headerCells, colWidths, alignments, fontSize, headerH)
+            val headerH = helper.measureRowHeight(headerCells, colWidths, alignments, headerFontSize, bold = true, vPad = 8f)
+            val headerElem = DrawElement.TableHeaderRow(headerCells, colWidths, alignments, headerFontSize, headerH)
+            val firstRowH = rows.firstOrNull()?.let { (cells, isTotal) ->
+                helper.measureRowHeight(cells, colWidths, alignments, fontSize, bold = isTotal, vPad = 6f)
+            } ?: 0f
 
             if (subTitle != null) {
                 val contentW = pageW - MARGIN * 2f
                 val subLayout = helper.buildLayout(subTitle, contentW, 10.5f, bold = true, color = DARK_BLUE_HEADER_HEX, alignment = Layout.Alignment.ALIGN_NORMAL)
                 val headElem = DrawElement.SectionHeading(subTitle, maxOf(22f, subLayout.height.toFloat() + 8f))
-                val p = ensureSpace(headElem.h + headerH + 22f, pageW, pageH, sectionTitle)
+                val p = ensureSpace(headElem.h + headerH + firstRowH, pageW, pageH, sectionTitle)
                 p.elements.add(headElem)
                 yCursor += headElem.h
                 p.elements.add(headerElem)
                 yCursor += headerH
             } else {
-                val p = ensureSpace(headerH + 22f, pageW, pageH, sectionTitle)
+                val p = ensureSpace(headerH + firstRowH, pageW, pageH, sectionTitle)
                 p.elements.add(headerElem)
                 yCursor += headerH
             }
 
             rows.forEachIndexed { idx, (cells, isTotal) ->
-                val rowH = helper.measureRowHeight(cells, colWidths, alignments, fontSize, bold = isTotal)
+                val rowH = helper.measureRowHeight(cells, colWidths, alignments, fontSize, bold = isTotal, vPad = 6f)
                 val p = ensureSpace(rowH, pageW, pageH, sectionTitle, repeatHeader = headerElem)
                 val bg = when {
                     isTotal -> TOTAL_BG
@@ -494,14 +498,14 @@ object PdfAuditReportExporter {
             if (includeBanner) addBannerToCurrentPage()
             val landW = LANDSCAPE_W - MARGIN * 2f
             val schCols = listOf(
-                landW * 0.045f,
-                landW * 0.065f,
-                landW * 0.290f,
-                landW * 0.120f,
-                landW * 0.120f,
-                landW * 0.120f,
-                landW * 0.120f,
-                landW * 0.120f,
+                landW * 0.038f,
+                landW * 0.055f,
+                landW * 0.282f,
+                landW * 0.125f,
+                landW * 0.125f,
+                landW * 0.125f,
+                landW * 0.125f,
+                landW * 0.125f,
             )
             val schAlign = listOf(
                 Layout.Alignment.ALIGN_OPPOSITE,
@@ -592,6 +596,7 @@ object PdfAuditReportExporter {
                     pageW = LANDSCAPE_W,
                     pageH = LANDSCAPE_H,
                     fontSize = 8f,
+                    headerFontSize = 7.4f,
                 )
             }
         }
@@ -698,7 +703,10 @@ object PdfAuditReportExporter {
                     elem.cells.forEachIndexed { idx, txt ->
                         val w = elem.colWidths[idx]
                         val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), elem.fontSize, bold = true, color = Color.WHITE, alignment = elem.alignments[idx])
+                        canvas.save()
+                        canvas.clipRect(x + 1f, y + 0.5f, x + w - 1f, y + elem.h - 0.5f)
                         drawTextInCanvas(canvas, layout, x + 4f, y + ((elem.h - layout.height) / 2f).coerceAtLeast(2f))
+                        canvas.restore()
                         x += w
                     }
                     captured.add(elem.cells.joinToString(" | "))
@@ -716,7 +724,10 @@ object PdfAuditReportExporter {
                             canvas.drawLine(x, y, x, y + elem.h, borderPaint)
                         }
                         val layout = helper.buildLayout(txt, (w - 8f).coerceAtLeast(10f), elem.fontSize, bold = elem.bold, color = TEXT_PRIMARY, alignment = elem.alignments[idx])
-                        drawTextInCanvas(canvas, layout, x + 4f, y + 4f)
+                        canvas.save()
+                        canvas.clipRect(x + 1f, y + 0.5f, x + w - 1f, y + elem.h - 0.5f)
+                        drawTextInCanvas(canvas, layout, x + 4f, y + ((elem.h - layout.height) / 2f).coerceAtLeast(2f))
+                        canvas.restore()
                         x += w
                     }
                     captured.add(elem.cells.joinToString(" | "))
@@ -729,17 +740,38 @@ object PdfAuditReportExporter {
             }
         }
 
-        // Diagonal DRAFT Watermark across every page when checks fail
+        // Diagonal DRAFT Watermark clipped inside page body bounds so it never collides with header/footer
         if (doc.mode == ExportMode.DRAFT) {
+            val bodyTop = MARGIN + page.headerBarHeight + 2f
+            val bodyBottom = page.height - MARGIN - page.footerHeight - 2f
+            val bodyW = (page.width - MARGIN * 2f).coerceAtLeast(100f)
+            val bodyH = (bodyBottom - bodyTop).coerceAtLeast(100f)
+            val midX = page.width / 2f
+            val midY = (bodyTop + bodyBottom) / 2f
+            val parts = doc.draftWatermarkText.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }
+            val wmLines = if (parts.size >= 2) listOf(parts[0], parts.drop(1).joinToString(" / ")) else listOf(doc.draftWatermarkText)
+            val maxWmWidth = bodyW * 0.88f
             val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = fonts.bold
-                textSize = 32f
                 color = WATERMARK_COLOR
                 textAlign = Paint.Align.CENTER
+                textSize = 28f
             }
+            while (wmPaint.textSize > 14f && wmLines.maxOf { wmPaint.measureText(it) } > maxWmWidth) {
+                wmPaint.textSize -= 2f
+            }
+            val lineGap = wmPaint.textSize * 1.25f
             canvas.save()
-            canvas.rotate(-35f, page.width / 2f, page.height / 2f)
-            canvas.drawText(doc.draftWatermarkText, page.width / 2f, page.height / 2f, wmPaint)
+            canvas.clipRect(MARGIN, bodyTop, page.width - MARGIN, bodyBottom)
+            canvas.rotate(-28f, midX, midY)
+            if (wmLines.size == 1) {
+                canvas.drawText(wmLines[0], midX, midY + wmPaint.textSize * 0.35f, wmPaint)
+            } else {
+                val startY = midY - ((wmLines.size - 1) * lineGap) / 2f + wmPaint.textSize * 0.3f
+                wmLines.forEachIndexed { idx, line ->
+                    canvas.drawText(line, midX, startY + idx * lineGap, wmPaint)
+                }
+            }
             canvas.restore()
             captured.add("WATERMARK: ${doc.draftWatermarkText}")
         }

@@ -103,21 +103,54 @@ class DesktopExportTest {
             nameEn = "Tiruppur District Primary Milk Producers Co-operative Society Ltd No. 9999\nBranch Perundurai",
             nameTa = "திருப்பூர் மாவட்ட தொடக்க பால் உற்பத்தியாளர் கூட்டுறவு சங்கம் எண் 9999\nகிளை பெருந்துறை",
         )
+        val longHeadId = "custom-long-exp-1"
+        val longHead = com.mpcs.audit.core.model.domain.Head(
+            id = longHeadId,
+            societyId = bundle.input.society.id,
+            nameEn = "Long_Custom_Expense_Account_WithoutSpaces_For_Schedule_Test",
+            nameTa = "நீண்ட தனிப்பயன் செலவுத் தலைப்பு அட்டவணை சோதனை",
+            schedule = com.mpcs.audit.core.model.domain.ScheduleId.SCH_1_TRADING_EXPENSES,
+            kind = com.mpcs.audit.core.model.domain.HeadKind.EXPENSE,
+            isSystem = false,
+            sortOrder = 999,
+            matchKey = "long_custom_exp",
+        )
+        val extraDayBook = com.mpcs.audit.core.model.domain.DayBookEntry(
+            id = "db-stress-long",
+            yearId = bundle.input.year.id,
+            part = com.mpcs.audit.core.model.domain.DayBookPart.PAYMENT,
+            category = com.mpcs.audit.core.model.domain.DayBookCategory.P2_OTHER,
+            headId = longHeadId,
+            customTargetSchedule = com.mpcs.audit.core.model.domain.ScheduleId.SCH_1_TRADING_EXPENSES,
+            customTargetColumn = com.mpcs.audit.core.model.domain.ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+            amount = com.mpcs.audit.core.model.types.Money.ofRupees(1_23_45_678),
+            note = "SuperLongUnspacedNoteTokenWithoutBreaks_ForColumnWrappingCheck_2025",
+        )
         val stressedObs = bundle.input.openingBalances.map { ob ->
             if (ob.kind == com.mpcs.audit.core.model.domain.OpeningKind.CASH_OB) {
                 ob.copy(amount = com.mpcs.audit.core.model.types.Money.ofRupees(12_34_56_789))
             } else ob
         }
-        val stressedInput = bundle.input.copy(society = longSoc, openingBalances = stressedObs)
+        val stressedInput = bundle.input.copy(
+            society = longSoc,
+            heads = bundle.input.heads + longHead,
+            dayBookEntries = bundle.input.dayBookEntries + extraDayBook,
+            openingBalances = stressedObs,
+        )
         val result = AuditEngine.compute(stressedInput)
         val req = ReportExportRequest(
             input = stressedInput,
             result = result,
             reportLanguage = AppLanguage.BILINGUAL,
+            settings = com.mpcs.audit.core.model.domain.AppSettings(
+                currencyStyle = com.mpcs.audit.core.model.format.CurrencyStyle.TEXT,
+                negativeStyle = com.mpcs.audit.core.model.format.NegativeStyle.BRACKETS,
+            ),
             allowDraftWhenFailingChecks = true,
             scope = ExportScope.FullBundle,
         )
         val pdfFile = File.createTempFile("desktop_stress_", ".pdf")
+        val bsFile = File.createTempFile("desktop_stress_bs_", ".pdf")
         val overflowWarnings = mutableListOf<String>()
         try {
             val doc = com.mpcs.audit.core.export.AuditReportDocumentBuilder.build(req)
@@ -135,8 +168,29 @@ class DesktopExportTest {
             }
             assertTrue(overflowWarnings.isEmpty(), "Expected zero FOP overflow warnings under stress, got: $overflowWarnings")
             assertTrue(pdfFile.length() > 10_000)
+
+            val bsDoc = com.mpcs.audit.core.export.AuditReportDocumentBuilder.build(req.copy(scope = ExportScope.BalanceSheet))
+            DesktopPdfReportExporter.exportPdf(bsDoc, bsFile) { userAgent ->
+                userAgent.eventBroadcaster.addEventListener(
+                    EventListener { event: Event ->
+                        val msg = EventFormatter.format(event)
+                        if (msg.contains("overflow", ignoreCase = true) ||
+                            msg.contains("exceed the available area", ignoreCase = true)
+                        ) {
+                            overflowWarnings += msg
+                        }
+                    },
+                )
+            }
+            assertTrue(overflowWarnings.isEmpty(), "Expected zero FOP overflow warnings for single-scope BS, got: $overflowWarnings")
+            PDDocument.load(bsFile).use { bsPdf ->
+                val bsText = PDFTextStripper().getText(bsPdf)
+                assertTrue(bsText.contains("DRAFT"), "Single-scope draft PDF must render inline DRAFT status banner")
+                assertTrue(bsText.contains("TPD-9999"), "Single-scope draft PDF must render society code")
+            }
         } finally {
             pdfFile.delete()
+            bsFile.delete()
         }
     }
 }

@@ -12,6 +12,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.text.BreakIterator
+import java.util.Locale
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
@@ -96,10 +98,65 @@ object DesktopPdfReportExporter {
         }
     }
 
-    private fun softWrapHints(raw: String): String =
-        raw.replace("_", "_\u200B")
-            .replace("/", "/\u200B")
-            .replace("–", "–\u200B")
+    private fun softWrapHints(raw: String): String {
+        val out = StringBuilder(raw.length + 16)
+        raw.split('\n').forEachIndexed { lineIdx, line ->
+            if (lineIdx > 0) out.append('\n')
+            var i = 0
+            while (i < line.length) {
+                if (line[i].isWhitespace()) {
+                    out.append(line[i])
+                    i++
+                    continue
+                }
+                var j = i
+                while (j < line.length && !line[j].isWhitespace()) j++
+                val token = line.substring(i, j)
+                // Insert zero-width spaces after breakable punctuation while keeping short
+                // slash abbreviations (O/B, C/B, b/d, c/d) and negative signs (-500) intact.
+                val punctuated = buildString(token.length + 4) {
+                    for (k in token.indices) {
+                        val c = token[k]
+                        append(c)
+                        val next = token.getOrNull(k + 1)
+                        val shouldHint = when (c) {
+                            '_', '–', ',', ':', ';' -> next != null
+                            '/' -> token.length > 3 && next != null
+                            '-' -> next != null && next.isLetter()
+                            else -> false
+                        }
+                        if (shouldHint) append('\u200B')
+                    }
+                }
+                // Split ultra-long unspaced runs at Unicode grapheme cluster boundaries so Tamil
+                // vowel signs / virama ligatures never break across lines.
+                punctuated.split('\u200B').forEachIndexed { segIdx, seg ->
+                    if (segIdx > 0) out.append('\u200B')
+                    if (seg.length <= 16) {
+                        out.append(seg)
+                    } else {
+                        val bi = BreakIterator.getCharacterInstance(Locale.forLanguageTag("ta-IN"))
+                        bi.setText(seg)
+                        var start = bi.first()
+                        var end = bi.next()
+                        var clusters = 0
+                        while (end != BreakIterator.DONE) {
+                            out.append(seg, start, end)
+                            clusters++
+                            if (clusters >= 14 && end < seg.length) {
+                                out.append('\u200B')
+                                clusters = 0
+                            }
+                            start = end
+                            end = bi.next()
+                        }
+                    }
+                }
+                i = j
+            }
+        }
+        return out.toString()
+    }
 
     private fun foBlocks(raw: String, wrap: Boolean = true, extraAttrs: String = ""): String {
         val lines = raw.split('\n')
@@ -168,19 +225,47 @@ object DesktopPdfReportExporter {
     private fun buildXslFoDocument(doc: AuditReportDocument): String {
         val ff = fontFamilyFor(doc.language)
         val cleanSocietyName = doc.societyName.replace("\n", " · ")
-        val bannerLine = escapeXml("${doc.societyCode} – $cleanSocietyName (${doc.yearLabel})")
-        val bannerSub = escapeXml("${doc.periodLabel} · ${doc.bannerText.replace("\n", " / ")} · ${doc.yearStatusLabel}")
+        val bannerLine = escapeXml(softWrapHints("${doc.societyCode} – $cleanSocietyName (${doc.yearLabel})"))
+        val statusBadge = if (doc.mode == ExportMode.DRAFT) "DRAFT" else "FINAL"
+        val bannerSub = escapeXml("${doc.periodLabel} · ${doc.yearStatusLabel} · [$statusBadge]")
+
+        val statusBannerBlock = run {
+            val isDraft = doc.mode == ExportMode.DRAFT
+            val bg = if (isDraft) "#FEE2E2" else "#DCFCE7"
+            val fg = if (isDraft) "#B91C1C" else "#15803D"
+            val border = if (isDraft) "#FCA5A5" else "#86EFAC"
+            val cleanBanner = doc.bannerText.replace("\n", " / ")
+            """
+            <fo:block background-color="$bg" color="$fg" border="0.6pt solid $border" padding="1.6mm 2.4mm"
+              margin-bottom="2.5mm" font-size="8pt" font-weight="bold" wrap-option="wrap" line-height="1.25">
+              ${escapeXml(softWrapHints(cleanBanner))}
+            </fo:block>
+            """.trimIndent()
+        }
 
         fun watermarkSvg(leftMm: Int, topMm: Int, widthMm: Int, heightMm: Int): String {
             if (doc.mode != ExportMode.DRAFT) return ""
-            val wm = escapeXml(doc.draftWatermarkText.ifBlank { "DRAFT" })
+            val rawWm = doc.draftWatermarkText.ifBlank { "DRAFT" }
+            val parts = rawWm.split(" / ").map { it.trim() }.filter { it.isNotEmpty() }
+            val textXml = if (parts.size >= 2) {
+                val p1 = escapeXml(parts[0])
+                val p2 = escapeXml(parts.drop(1).joinToString(" / "))
+                """
+                <text x="0" y="-12" text-anchor="middle" font-family="$ff" font-size="40" font-weight="bold" fill="#C62828" fill-opacity="0.14">$p1</text>
+                <text x="0" y="38" text-anchor="middle" font-family="$ff" font-size="38" font-weight="bold" fill="#C62828" fill-opacity="0.14">$p2</text>
+                """.trimIndent()
+            } else {
+                val wm = escapeXml(rawWm)
+                val fs = if (rawWm.length > 20) 44 else 72
+                """<text x="0" y="18" text-anchor="middle" font-family="$ff" font-size="$fs" font-weight="bold" fill="#C62828" fill-opacity="0.14">$wm</text>"""
+            }
             return """
             <fo:block-container position="fixed" top="${topMm}mm" left="${leftMm}mm" width="${widthMm}mm" height="${heightMm}mm">
               <fo:block text-align="center">
                 <fo:instream-foreign-object content-width="${widthMm - 2}mm" content-height="${heightMm - 2}mm">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 300">
                     <g transform="translate(350 150) rotate(-28)">
-                      <text x="0" y="20" text-anchor="middle" font-family="sans-serif" font-size="78" font-weight="bold" fill="#C62828" fill-opacity="0.14">$wm</text>
+                      $textXml
                     </g>
                   </svg>
                 </fo:instream-foreign-object>
@@ -190,11 +275,12 @@ object DesktopPdfReportExporter {
         }
 
         val portraitBody = when (doc.scope) {
-            ExportScope.FullBundle -> renderChecksSection(doc, ff) + renderUnionSection(doc, ff)
-            ExportScope.UnionSheet -> renderUnionSection(doc, ff)
+            ExportScope.FullBundle -> statusBannerBlock + renderChecksSection(doc, ff) + renderUnionSection(doc, ff)
+            ExportScope.UnionSheet -> statusBannerBlock + renderUnionSection(doc, ff)
             else -> ""
         }
 
+        val landscapePrefix = if (portraitBody.isBlank()) statusBannerBlock else ""
         val landscapeBody = when (doc.scope) {
             ExportScope.FullBundle -> buildString {
                 append(renderComparativeSection(doc, doc.rcStatement, ff))
@@ -205,14 +291,14 @@ object DesktopPdfReportExporter {
                     append(renderScheduleSection(doc, sch, ff, breakBefore = true))
                 }
             }
-            ExportScope.ReceiptsAndCharges -> renderComparativeSection(doc, doc.rcStatement, ff)
-            ExportScope.TradingAccount -> renderComparativeSection(doc, doc.tradingStatement, ff)
-            ExportScope.ProfitAndLoss -> renderComparativeSection(doc, doc.plStatement, ff)
-            ExportScope.BalanceSheet -> renderComparativeSection(doc, doc.balanceSheet, ff)
+            ExportScope.ReceiptsAndCharges -> landscapePrefix + renderComparativeSection(doc, doc.rcStatement, ff)
+            ExportScope.TradingAccount -> landscapePrefix + renderComparativeSection(doc, doc.tradingStatement, ff)
+            ExportScope.ProfitAndLoss -> landscapePrefix + renderComparativeSection(doc, doc.plStatement, ff)
+            ExportScope.BalanceSheet -> landscapePrefix + renderComparativeSection(doc, doc.balanceSheet, ff)
             ExportScope.UnionSheet -> ""
             is ExportScope.Schedule -> {
                 val target = doc.schedules.firstOrNull { it.scheduleId == doc.scope.scheduleId }
-                if (target != null) renderScheduleSection(doc, target, ff) else ""
+                if (target != null) landscapePrefix + renderScheduleSection(doc, target, ff) else ""
             }
         }
 
@@ -228,10 +314,12 @@ object DesktopPdfReportExporter {
           <fo:page-sequence master-reference="$masterName">
             <fo:static-content flow-name="xsl-region-before" font-family="$ff">
               $watermarkXml
-              <fo:block background-color="#0D3B66" color="#FFFFFF" padding="2mm 3mm" wrap-option="wrap">
-                <fo:block font-size="9pt" font-weight="bold" line-height="1.2">$bannerLine</fo:block>
-                <fo:block font-size="7.2pt" color="#DCE8F5" space-before="0.6mm" line-height="1.2">$bannerSub</fo:block>
-              </fo:block>
+              <fo:block-container max-height="24mm" overflow="hidden">
+                <fo:block background-color="#0D3B66" color="#FFFFFF" padding="2mm 3mm" wrap-option="wrap">
+                  <fo:block font-size="8.6pt" font-weight="bold" line-height="1.18">$bannerLine</fo:block>
+                  <fo:block font-size="7.2pt" color="#DCE8F5" space-before="0.6mm" line-height="1.18">$bannerSub</fo:block>
+                </fo:block>
+              </fo:block-container>
             </fo:static-content>
 
             <fo:static-content flow-name="xsl-region-after" font-family="$ff">
@@ -254,7 +342,7 @@ object DesktopPdfReportExporter {
                         masterName = "a4-portrait",
                         bodyXml = portraitBody,
                         isLastSequence = !hasLandscape,
-                        watermarkXml = watermarkSvg(12, 105, 186, 82),
+                        watermarkXml = watermarkSvg(20, 102, 170, 78),
                     ),
                 )
             }
@@ -264,28 +352,28 @@ object DesktopPdfReportExporter {
                         masterName = "a4-landscape",
                         bodyXml = landscapeBody,
                         isLastSequence = true,
-                        watermarkXml = watermarkSvg(35, 65, 227, 80),
+                        watermarkXml = watermarkSvg(40, 66, 217, 74),
                     ),
                 )
             }
         }
 
-        // Strict non-overlapping region extents: header sits at 10..30mm, body starts at 33mm;
-        // footer sits in bottom 10..19mm, body ends at 22mm from bottom margin.
+        // Strict non-overlapping region extents: header sits inside top 25mm (clipped at 24mm),
+        // body starts at 28mm leaving >=3mm clearance; footer sits in bottom 9mm.
         return """
             <?xml version="1.0" encoding="UTF-8"?>
             <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format" font-family="$ff" font-size="8pt">
               <fo:layout-master-set>
                 <fo:simple-page-master master-name="a4-portrait" page-width="210mm" page-height="297mm"
                   margin-top="10mm" margin-bottom="10mm" margin-left="11mm" margin-right="11mm">
-                  <fo:region-body margin-top="23mm" margin-bottom="12mm"/>
-                  <fo:region-before extent="20mm"/>
+                  <fo:region-body margin-top="28mm" margin-bottom="12mm"/>
+                  <fo:region-before extent="25mm"/>
                   <fo:region-after extent="9mm"/>
                 </fo:simple-page-master>
                 <fo:simple-page-master master-name="a4-landscape" page-width="297mm" page-height="210mm"
                   margin-top="10mm" margin-bottom="10mm" margin-left="11mm" margin-right="11mm">
-                  <fo:region-body margin-top="23mm" margin-bottom="12mm"/>
-                  <fo:region-before extent="20mm"/>
+                  <fo:region-body margin-top="28mm" margin-bottom="12mm"/>
+                  <fo:region-before extent="25mm"/>
                   <fo:region-after extent="9mm"/>
                 </fo:simple-page-master>
               </fo:layout-master-set>
@@ -323,11 +411,11 @@ object DesktopPdfReportExporter {
         }
         return sectionTitle("Audit Validation Checks / தணிக்கை சரிபார்ப்பு", ff) + """
             <fo:table table-layout="fixed" width="188mm" border-collapse="collapse" space-after="4mm" font-size="8pt">
-              <fo:table-column column-width="30mm"/>
+              <fo:table-column column-width="27mm"/>
               <fo:table-column column-width="44mm"/>
               <fo:table-column column-width="18mm"/>
-              <fo:table-column column-width="28mm"/>
-              <fo:table-column column-width="68mm"/>
+              <fo:table-column column-width="33mm"/>
+              <fo:table-column column-width="66mm"/>
               <fo:table-header>
                 <fo:table-row background-color="#0D3B66" color="#FFFFFF" font-weight="bold">
                   <fo:table-cell padding="1.5mm"><fo:block>ID</fo:block></fo:table-cell>
@@ -449,8 +537,8 @@ object DesktopPdfReportExporter {
         }
         val highlight = if (stmt.highlightLabel != null && stmt.highlightAmount != null) {
             """
-            <fo:block background-color="#E8F5E9" border="0.5pt solid #2E7D32" padding="1.5mm 2mm" margin-bottom="2mm" font-weight="bold" font-size="8.5pt" color="#1B5E20">
-              ${escapeXml(stmt.highlightLabel)}: ${escapeXml(doc.fmt(stmt.highlightAmount))}
+            <fo:block background-color="#E8F5E9" border="0.5pt solid #2E7D32" padding="1.5mm 2mm" margin-bottom="2mm" font-weight="bold" font-size="8.5pt" color="#1B5E20" wrap-option="wrap">
+              ${escapeXml(softWrapHints(stmt.highlightLabel))}: ${escapeXml(doc.fmt(stmt.highlightAmount))}
             </fo:block>
             """.trimIndent()
         } else ""
@@ -507,30 +595,30 @@ object DesktopPdfReportExporter {
         val sch6Extras = if (sch.scheduleId == ScheduleId.SCH_6_NET_PROFIT_SHARE) {
             """
             <fo:table-row keep-together.within-page="always">
-              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" number-columns-spanned="7"><fo:block>Retained Heads Transferred (-> Schedule 7)</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.sch6RetainedTransferred))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.1mm 1.2mm" border="0.3pt solid #CFD8DC" number-columns-spanned="7"><fo:block wrap-option="wrap">Retained Heads Transferred (-> Schedule 7)</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.1mm 1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.sch6RetainedTransferred))}</fo:block></fo:table-cell>
             </fo:table-row>
             <fo:table-row background-color="#E3F2FD" font-weight="bold" keep-together.within-page="always">
-              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" number-columns-spanned="7"><fo:block>Reconciled Net (A + B - C)</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.sch6ReconciledNet))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.1mm 1.2mm" border="0.4pt solid #0D3B66" number-columns-spanned="7"><fo:block wrap-option="wrap">Reconciled Net (A + B - C)</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.1mm 1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.sch6ReconciledNet))}</fo:block></fo:table-cell>
             </fo:table-row>
             """.trimIndent()
         } else ""
         val totalRow = """
             <fo:table-row background-color="#E3F2FD" font-weight="bold" keep-together.within-page="always">
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" number-columns-spanned="3"><fo:block>Total</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalA))}</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalB))}</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalAPlusB))}</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalC))}</fo:block></fo:table-cell>
-              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalClosingOrTotal))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" number-columns-spanned="3"><fo:block>Total</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalA))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalB))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalAPlusB))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalC))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(sch.totalClosingOrTotal))}</fo:block></fo:table-cell>
             </fo:table-row>
         """.trimIndent() + sch6Extras
         return sectionTitle(sch.title, ff, breakBefore = breakBefore) + """
             <fo:table table-layout="fixed" width="275mm" border-collapse="collapse" space-after="3mm" font-size="7.6pt">
-              <fo:table-column column-width="11mm"/>
-              <fo:table-column column-width="18mm"/>
-              <fo:table-column column-width="81mm"/>
+              <fo:table-column column-width="10mm"/>
+              <fo:table-column column-width="16mm"/>
+              <fo:table-column column-width="84mm"/>
               <fo:table-column column-width="33mm"/>
               <fo:table-column column-width="33mm"/>
               <fo:table-column column-width="33mm"/>

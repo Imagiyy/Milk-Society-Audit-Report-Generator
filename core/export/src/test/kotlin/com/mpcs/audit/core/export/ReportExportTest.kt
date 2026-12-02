@@ -509,6 +509,65 @@ class ReportExportTest {
     }
 
     @Test
+    fun `stressed bilingual Android PDF with long society custom unspaced head and crore TEXT figures exports cleanly`() {
+        val base = buildValidSocietyInput()
+        val longHeadId = "custom-long-exp-android"
+        val longHead = com.mpcs.audit.core.model.domain.Head(
+            id = longHeadId,
+            societyId = base.society.id,
+            nameEn = "Long_Custom_Expense_Account_WithoutSpaces_For_Schedule_Test",
+            nameTa = "நீண்ட தனிப்பயன் செலவுத் தலைப்பு அட்டவணை சோதனை",
+            schedule = ScheduleId.SCH_1_TRADING_EXPENSES,
+            kind = com.mpcs.audit.core.model.domain.HeadKind.EXPENSE,
+            isSystem = false,
+            sortOrder = 999,
+            matchKey = "long_custom_exp_android",
+        )
+        val stressed = base.copy(
+            society = base.society.copy(
+                code = "TPD-9999",
+                nameEn = "Tiruppur District Primary Milk Producers Co-operative Society Ltd No. 9999\nBranch Perundurai",
+                nameTa = "திருப்பூர் மாவட்ட தொடக்க பால் உற்பத்தியாளர் கூட்டுறவு சங்கம் எண் 9999\nகிளை பெருந்துறை",
+            ),
+            heads = base.heads + longHead,
+            openingBalances = base.openingBalances.map { ob ->
+                if (ob.kind == OpeningKind.CASH_OB) ob.copy(amount = Money.ofRupees(12_34_56_789)) else ob
+            },
+            dayBookEntries = base.dayBookEntries + DayBookEntry(
+                id = "db-stress-android",
+                yearId = base.year.id,
+                part = DayBookPart.PAYMENT,
+                category = DayBookCategory.P2_OTHER,
+                headId = longHeadId,
+                customTargetSchedule = ScheduleId.SCH_1_TRADING_EXPENSES,
+                customTargetColumn = ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                amount = Money.ofRupees(1_23_45_678),
+            ),
+        )
+        val result = AuditEngine.compute(stressed)
+        val outFile = File(tempDir.root, "stressed_android.pdf")
+        val exported = PdfAuditReportExporter.export(
+            context = context,
+            request = ReportExportRequest(
+                input = stressed,
+                result = result,
+                reportLanguage = AppLanguage.BILINGUAL,
+                settings = com.mpcs.audit.core.model.domain.AppSettings(
+                    currencyStyle = com.mpcs.audit.core.model.format.CurrencyStyle.TEXT,
+                    negativeStyle = com.mpcs.audit.core.model.format.NegativeStyle.BRACKETS,
+                ),
+                allowDraftWhenFailingChecks = true,
+                scope = ExportScope.FullBundle,
+            ),
+            outputFile = outFile,
+        )
+        assertTrue(exported.pageCount >= 10)
+        assertTrue(exported.pdfPages.all { it.hasWatermark })
+        assertTrue(exported.pdfPages.flatMap { it.lines }.any { it.contains("Long_Custom_Expense_Account") })
+        assertTrue(exported.pdfPages.flatMap { it.lines }.any { it.contains("Rs. 12,34,56,789.00") })
+    }
+
+    @Test
     fun `report cache storage deletes files older than 24h on cleanup and keeps fresh files`() {
         val reportsDir = ReportCacheStorage.reportsDir(context)
         reportsDir.listFiles()?.forEach { it.delete() }
