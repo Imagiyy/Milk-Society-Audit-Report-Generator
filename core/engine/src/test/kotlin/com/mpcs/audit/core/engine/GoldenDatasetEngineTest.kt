@@ -71,23 +71,23 @@ class GoldenDatasetEngineTest {
         assertEquals(Money.ofRupees(1_500), sch3.totalC)
         assertEquals(Money.ofRupees(15_000), sch3.totalClosingOrTotal)
 
-        // Schedule 4 – Sundry Creditors
+        // Schedule 4 – Sundry Creditors (includes Union deduction rows: LastYear A, CurYear B, Paid C = A+B-Due, Closing Due)
         val sch4 = result.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS)
-        assertEquals(Money.ofRupees(92_000), sch4.totalA)
-        assertEquals(Money.ofRupees(16_80_200), sch4.totalB)
-        assertEquals(Money.ofRupees(17_72_200), sch4.totalAPlusB)
-        assertEquals(Money.ofRupees(16_64_500), sch4.totalC)
-        assertEquals(Money.ofRupees(1_07_700), sch4.totalClosingOrTotal)
+        assertEquals(Money.ofRupees(1_02_000), sch4.totalA)
+        assertEquals(Money.ofRupees(18_51_200), sch4.totalB)
+        assertEquals(Money.ofRupees(19_53_200), sch4.totalAPlusB)
+        assertEquals(Money.ofRupees(18_34_500), sch4.totalC)
+        assertEquals(Money.ofRupees(1_18_700), sch4.totalClosingOrTotal)
         assertEquals("Milk purchase payable", sch4.rows.first().labelEn)
         assertEquals(Money.ofRupees(94_000), sch4.rows.first().closingOrTotal)
 
-        // Schedule 5 – Sundry Debtors
+        // Schedule 5 – Sundry Debtors (Union deductions post ONLY Current Year to Col B)
         val sch5 = result.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS)
         assertEquals(Money.ofRupees(1_15_000), sch5.totalA)
-        assertEquals(Money.ofRupees(17_60_400), sch5.totalB)
-        assertEquals(Money.ofRupees(18_75_400), sch5.totalAPlusB)
+        assertEquals(Money.ofRupees(17_61_400), sch5.totalB)
+        assertEquals(Money.ofRupees(18_76_400), sch5.totalAPlusB)
         assertEquals(Money.ofRupees(17_33_400), sch5.totalC)
-        assertEquals(Money.ofRupees(1_42_000), sch5.totalClosingOrTotal)
+        assertEquals(Money.ofRupees(1_43_000), sch5.totalClosingOrTotal)
         assertEquals("Union milk sales", sch5.rows.first().labelEn)
         assertEquals(Money.ofRupees(15_65_400), sch5.rows.first().colC)
         assertEquals(Money.ofRupees(1_10_000), sch5.rows.first().closingOrTotal)
@@ -120,10 +120,10 @@ class GoldenDatasetEngineTest {
         assertEquals(Money.ofRupees(20_53_100), result.dayBookPaymentsTotal)
         assertEquals(Money.ofRupees(6_600), result.dayBookCashCb)
 
-        assertEquals(Money.ofRupees(1_80_000), result.bankOb)
+        assertEquals(Money.ofRupees(1_90_000), result.bankOb)
         assertEquals(Money.ofRupees(16_35_600), result.bankDebitsTotal)
         assertEquals(Money.ofRupees(15_64_400), result.bankCreditsTotal)
-        assertEquals(Money.ofRupees(1_08_800), result.bankCb)
+        assertEquals(Money.ofRupees(1_18_800), result.bankCb)
 
         // Union Reconciliation
         val union = result.unionReconciliation
@@ -138,11 +138,11 @@ class GoldenDatasetEngineTest {
         assertEquals(Money.ofRupees(15_65_400), union.grossUnionDueCleared)
 
         // R&C Statement
-        assertEquals(Money.ofRupees(72_07_900), result.rcReceiptsTotal)
-        assertEquals(Money.ofRupees(72_07_900), result.rcChargesTotal)
+        assertEquals(Money.ofRupees(73_79_900), result.rcReceiptsTotal)
+        assertEquals(Money.ofRupees(73_79_900), result.rcChargesTotal)
 
         // Trading Account
-        assertEquals(Money.ofRupees(19_49_200), result.tradingTotal)
+        assertEquals(Money.ofRupees(19_50_200), result.tradingTotal)
         assertEquals(Money.ofRupees(1_31_600), result.grossProfit)
         assertEquals(Money.ZERO, result.grossLoss)
 
@@ -152,8 +152,8 @@ class GoldenDatasetEngineTest {
         assertEquals(Money.ZERO, result.netLoss)
 
         // Balance Sheet (including separate Undivided Profit earlier & Net Profit of the year lines)
-        assertEquals(Money.ofRupees(7_14_900), result.bsLiabilitiesTotal)
-        assertEquals(Money.ofRupees(7_14_900), result.bsAssetsTotal)
+        assertEquals(Money.ofRupees(7_25_900), result.bsLiabilitiesTotal)
+        assertEquals(Money.ofRupees(7_25_900), result.bsAssetsTotal)
         val earlierProfitLine = result.bsLiabilities.first { it.lineKey == StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER }
         val currentProfitLine = result.bsLiabilities.first { it.lineKey == StatementLineKeys.BS_LIAB_NET_PROFIT_YEAR }
         assertEquals(Money.ofRupees(40_000), earlierProfitLine.currentAmount)
@@ -184,8 +184,8 @@ class GoldenDatasetEngineTest {
         assertEquals(Money.ofRupees(3_600), res.dayBookCashCb) // 6,600 - 3,000
         assertEquals(Money.ofRupees(1_15_000), res.schedules.getValue(ScheduleId.SCH_2_EC_EXPENSES).totalA)
         assertEquals(Money.ofRupees(17_500), res.netProfit) // 20,500 - 3,000
-        assertEquals(Money.ofRupees(7_11_900), res.bsAssetsTotal)
-        assertEquals(Money.ofRupees(7_11_900), res.bsLiabilitiesTotal)
+        assertEquals(Money.ofRupees(7_22_900), res.bsAssetsTotal)
+        assertEquals(Money.ofRupees(7_22_900), res.bsLiabilitiesTotal)
         assertEquals(res.rcReceiptsTotal, res.rcChargesTotal)
         assertFalse(res.checkReport.hasBlockingFailures)
     }
@@ -372,8 +372,8 @@ class GoldenDatasetEngineTest {
 
         val goldenResult = AuditEngine.compute(base)
         val reviewMd = AuditMarkdownExporter.exportReadableTables(base, goldenResult, Tpd728GoldenDataset.STATUS_BANNER)
-        assertTrue(reviewMd.contains("72,07,900.00"))
-        assertTrue(reviewMd.contains("7,14,900.00"))
+        assertTrue(reviewMd.contains("73,79,900.00"))
+        assertTrue(reviewMd.contains("7,25,900.00"))
         val outFile = if (java.io.File("../../settings.gradle.kts").exists()) {
             java.io.File("../../GOLDEN_TPD728_REVIEW.md")
         } else {

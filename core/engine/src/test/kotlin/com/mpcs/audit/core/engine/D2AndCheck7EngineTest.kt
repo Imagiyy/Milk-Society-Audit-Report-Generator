@@ -42,7 +42,24 @@ class D2AndCheck7EngineTest {
         // Expected shift in calculated Union cash:
         // -D_ly(1234.57) - D_cy(10000.03) + D_pd(234.57) + A_cy(1500.25) - A_pd(500.25) = -10,000.03
         val newUnionReceipt = Money.ofRupees(14_30_400) - Money(10_000_03L)
+        val extraLy = Money(1_234_57L)
         val input = base.copy(
+            openingBalances = base.openingBalances.map {
+                if (it.id == "ob-bank") it.copy(amount = it.amount + extraLy) else it
+            },
+            priorYearStatements = base.priorYearStatements.map {
+                if (it.id == "p-a-bank") it.copy(amount = it.amount + extraLy) else it
+            } + com.mpcs.audit.core.model.domain.PriorYearStatementLine(
+                id = "p-l-kalaignar-ly",
+                yearId = base.year.id,
+                statementType = PriorStatementType.BS_LIABILITIES,
+                headId = h(SystemHeadKeys.SCH5_KALAIGNAR_FUND),
+                lineKey = StatementLineKeys.BS_LIAB_CREDITOR_PREFIX + h(SystemHeadKeys.SCH5_KALAIGNAR_FUND),
+                labelEn = "Kalaignar fund",
+                labelTa = "கலைஞர் நிதி",
+                sortOrder = 99,
+                amount = extraLy,
+            ),
             unionLines = base.unionLines + extraUnionLines,
             bankEntries = base.bankEntries.map {
                 if (it.id == "bk-c-uni") it.copy(amount = newUnionReceipt) else it

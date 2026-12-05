@@ -308,7 +308,7 @@ class ReportExportTest {
             assertTrue(workbookXml.contains("R_and_C"))
             assertTrue(workbookXml.contains("Trading_PL"))
             assertTrue(workbookXml.contains("Balance_Sheet"))
-            assertTrue(workbookXml.contains("Schedules_1_8"))
+            assertTrue(workbookXml.contains("Schedules_1_9"))
             assertTrue(workbookXml.contains("_xlnm.Print_Titles"))
 
             val stylesXml = zip.getInputStream(zip.getEntry("xl/styles.xml")).bufferedReader().readText()
@@ -604,5 +604,61 @@ class ReportExportTest {
         assertEquals(1, deletedCount)
         assertFalse(oldFile.exists())
         assertTrue(edgeFile.exists())
+    }
+
+    @Test
+    fun `Schedule 9 Non-Statutory Reserves exports to PDF and XLSX with single BS liability and PL postings`() {
+        val sample = buildValidSocietyInput()
+        val socId = sample.society.id
+        val yearId = sample.year.id
+        fun h(key: String) = SystemHeadSeeds.deterministicHeadId(socId, key)
+        val updated = sample.copy(
+            scheduleInputs = listOf(
+                ScheduleInput(
+                    id = "s9-b",
+                    yearId = yearId,
+                    schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                    headId = h(SystemHeadKeys.SCH9_EQUIP_DEPRECIATION),
+                    column = ScheduleColumn.COL_9B_RESERVATION_MADE,
+                    amount = Money.ofRupees(5_000),
+                ),
+                ScheduleInput(
+                    id = "s9-c",
+                    yearId = yearId,
+                    schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                    headId = h(SystemHeadKeys.SCH9_EQUIP_DEPRECIATION),
+                    column = ScheduleColumn.COL_9C_RESERVATION_RELEASED,
+                    amount = Money.ofRupees(1_500),
+                ),
+            ),
+        )
+        val result = AuditEngine.compute(updated)
+
+        val sch9Pdf = PdfAuditReportExporter.export(
+            context = context,
+            request = ReportExportRequest(
+                input = updated,
+                result = result,
+                reportLanguage = AppLanguage.BILINGUAL,
+                allowDraftWhenFailingChecks = true,
+                scope = ExportScope.Schedule(ScheduleId.SCH_9_NON_STATUTORY_RESERVES),
+            ),
+            outputFile = File(tempDir.root, "sch9.pdf"),
+        )
+        val pdfText = sch9Pdf.pdfPages.flatMap { it.lines }.joinToString("\n")
+        assertTrue(pdfText.contains("Schedule 9"))
+        assertTrue(pdfText.contains("தளவாடங்களின் மீதான தேய்மான ஒதுக்கீடு"))
+
+        val xlsxFile = File(tempDir.root, "sch9_bundle.xlsx")
+        XlsxAuditReportWriter.export(
+            ReportExportRequest(updated, result, AppLanguage.BILINGUAL, allowDraftWhenFailingChecks = true, scope = ExportScope.FullBundle),
+            xlsxFile,
+        )
+        ZipFile(xlsxFile).use { zip ->
+            val schXml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet6.xml")).bufferedReader().readText()
+            assertTrue(schXml.contains("Schedule 9"))
+            val bsXml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet5.xml")).bufferedReader().readText()
+            assertTrue(bsXml.contains("Non-Statutory Reserves"))
+        }
     }
 }

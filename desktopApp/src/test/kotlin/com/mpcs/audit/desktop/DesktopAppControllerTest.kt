@@ -196,6 +196,20 @@ class DesktopAppControllerTest {
         controller.deleteFixedDeposit(fdId)
         delay(60)
         assertTrue(controller.state.value.auditInput!!.fixedDeposits.isEmpty())
+
+        // 6. Schedule 9 – Non-Statutory Reserves + Prior BS Non-Statutory total
+        val sch9Equip = heads.first { it.systemKey == SystemHeadKeys.SCH9_EQUIP_DEPRECIATION }.id
+        controller.saveSchedule9Row(sch9Equip, "10000", "4000", "1500")
+        controller.savePriorBsNonStatutoryReserves("10000")
+        delay(80)
+        val resAfterS9 = controller.state.value.auditResult!!
+        val sch9 = resAfterS9.schedules.getValue(ScheduleId.SCH_9_NON_STATUTORY_RESERVES)
+        assertEquals(Money.ofRupees(12_500), sch9.totalClosingOrTotal)
+        assertEquals(Money.ofRupees(4_000), resAfterS9.plExpenditure.single { it.lineKey == "pl_non_stat_res_made" }.currentAmount)
+        assertEquals(Money.ofRupees(1_500), resAfterS9.plIncome.single { it.lineKey == "pl_non_stat_res_released" }.currentAmount)
+        val bsNsr = resAfterS9.bsLiabilities.single { it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES }
+        assertEquals(Money.ofRupees(12_500), bsNsr.currentAmount)
+        assertEquals(Money.ofRupees(10_000), bsNsr.priorAmount)
     }
 }
 

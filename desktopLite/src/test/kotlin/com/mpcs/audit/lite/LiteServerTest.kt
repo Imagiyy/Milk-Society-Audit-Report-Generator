@@ -101,6 +101,14 @@ class LiteServerTest {
         assertEquals(200, fdDelCode)
         assertTrue(fdDelBody.contains("\"fixedDeposits\":[]"))
 
+        // Schedule 9 Non-Statutory Reserves & Prior BS total endpoints
+        val (s9Code, s9Body) = post("/api/schedule9", "headId=__OTHER__&otherName=ManualRes&obA=5000&madeB=2000&releasedC=500")
+        assertEquals(200, s9Code)
+        assertTrue(html.contains("tab-s9") && s9Body.contains("ManualRes") && s9Body.contains("\"rawMadeB\":\"2000.00\""))
+        val (nsrCode, nsrBody) = post("/api/prior/nsr", "amount=5000")
+        assertEquals(200, nsrCode)
+        assertTrue(nsrBody.contains("\"rawPriorNonStatRes\":\"5000.00\""))
+
         // Security assertions:
         // 1. Mutating GET is rejected with 405 Method Not Allowed
         val getPost = (URI("http://127.0.0.1:${server.port}/api/daybook").toURL().openConnection() as HttpURLConnection).apply {

@@ -121,9 +121,10 @@ class PropertyAccountingTest {
             val scOb = randPaise(80_000)
             val resOb = randPaise(1_00_000)
             val credOb = randPaise(40_000)
+            val dLy = randPaise(5_000, allowZero = true)
             val sch2Ob = if (forceZeroProfitYear) Money.ofRupees(1_000) else randPaise(10_000)
             val totalObAssets = cashOb + bankOb + fd1Ob + fd2Ob + unionOb + faOb + stock1Ob + stock2Ob
-            val fixedLiab = scOb + resOb + credOb + sch2Ob
+            val fixedLiab = scOb + resOb + credOb + sch2Ob + dLy
             val (upOb, accLossOb) = if (totalObAssets >= fixedLiab) {
                 (totalObAssets - fixedLiab) to Money.ZERO
             } else {
@@ -156,7 +157,6 @@ class PropertyAccountingTest {
             val extraMilkSaleAmt = if (forceZeroProfitYear) Money.ZERO else randPaise(10_000, allowZero = true)
             val unionPending = randPaise(60_000, allowZero = true)
 
-            val dLy = randPaise(5_000, allowZero = true)
             val aLy = randPaise(2_000, allowZero = true)
             val dCyFeed = randPaise(30_000)
             val dCyAnna = if (forceZeroProfitYear) Money.ofRupees(110) else randPaise(10_000)

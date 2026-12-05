@@ -140,13 +140,16 @@ class Phase5DataFlowTest {
         useCases.saveMilkSale(
             MilkSale("ms-union", yearId, MilkSaleType.UNION_COW, h(SystemHeadKeys.MILK_SALE_UNION_COW), litres = Litres(4_500_00L), amount = Money.ofRupees(2_00_000)),
         )
-        // Union: O/B 10,000 + Sales 2,00,000 - Feed 12,000 - Pending 15,000 = 1,83,000
+        // Union: O/B 10,000 + Sales 2,00,000 - Feed 12,000 - (Pending 15,000 - PendingFeed 1,000) = 1,84,000
         useCases.saveUnionPendingDue(yearId, Money.ofRupees(15_000))
         useCases.saveUnionLine(
             UnionLine("ul-feed", yearId, UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, h(SystemHeadKeys.SCH5_CATTLE_FEED), Money.ofRupees(12_000)),
         )
+        useCases.saveUnionLine(
+            UnionLine("ul-feed-pend", yearId, UnionSection.PENDING, UnionDirection.DEDUCTION, UnionLineCategory.DED_PURCHASE_CATTLE_FEED, h(SystemHeadKeys.SCH5_CATTLE_FEED), Money.ofRupees(1_000)),
+        )
         useCases.saveBankEntry(
-            BankEntry("bk-uni", yearId, BankSide.CREDIT, BankCategory.C_UNION_BILL_PAYMENT, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), amount = Money.ofRupees(1_83_000)),
+            BankEntry("bk-uni", yearId, BankSide.CREDIT, BankCategory.C_UNION_BILL_PAYMENT, h(SystemHeadKeys.SCH5_UNION_MILK_SALES), amount = Money.ofRupees(1_84_000)),
         )
         useCases.saveBankEntry(
             BankEntry("bk-int", yearId, BankSide.CREDIT, BankCategory.C_MISC_INCOME, h(SystemHeadKeys.SCH3_BANK_INTEREST), amount = Money.ofRupees(4_000)),
@@ -162,6 +165,7 @@ class Phase5DataFlowTest {
             DayBookEntry("db-milkpay", yearId, DayBookPart.PAYMENT, DayBookCategory.P2D_SUNDRY_CREDITOR_PAID, h(SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE), amount = Money.ofRupees(1_70_000)),
         )
         useCases.saveScheduleDueColB(yearId, ScheduleId.SCH_2_EC_EXPENSES, h(SystemHeadKeys.SCH2_SALARY), Money.ofRupees(1_500))
+        useCases.saveSchedule9Values(yearId, h(SystemHeadKeys.SCH9_EQUIP_DEPRECIATION), Money.ZERO, Money.ofRupees(2_500), Money.ofRupees(500))
         useCases.saveSchedule6Row(
             Schedule6Row("s6-res", yearId, h(SystemHeadKeys.SCH6_RESERVE_FUND), Sch6EntryMode.PERCENT, BasisPoints(2500L).value, Sch6HeadType.RETAINED),
         )
@@ -217,7 +221,7 @@ class Phase5DataFlowTest {
         val chk7 = n1Result.checkReport.items.first { it.checkId == CheckIds.CHK_7_OPENING_AGREE }
         assertEquals(chk7.messageEn, CheckStatus.PASS, chk7.status)
 
-        // Once N+1 records Bank receipt of last year's pending Union bill (₹15,000), Check #5 and Check #6 (BS balance) also pass!
+        // Once N+1 records Bank receipt of last year's net pending Union bill (15,000 - 1,000 Feed deduction = ₹14,000), Check #5 and Check #6 (BS balance) also pass!
         useCases.saveBankEntry(
             BankEntry(
                 id = "bk-n1-last-yr-union",
@@ -225,7 +229,7 @@ class Phase5DataFlowTest {
                 side = BankSide.CREDIT,
                 category = BankCategory.C_UNION_BILL_PAYMENT,
                 headId = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH5_UNION_MILK_SALES),
-                amount = Money.ofRupees(15_000),
+                amount = Money.ofRupees(14_000),
             ),
         )
         val n1Settled = AuditEngine.compute(repository.loadAuditInput(closeRes.targetYear.id))
@@ -233,6 +237,8 @@ class Phase5DataFlowTest {
         val chk6 = n1Settled.checkReport.items.first { it.checkId == CheckIds.CHK_6_BS_BALANCE }
         assertEquals(chk5.messageEn, CheckStatus.PASS, chk5.status)
         assertEquals(chk6.messageEn, CheckStatus.PASS, chk6.status)
+        assertEquals(Money.ofRupees(2_000), n1Input.openingBalances.first { it.kind == OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB }.amount)
+        assertEquals(Money.ofRupees(1_000), n1Input.unionLines.single { it.section == UnionSection.LAST_YEAR }.amount)
         assertEquals(nResult.dayBookCashCb, n1Input.openingBalances.first { it.kind == OpeningKind.CASH_OB }.amount)
         assertEquals(nResult.bankCb, n1Input.openingBalances.first { it.kind == OpeningKind.BANK_OB }.amount)
         assertEquals(Money.ofRupees(95_000), n1Input.fixedDeposits.single().ob)
@@ -480,8 +486,8 @@ class Phase5DataFlowTest {
         assertEquals(AuditYearStatus.CLOSED, close1.closedYear.status)
         assertEquals(AuditYearStatus.DRAFT, y2.status)
 
-        // Carry pending Union due into y2 so Check #5 balances before closing y2
-        useCases.saveUnionPendingDue(y2.id, Money.ofRupees(15_000))
+        // Carry net pending Union due (15,000 - 1,000 LY Feed deduction = 14,000) into y2 so Check #5 & Check #6 balance before closing y2
+        useCases.saveUnionPendingDue(y2.id, Money.ofRupees(14_000))
         val close2 = useCases.closeYearAndCarryForward(y2.id)
         assertEquals(AuditYearStatus.CLOSED, close2.closedYear.status)
 
@@ -658,11 +664,12 @@ class Phase5DataFlowTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            4,
+            5,
             true,
             AuditDatabase.MIGRATION_1_2,
             AuditDatabase.MIGRATION_2_3,
             AuditDatabase.MIGRATION_3_4,
+            AuditDatabase.MIGRATION_4_5,
         ).close()
 
         val migratedDb = Room.databaseBuilder(context, AuditDatabase::class.java, dbName)
@@ -670,6 +677,7 @@ class Phase5DataFlowTest {
                 AuditDatabase.MIGRATION_1_2,
                 AuditDatabase.MIGRATION_2_3,
                 AuditDatabase.MIGRATION_3_4,
+                AuditDatabase.MIGRATION_4_5,
             )
             .allowMainThreadQueries()
             .build()
@@ -697,9 +705,10 @@ class Phase5DataFlowTest {
             assertEquals(prevYearId, activeYear.carriedForwardFromYearId)
             assertEquals(Money(500_000L), activeYear.sch6BaseOverride)
 
-            // 4. Heads (system + custom)
+            // 4. Heads (system + custom, including Schedule 9 seeded by MIGRATION_4_5)
             val allHeads = migratedDb.headDao().getForSociety(socId)
             assertEquals(sysHeads.size + 1, allHeads.size)
+            assertTrue(allHeads.any { it.systemKey == SystemHeadKeys.SCH9_EQUIP_DEPRECIATION })
             assertEquals("கால்நடை மருத்துவ உதவி", allHeads.first { it.id == customHeadId }.nameTa)
 
             // 5. Head mapping aliases
