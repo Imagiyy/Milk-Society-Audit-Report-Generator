@@ -34,6 +34,7 @@ internal object StatementBuilder {
         val sch6 = schedules.getValue(ScheduleId.SCH_6_NET_PROFIT_SHARE)
         val sch7 = schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS)
         val sch8 = schedules.getValue(ScheduleId.SCH_8_FIXED_DEPOSITS)
+        val sch9 = schedules.getValue(ScheduleId.SCH_9_NON_STATUTORY_RESERVES)
 
         fun openingTotal(kind: OpeningKind): Money =
             input.openingBalances
@@ -388,9 +389,11 @@ internal object StatementBuilder {
         val miscIncomeTotal = sch3.totalClosingOrTotal
         val depreciation = input.manualAdjustments.depreciation
         val otherProvisions = input.manualAdjustments.otherProvisions
+        val nonStatResMade = sch9.totalB
+        val nonStatResReleased = sch9.totalC
 
-        val plExpBeforeProfit = ecExpensesTotal + depreciation + otherProvisions + grossLoss
-        val plIncBeforeLoss = grossProfit + miscIncomeTotal
+        val plExpBeforeProfit = ecExpensesTotal + depreciation + otherProvisions + nonStatResMade + grossLoss
+        val plIncBeforeLoss = grossProfit + miscIncomeTotal + nonStatResReleased
         val netProfit = if (plIncBeforeLoss >= plExpBeforeProfit) plIncBeforeLoss - plExpBeforeProfit else Money.ZERO
         val netLoss = if (plExpBeforeProfit > plIncBeforeLoss) plExpBeforeProfit - plIncBeforeLoss else Money.ZERO
 
@@ -408,6 +411,10 @@ internal object StatementBuilder {
             if (!otherProvisions.isZero || !priorOthProv.isZero) {
                 add(StatementLineResult("pl_other_provisions", gEn("line_other_provisions"), gTa("line_other_provisions"), otherProvisions, priorOthProv))
             }
+            val priorNsrMade = priorPlExp["pl_non_stat_res_made"] ?: Money.ZERO
+            if (!nonStatResMade.isZero || !priorNsrMade.isZero) {
+                add(StatementLineResult("pl_non_stat_res_made", gEn("line_non_stat_res_made"), gTa("line_non_stat_res_made"), nonStatResMade, priorNsrMade))
+            }
             val priorNpExp = priorPlExp["pl_net_profit"] ?: Money.ZERO
             if (netProfit.isPositive || priorNpExp.isPositive) {
                 add(StatementLineResult("pl_net_profit", gEn("line_net_profit_cd"), gTa("line_net_profit_cd"), netProfit, priorNpExp))
@@ -419,6 +426,10 @@ internal object StatementBuilder {
                 add(StatementLineResult("pl_gross_profit_bd", gEn("line_gross_profit_bd"), gTa("line_gross_profit_bd"), grossProfit, priorGpBd))
             }
             add(StatementLineResult("pl_misc_income", gEn("sec_misc_income"), gTa("sec_misc_income"), miscIncomeTotal, priorPlInc["pl_misc_income"] ?: Money.ZERO, tracePostingLineIds = sch3.rows.flatMap { it.tracePostingLineIds }))
+            val priorNsrRel = priorPlInc["pl_non_stat_res_released"] ?: Money.ZERO
+            if (!nonStatResReleased.isZero || !priorNsrRel.isZero) {
+                add(StatementLineResult("pl_non_stat_res_released", gEn("line_non_stat_res_released"), gTa("line_non_stat_res_released"), nonStatResReleased, priorNsrRel))
+            }
             val priorNlInc = priorPlInc["pl_net_loss"] ?: Money.ZERO
             if (netLoss.isPositive || priorNlInc.isPositive) {
                 add(StatementLineResult("pl_net_loss", gEn("line_net_loss_cd"), gTa("line_net_loss_cd"), netLoss, priorNlInc))
@@ -466,6 +477,18 @@ internal object StatementBuilder {
             val priorProv = priorBsLiab[StatementLineKeys.BS_LIAB_PROVISIONS] ?: Money.ZERO
             if (!provisionsTotal.isZero || !priorProv.isZero) {
                 add(StatementLineResult(StatementLineKeys.BS_LIAB_PROVISIONS, gEn("line_provisions"), gTa("line_provisions"), provisionsTotal, priorProv))
+            }
+            val priorNonStatRes = priorBsLiab[StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES] ?: Money.ZERO
+            if (!sch9.totalClosingOrTotal.isZero || !priorNonStatRes.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES,
+                        gEn("line_non_statutory_reserves"),
+                        gTa("line_non_statutory_reserves"),
+                        sch9.totalClosingOrTotal,
+                        priorNonStatRes,
+                    ),
+                )
             }
             val priorUpE = priorBsLiab[StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER] ?: Money.ZERO
             if (!undividedProfitEarlier.isZero || !priorUpE.isZero) {

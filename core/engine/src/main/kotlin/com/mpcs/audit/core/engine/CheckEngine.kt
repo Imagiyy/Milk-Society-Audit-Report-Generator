@@ -347,14 +347,19 @@ internal object CheckEngine {
         val scOb = openSum(OpeningKind.SHARE_CAPITAL_OB)
         val resOb = openSum(OpeningKind.SCH7_RESERVE_OB)
         val sch6PayOb = openSum(OpeningKind.SCH6_PAYABLE_OB)
-        val creditorsOb = openSum(OpeningKind.SCH4_CREDITOR_OB)
+        val unionLyCreditors = PostingRuleTable.resolveUnionSectionSch4AmountsByHead(
+            input,
+            com.mpcs.audit.core.model.domain.UnionSection.LAST_YEAR,
+        ).values.fold(Money.ZERO) { a, m -> a + m }
+        val creditorsOb = openSum(OpeningKind.SCH4_CREDITOR_OB) + unionLyCreditors
         val outExpOb = openSum(OpeningKind.SCH1_LAST_YEAR_DUE_C) + openSum(OpeningKind.SCH2_LAST_YEAR_DUE_C)
         val provOb = openSum(OpeningKind.PROVISIONS_OB)
+        val nonStatResOb = openSum(OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB)
         val otherLiabOb = openSum(OpeningKind.OTHER_LIABILITIES_OB)
         val undividedProfitOb = openSum(OpeningKind.UNDIVIDED_PROFIT_OB)
 
         val openingAssets = cashOb + bankOb + fdOb + debtorsOb + incomeRecOb + stockOb + faOb + accLossOb
-        val openingLiabilities = scOb + resOb + sch6PayOb + creditorsOb + outExpOb + provOb + otherLiabOb + undividedProfitOb
+        val openingLiabilities = scOb + resOb + sch6PayOb + creditorsOb + outExpOb + provOb + nonStatResOb + otherLiabOb + undividedProfitOb
         val internalDiff = openingLiabilities - openingAssets
 
         if (!internalDiff.isZero) {
@@ -396,6 +401,7 @@ internal object CheckEngine {
         val priorCred = sumPrior(priorLiabLines, prefix = StatementLineKeys.BS_LIAB_CREDITOR_PREFIX)
         val priorOutExp = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_OUTSTANDING_EXPENSES)
         val priorProv = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_PROVISIONS)
+        val priorNonStatRes = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES)
         val priorOtherLiab = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_OTHER_LIABILITIES)
         val priorUpEarlier = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER)
         val priorNetProfit = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_NET_PROFIT_YEAR)
@@ -424,6 +430,7 @@ internal object CheckEngine {
             "Sundry Creditors" to (creditorsOb - priorCred),
             "Outstanding Expenses" to (outExpOb - priorOutExp),
             "Provisions" to (provOb - priorProv),
+            "Non-Statutory Reserves" to (nonStatResOb - priorNonStatRes),
             "Other Liabilities" to (otherLiabOb - priorOtherLiab),
         ).toMutableList()
 

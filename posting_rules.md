@@ -82,39 +82,63 @@ Union Calculation Section Policy (`D2`): `NET_SETTLED_MINUS_PENDING` is fixed (`
 | `UNION_DED_PURCH_CF` | 7.5.1a | Union Deduction 1a – Cattle feed | `RC_RECEIPTS_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_CF` | 7.5.1a | Union Deduction 1a – Cattle feed | `TRADING_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_CF` | 7.5.1a | Union Deduction 1a – Cattle feed | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_CF` | 7.5.1a | Union Deduction 1a – Cattle feed | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_CF` | 7.5.1a | Union Deduction 1a – Cattle feed | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `RC_CHARGES_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `TRADING_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `RC_RECEIPTS_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `TRADING_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_BP` | 7.5.1a | Union Deduction 1a – By-products | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `RC_CHARGES_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `TRADING_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `RC_RECEIPTS_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `TRADING_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_MM` | 7.5.1a | Union Deduction 1a – Mineral mixture | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `RC_CHARGES_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `TRADING_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `RC_RECEIPTS_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `TRADING_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_SEM` | 7.5.1a | Union Deduction 1a – Frozen semen straw | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `RC_CHARGES_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `TRADING_PURCHASES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `RC_RECEIPTS_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `TRADING_SALES` | `-` | +1 | `ENTRY_HEAD` | 100% |
-| `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `SCH_5` | `COL_5B_PAID` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
+| `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `SCH_4` | `COL_4B_RECEIVED` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
+| `UNION_DED_PURCH_OTHER` | 7.5.1a | Union Deduction 1a – Other purchase | `SCH_4` | `COL_4C_PAID` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
 | `UNION_DED_TRADE_FLAG` | 7.5.1b | Union Deduction 1b – Flag day | `SCH_1` | `COL_A_PAID_OR_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_TRADE_LN2` | 7.5.1b | Union Deduction 1b – LN2 | `SCH_1` | `COL_A_PAID_OR_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_TRADE_INC` | 7.5.1b | Union Deduction 1b – MPCS incentive | `SCH_1` | `COL_A_PAID_OR_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_TRADE_OTHER` | 7.5.1b | Union Deduction 1b – Other trade expense | `SCH_1` | `COL_A_PAID_OR_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_DUES_TDS` | 7.5.1c | Union Deduction 1c – TDS Q | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_TDS` | 7.5.1c | Union Deduction 1c – TDS Q | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_TDS` | 7.5.1c | Union Deduction 1c – TDS Q | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_DUES_NLM` | 7.5.1c | Union Deduction 1c – NLM insurance | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_NLM` | 7.5.1c | Union Deduction 1c – NLM insurance | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_NLM` | 7.5.1c | Union Deduction 1c – NLM insurance | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
 | `UNION_DED_DUES_KALAIGNAR` | 7.5.1c | Union Deduction 1c – Kalaignar fund | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
-| `UNION_DED_DUES_OTHER` | 7.5.1c | Union Deduction 1c – Other dues | `SCH_5` | `COL_5B_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_KALAIGNAR` | 7.5.1c | Union Deduction 1c – Kalaignar fund | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_KALAIGNAR` | 7.5.1c | Union Deduction 1c – Kalaignar fund | `SCH_4` | `COL_4C_PAID` | +1 | `ENTRY_HEAD` | 100% |
+| `UNION_DED_DUES_OTHER` | 7.5.1c | Union Deduction 1c – Other dues | `SCH_5` | `COL_5B_PAID` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
+| `UNION_DED_DUES_OTHER` | 7.5.1c | Union Deduction 1c – Other dues | `SCH_4` | `COL_4B_RECEIVED` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
+| `UNION_DED_DUES_OTHER` | 7.5.1c | Union Deduction 1c – Other dues | `SCH_4` | `COL_4C_PAID` | +1 | `CUSTOM_TARGET_HEAD` | 100% |
 | `UNION_DED_SPLIT_ANNA` | 7.5.1d | Union Deduction 1d – Anna Fund (10/11 member, 1/11 society) | `SCH_5` | `COL_5B_PAID` | +1 | `SYSTEM_ANNA_FUND_MEMBER` | 10/11 |
+| `UNION_DED_SPLIT_ANNA` | 7.5.1d | Union Deduction 1d – Anna Fund (10/11 member, 1/11 society) | `SCH_4` | `COL_4B_RECEIVED` | +1 | `SYSTEM_ANNA_FUND_MEMBER` | 10/11 |
+| `UNION_DED_SPLIT_ANNA` | 7.5.1d | Union Deduction 1d – Anna Fund (10/11 member, 1/11 society) | `SCH_4` | `COL_4C_PAID` | +1 | `SYSTEM_ANNA_FUND_MEMBER` | 10/11 |
 | `UNION_DED_SPLIT_ANNA` | 7.5.1d | Union Deduction 1d – Anna Fund (10/11 member, 1/11 society) | `SCH_2` | `COL_A_PAID_OR_RECEIVED` | +1 | `SYSTEM_ANNA_FUND_SOCIETY` | Remainder (1 - 10/11) |
 | `UNION_DED_SPLIT_EXGRATIA` | 7.5.1d | Union Deduction 1d – Ex gratia (1/2 member, 1/2 society) | `SCH_5` | `COL_5B_PAID` | +1 | `SYSTEM_EX_GRATIA_MEMBER` | 1/2 |
+| `UNION_DED_SPLIT_EXGRATIA` | 7.5.1d | Union Deduction 1d – Ex gratia (1/2 member, 1/2 society) | `SCH_4` | `COL_4B_RECEIVED` | +1 | `SYSTEM_EX_GRATIA_MEMBER` | 1/2 |
+| `UNION_DED_SPLIT_EXGRATIA` | 7.5.1d | Union Deduction 1d – Ex gratia (1/2 member, 1/2 society) | `SCH_4` | `COL_4C_PAID` | +1 | `SYSTEM_EX_GRATIA_MEMBER` | 1/2 |
 | `UNION_DED_SPLIT_EXGRATIA` | 7.5.1d | Union Deduction 1d – Ex gratia (1/2 member, 1/2 society) | `SCH_2` | `COL_A_PAID_OR_RECEIVED` | +1 | `SYSTEM_EX_GRATIA_SOCIETY` | Remainder (1 - 1/2) |
 | `UNION_DED_SPLIT_OTHER` | 7.5.1d | Union Deduction 1d – Others (x/y member, remainder society) | `SCH_5` | `COL_5B_PAID` | +1 | `CUSTOM_MEMBER_HEAD` | Custom x/y |
+| `UNION_DED_SPLIT_OTHER` | 7.5.1d | Union Deduction 1d – Others (x/y member, remainder society) | `SCH_4` | `COL_4B_RECEIVED` | +1 | `CUSTOM_MEMBER_HEAD` | Custom x/y |
+| `UNION_DED_SPLIT_OTHER` | 7.5.1d | Union Deduction 1d – Others (x/y member, remainder society) | `SCH_4` | `COL_4C_PAID` | +1 | `CUSTOM_MEMBER_HEAD` | Custom x/y |
 | `UNION_DED_SPLIT_OTHER` | 7.5.1d | Union Deduction 1d – Others (x/y member, remainder society) | `SCH_2` | `COL_A_PAID_OR_RECEIVED` | +1 | `CUSTOM_SOCIETY_HEAD` | Remainder (1 - x/y) |
 | `UNION_ADD_BMC` | 7.5.2a | Union Addition 2a – BMC honorarium | `SCH_4` | `COL_4B_RECEIVED` | +1 | `SYSTEM_BMC_HONORARIUM` | 100% |
 | `UNION_ADD_OTHER` | 7.5.2b | Union Addition 2b – Others (explicit mapping) | `EXPLICIT_MAPPING` | `EXPLICIT_COLUMN` | +1 | `CUSTOM_TARGET_HEAD` | 100% |

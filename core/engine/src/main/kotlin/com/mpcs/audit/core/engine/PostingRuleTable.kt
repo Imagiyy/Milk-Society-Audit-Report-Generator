@@ -44,6 +44,11 @@ sealed interface AmountSlice {
     data class CustomSplit(val isMember: Boolean) : AmountSlice
 }
 
+enum class UnionSectionFilter {
+    ALL_NET_SETTLED,
+    CURRENT_YEAR_ONLY,
+}
+
 data class PostingLegSpec(
     val targetArea: PostingTargetArea?,
     val targetColumn: ScheduleColumn?,
@@ -51,6 +56,7 @@ data class PostingLegSpec(
     val headResolution: HeadResolution,
     val slice: AmountSlice = AmountSlice.Full,
     val explicitOverride: Boolean = false,
+    val unionSectionFilter: UnionSectionFilter = UnionSectionFilter.ALL_NET_SETTLED,
 )
 
 data class PostingRule(
@@ -456,39 +462,63 @@ object PostingRuleTable {
         ),
     )
 
-    private fun unionPurchaseLegs(): List<PostingLegSpec> = listOf(
-        PostingLegSpec(PostingTargetArea.RC_CHARGES_PURCHASES, null, +1, HeadResolution.ENTRY_HEAD),
-        PostingLegSpec(PostingTargetArea.TRADING_PURCHASES, null, +1, HeadResolution.ENTRY_HEAD),
-        PostingLegSpec(PostingTargetArea.RC_RECEIPTS_SALES, null, +1, HeadResolution.ENTRY_HEAD),
-        PostingLegSpec(PostingTargetArea.TRADING_SALES, null, +1, HeadResolution.ENTRY_HEAD),
-        PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.ENTRY_HEAD),
+    private fun unionPurchaseLegs(
+        headRes: HeadResolution = HeadResolution.ENTRY_HEAD,
+    ): List<PostingLegSpec> = listOf(
+        PostingLegSpec(PostingTargetArea.RC_CHARGES_PURCHASES, null, +1, HeadResolution.ENTRY_HEAD, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.TRADING_PURCHASES, null, +1, HeadResolution.ENTRY_HEAD, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.RC_RECEIPTS_SALES, null, +1, HeadResolution.ENTRY_HEAD, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.TRADING_SALES, null, +1, HeadResolution.ENTRY_HEAD, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, headRes, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED, +1, headRes, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4C_PAID, +1, headRes, unionSectionFilter = UnionSectionFilter.ALL_NET_SETTLED),
+    )
+
+    private fun unionDuesLegs(
+        headRes: HeadResolution = HeadResolution.ENTRY_HEAD,
+    ): List<PostingLegSpec> = listOf(
+        PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, headRes, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED, +1, headRes, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4C_PAID, +1, headRes, unionSectionFilter = UnionSectionFilter.ALL_NET_SETTLED),
+    )
+
+    private fun unionSplitLegs(
+        memberHeadRes: HeadResolution,
+        societyHeadRes: HeadResolution,
+        memberSlice: AmountSlice,
+        societySlice: AmountSlice,
+    ): List<PostingLegSpec> = listOf(
+        PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, memberHeadRes, memberSlice, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED, +1, memberHeadRes, memberSlice, unionSectionFilter = UnionSectionFilter.CURRENT_YEAR_ONLY),
+        PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4C_PAID, +1, memberHeadRes, memberSlice, unionSectionFilter = UnionSectionFilter.ALL_NET_SETTLED),
+        PostingLegSpec(PostingTargetArea.SCH_2, ScheduleColumn.COL_A_PAID_OR_RECEIVED, +1, societyHeadRes, societySlice, unionSectionFilter = UnionSectionFilter.ALL_NET_SETTLED),
     )
 
     val unionRules: Map<UnionLineCategory, PostingRule> = mapOf(
         UnionLineCategory.DED_PURCHASE_CATTLE_FEED to PostingRule(
             "UNION_DED_PURCH_CF", "Union Deduction 1a – Cattle feed", "7.5.1a",
-            "Posts to Purchases, assumed Sales, and Sch 5 Paid (B)", "ஒன்றிய கால்நடைத் தீவனம் → கொள்முதல், விற்பனை, அட்டவணை 5 (B)",
+            "Posts Current Year to Purchases, Sales, Sch 5 Paid (B), Sch 4 Received (B); Net settled to Sch 4 Paid (C)", "ஒன்றிய கால்நடைத் தீவனம் → அட்டவணை 4 & 5",
             unionPurchaseLegs(),
         ),
         UnionLineCategory.DED_PURCHASE_BY_PRODUCTS to PostingRule(
             "UNION_DED_PURCH_BP", "Union Deduction 1a – By-products", "7.5.1a",
-            "Posts to Purchases, assumed Sales, and Sch 5 Paid (B)", "ஒன்றிய உப பொருட்கள் → கொள்முதல், விற்பனை, அட்டவணை 5 (B)",
+            "Posts Current Year to Purchases, Sales, Sch 5 Paid (B), Sch 4 Received (B); Net settled to Sch 4 Paid (C)", "ஒன்றிய உப பொருட்கள் → அட்டவணை 4 & 5",
             unionPurchaseLegs(),
         ),
         UnionLineCategory.DED_PURCHASE_MINERAL_MIXTURE to PostingRule(
             "UNION_DED_PURCH_MM", "Union Deduction 1a – Mineral mixture", "7.5.1a",
-            "Posts to Purchases, assumed Sales, and Sch 5 Paid (B)", "ஒன்றிய தாது உப்புக் கலவை → கொள்முதல், விற்பனை, அட்டவணை 5 (B)",
+            "Posts Current Year to Purchases, Sales, Sch 5 Paid (B), Sch 4 Received (B); Net settled to Sch 4 Paid (C)", "ஒன்றிய தாது உப்புக் கலவை → அட்டவணை 4 & 5",
             unionPurchaseLegs(),
         ),
         UnionLineCategory.DED_PURCHASE_SEMEN to PostingRule(
             "UNION_DED_PURCH_SEM", "Union Deduction 1a – Frozen semen straw", "7.5.1a",
-            "Posts to Purchases, assumed Sales, and Sch 5 Paid (B)", "ஒன்றிய உறைவிந்து குச்சி → கொள்முதல், விற்பனை, அட்டவணை 5 (B)",
+            "Posts Current Year to Purchases, Sales, Sch 5 Paid (B), Sch 4 Received (B); Net settled to Sch 4 Paid (C)", "ஒன்றிய உறைவிந்து குச்சி → அட்டவணை 4 & 5",
             unionPurchaseLegs(),
         ),
         UnionLineCategory.DED_PURCHASE_OTHER to PostingRule(
             "UNION_DED_PURCH_OTHER", "Union Deduction 1a – Other purchase", "7.5.1a",
-            "Posts to Purchases, assumed Sales, and Sch 5 Paid (B)", "ஒன்றிய பிற கொள்முதல் → கொள்முதல், விற்பனை, அட்டவணை 5 (B)",
-            unionPurchaseLegs(),
+            "Posts Current Year to Purchases, Sales, Sch 5 Paid (B), Sch 4 Received (B); Net settled to Sch 4 Paid (C)", "ஒன்றிய பிற கொள்முதல் → அட்டவணை 4 & 5",
+            unionPurchaseLegs(HeadResolution.CUSTOM_TARGET_HEAD),
         ),
         UnionLineCategory.DED_TRADE_FLAG_DAY to PostingRule(
             "UNION_DED_TRADE_FLAG", "Union Deduction 1b – Flag day", "7.5.1b",
@@ -512,49 +542,55 @@ object PostingRuleTable {
         ),
         UnionLineCategory.DED_DUES_TDS_Q to PostingRule(
             "UNION_DED_DUES_TDS", "Union Deduction 1c – TDS Q", "7.5.1c",
-            "Posts to Sch 5 Paid (B) as member/party receivable", "TDS Q → அட்டவணை 5 (B)",
-            listOf(PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.ENTRY_HEAD)),
+            "Posts Current Year to Sch 5 (B) & Sch 4 (B); Net settled to Sch 4 (C)", "TDS Q → அட்டவணை 4 & 5",
+            unionDuesLegs(),
         ),
         UnionLineCategory.DED_DUES_NLM_INSURANCE to PostingRule(
             "UNION_DED_DUES_NLM", "Union Deduction 1c – NLM insurance", "7.5.1c",
-            "Posts to Sch 5 Paid (B) as member receivable", "NLM காப்பீடு → அட்டவணை 5 (B)",
-            listOf(PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.ENTRY_HEAD)),
+            "Posts Current Year to Sch 5 (B) & Sch 4 (B); Net settled to Sch 4 (C)", "NLM காப்பீடு → அட்டவணை 4 & 5",
+            unionDuesLegs(),
         ),
         UnionLineCategory.DED_DUES_KALAIGNAR_FUND to PostingRule(
             "UNION_DED_DUES_KALAIGNAR", "Union Deduction 1c – Kalaignar fund", "7.5.1c",
-            "Posts to Sch 5 Paid (B) as member receivable", "கலைஞர் நிதி → அட்டவணை 5 (B)",
-            listOf(PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.ENTRY_HEAD)),
+            "Posts Current Year to Sch 5 (B) & Sch 4 (B); Net settled to Sch 4 (C)", "கலைஞர் நிதி → அட்டவணை 4 & 5",
+            unionDuesLegs(),
         ),
         UnionLineCategory.DED_DUES_OTHER to PostingRule(
             "UNION_DED_DUES_OTHER", "Union Deduction 1c – Other dues", "7.5.1c",
-            "Posts to Sch 5 Paid (B) as receivable", "பிற பிடித்தங்கள் → அட்டவணை 5 (B)",
-            listOf(PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.ENTRY_HEAD)),
+            "Posts Current Year to Sch 5 (B) & Sch 4 (B); Net settled to Sch 4 (C)", "பிற பிடித்தங்கள் → அட்டவணை 4 & 5",
+            unionDuesLegs(HeadResolution.CUSTOM_TARGET_HEAD),
         ),
         UnionLineCategory.DED_SPLIT_ANNA_FUND to PostingRule(
             "UNION_DED_SPLIT_ANNA", "Union Deduction 1d – Anna Fund (10/11 member, 1/11 society)", "7.5.1d",
-            "Splits 10 / 11 to Sch 5 Anna Fund – member share (B) and remainder 1 / 11 to Sch 2 Anna Fund – society share (A)",
-            "அண்ணா நிதி → 10/11 அட்டவணை 5 (B), மீதி 1/11 அட்டவணை 2 (A)",
-            listOf(
-                PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.SYSTEM_ANNA_FUND_MEMBER, AmountSlice.Rational(10, 11, complement = false)),
-                PostingLegSpec(PostingTargetArea.SCH_2, ScheduleColumn.COL_A_PAID_OR_RECEIVED, +1, HeadResolution.SYSTEM_ANNA_FUND_SOCIETY, AmountSlice.Rational(10, 11, complement = true)),
+            "Splits 10/11 member share to Sch 4 & Sch 5 and 1/11 society share to Sch 2 (A)",
+            "அண்ணா நிதி → 10/11 அட்டவணை 4 & 5, மீதி 1/11 அட்டவணை 2 (A)",
+            unionSplitLegs(
+                HeadResolution.SYSTEM_ANNA_FUND_MEMBER,
+                HeadResolution.SYSTEM_ANNA_FUND_SOCIETY,
+                AmountSlice.Rational(10, 11, complement = false),
+                AmountSlice.Rational(10, 11, complement = true),
             ),
         ),
         UnionLineCategory.DED_SPLIT_EX_GRATIA to PostingRule(
             "UNION_DED_SPLIT_EXGRATIA", "Union Deduction 1d – Ex gratia (1/2 member, 1/2 society)", "7.5.1d",
-            "Splits 1 / 2 to Sch 5 Ex gratia – member share (B) and remainder 1 / 2 to Sch 2 Ex gratia – society share (A)",
-            "கருணைத் தொகை → 1/2 அட்டவணை 5 (B), மீதி 1/2 அட்டவணை 2 (A)",
-            listOf(
-                PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.SYSTEM_EX_GRATIA_MEMBER, AmountSlice.Rational(1, 2, complement = false)),
-                PostingLegSpec(PostingTargetArea.SCH_2, ScheduleColumn.COL_A_PAID_OR_RECEIVED, +1, HeadResolution.SYSTEM_EX_GRATIA_SOCIETY, AmountSlice.Rational(1, 2, complement = true)),
+            "Splits 1/2 member share to Sch 4 & Sch 5 and 1/2 society share to Sch 2 (A)",
+            "கருணைத் தொகை → 1/2 அட்டவணை 4 & 5, மீதி 1/2 அட்டவணை 2 (A)",
+            unionSplitLegs(
+                HeadResolution.SYSTEM_EX_GRATIA_MEMBER,
+                HeadResolution.SYSTEM_EX_GRATIA_SOCIETY,
+                AmountSlice.Rational(1, 2, complement = false),
+                AmountSlice.Rational(1, 2, complement = true),
             ),
         ),
         UnionLineCategory.DED_SPLIT_OTHER to PostingRule(
             "UNION_DED_SPLIT_OTHER", "Union Deduction 1d – Others (x/y member, remainder society)", "7.5.1d",
-            "Splits x/y to Sch 5 member share Paid (B) and remainder (total - member) to Sch 2 society share (A)",
-            "பிற பகிர்வு → x/y அட்டவணை 5 (B), மீதி அட்டவணை 2 (A)",
-            listOf(
-                PostingLegSpec(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID, +1, HeadResolution.CUSTOM_MEMBER_HEAD, AmountSlice.CustomSplit(isMember = true)),
-                PostingLegSpec(PostingTargetArea.SCH_2, ScheduleColumn.COL_A_PAID_OR_RECEIVED, +1, HeadResolution.CUSTOM_SOCIETY_HEAD, AmountSlice.CustomSplit(isMember = false)),
+            "Splits x/y member share to Sch 4 & Sch 5 and remainder to Sch 2 society share (A)",
+            "பிற பகிர்வு → x/y அட்டவணை 4 & 5, மீதி அட்டவணை 2 (A)",
+            unionSplitLegs(
+                HeadResolution.CUSTOM_MEMBER_HEAD,
+                HeadResolution.CUSTOM_SOCIETY_HEAD,
+                AmountSlice.CustomSplit(isMember = true),
+                AmountSlice.CustomSplit(isMember = false),
             ),
         ),
         UnionLineCategory.ADD_BMC_HONORARIUM to PostingRule(
@@ -645,6 +681,23 @@ object PostingRuleTable {
             }
         }
 
+        fun computeSliceAmount(slice: AmountSlice, total: Money, splitNum: Int?, splitDen: Int?): Money? = when (slice) {
+            AmountSlice.Full -> total
+            is AmountSlice.Rational -> {
+                val primary = total.timesFraction(slice.numerator, slice.denominator)
+                if (slice.complement) total - primary else primary
+            }
+            is AmountSlice.CustomSplit -> {
+                val num = splitNum ?: 0
+                val den = splitDen ?: 1
+                if (den <= 0 || num !in 0..den) null
+                else {
+                    val member = total.timesFraction(num, den)
+                    if (slice.isMember) member else total - member
+                }
+            }
+        }
+
         fun emitLegs(
             rule: PostingRule,
             sourceId: String,
@@ -652,6 +705,7 @@ object PostingRuleTable {
             entryHeadId: String,
             amount: Money,
             sectionSign: Int = +1,
+            unionSection: UnionSection? = null,
             splitNum: Int? = null,
             splitDen: Int? = null,
             customTargetSched: ScheduleId? = null,
@@ -669,6 +723,12 @@ object PostingRuleTable {
             val descTa = "${rule.sourceCategoryLabel}: ${srcHead?.nameTa ?: entryHeadId}"
 
             for (leg in rule.legs) {
+                if (leg.unionSectionFilter == UnionSectionFilter.CURRENT_YEAR_ONLY &&
+                    unionSection != null &&
+                    unionSection != UnionSection.CURRENT_YEAR
+                ) {
+                    continue
+                }
                 val (area, col) = if (leg.explicitOverride) {
                     val mappedArea = if (customTargetSched != null && customTargetCol != null) {
                         scheduleColumnAreaMap[customTargetSched to customTargetCol]
@@ -679,20 +739,7 @@ object PostingRuleTable {
                     (leg.targetArea ?: continue) to leg.targetColumn
                 }
 
-                val sliceAmount = when (val slice = leg.slice) {
-                    AmountSlice.Full -> amount
-                    is AmountSlice.Rational -> {
-                        val primary = amount.timesFraction(slice.numerator, slice.denominator)
-                        if (slice.complement) amount - primary else primary
-                    }
-                    is AmountSlice.CustomSplit -> {
-                        val num = splitNum ?: 0
-                        val den = splitDen ?: 1
-                        if (den <= 0 || num !in 0..den) continue
-                        val member = amount.timesFraction(num, den)
-                        if (slice.isMember) member else amount - member
-                    }
-                }
+                val sliceAmount = computeSliceAmount(leg.slice, amount, splitNum, splitDen) ?: continue
                 if (sliceAmount.isZero) continue
 
                 val resolvedHeadId = resolveHeadId(
@@ -802,6 +849,7 @@ object PostingRuleTable {
                 entryHeadId = ul.headId,
                 amount = ul.amount,
                 sectionSign = sectionSign,
+                unionSection = ul.section,
                 splitNum = ul.splitNumerator,
                 splitDen = ul.splitDenominator,
                 customTargetSched = ul.customTargetSchedule,
@@ -835,6 +883,52 @@ object PostingRuleTable {
         }
 
         return lines
+    }
+
+    /**
+     * Resolves Schedule 4 Sundry Creditors amounts grouped by resolved head ID for a given
+     * [UnionSection] across all deduction categories linked to Sch 4 & Sch 5 (Purchases, Member
+     * Dues, and Member Splits). Shares the exact slice & head resolution logic used in [expand].
+     */
+    fun resolveUnionSectionSch4AmountsByHead(
+        input: AuditInput,
+        section: UnionSection,
+    ): Map<String, Money> {
+        val systemHeadsByKey = input.heads.filter { it.systemKey != null }.associateBy { it.systemKey!! }
+        val result = linkedMapOf<String, Money>()
+        input.unionLines.asSequence()
+            .filter { it.section == section && it.direction == com.mpcs.audit.core.model.domain.UnionDirection.DEDUCTION && !it.amount.isZero }
+            .forEach { ul ->
+                val rule = unionRules[ul.category] ?: return@forEach
+                val sch4Leg = rule.legs.firstOrNull {
+                    it.targetArea == PostingTargetArea.SCH_4 && it.targetColumn == ScheduleColumn.COL_4C_PAID
+                } ?: return@forEach
+                val sliceAmt = when (val slice = sch4Leg.slice) {
+                    AmountSlice.Full -> ul.amount
+                    is AmountSlice.Rational -> {
+                        val primary = ul.amount.timesFraction(slice.numerator, slice.denominator)
+                        if (slice.complement) ul.amount - primary else primary
+                    }
+                    is AmountSlice.CustomSplit -> {
+                        val num = ul.splitNumerator ?: 0
+                        val den = ul.splitDenominator ?: 1
+                        if (den <= 0 || num !in 0..den) return@forEach
+                        val member = ul.amount.timesFraction(num, den)
+                        if (slice.isMember) member else ul.amount - member
+                    }
+                }
+                if (sliceAmt.isZero) return@forEach
+                val headId = when (sch4Leg.headResolution) {
+                    HeadResolution.ENTRY_HEAD -> ul.headId
+                    HeadResolution.CUSTOM_TARGET_HEAD -> ul.customTargetHeadId ?: ul.headId
+                    HeadResolution.CUSTOM_MEMBER_HEAD -> ul.memberHeadId
+                    HeadResolution.SYSTEM_ANNA_FUND_MEMBER -> systemHeadsByKey[SystemHeadKeys.SCH5_ANNA_FUND_MEMBER]?.id
+                    HeadResolution.SYSTEM_EX_GRATIA_MEMBER -> systemHeadsByKey[SystemHeadKeys.SCH5_EX_GRATIA_MEMBER]?.id
+                    else -> null
+                } ?: return@forEach
+                result[headId] = (result[headId] ?: Money.ZERO) + sliceAmt
+            }
+        return result
     }
 
     /**

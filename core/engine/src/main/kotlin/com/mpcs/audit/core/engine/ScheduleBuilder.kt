@@ -116,14 +116,21 @@ internal object ScheduleBuilder {
 
         // Schedule 4 – Sundry Creditors (Closing = A + B - C)
         val sch4Ob = openingMap(OpeningKind.SCH4_CREDITOR_OB)
+        val sch4UnionLy = PostingRuleTable.resolveUnionSectionSch4AmountsByHead(input, UnionSection.LAST_YEAR)
         val sch4B = linesFor(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED)
         val sch4C = linesFor(PostingTargetArea.SCH_4, ScheduleColumn.COL_4C_PAID)
+        val baseSch4Heads = orderedHeadsFor(ScheduleId.SCH_4_SUNDRY_CREDITORS)
+        val baseSch4Ids = baseSch4Heads.map { it.id }.toSet()
+        val extraUnionSch4HeadIds = sch4UnionLy.keys + sch4B.keys + sch4C.keys
+        val extraSch4Heads = input.heads
+            .filter { it.id !in baseSch4Ids && it.id in extraUnionSch4HeadIds }
+            .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
         val sch4Rows = mutableListOf<ScheduleRowResult>()
         var sl4 = 0
-        for (head in orderedHeadsFor(ScheduleId.SCH_4_SUNDRY_CREDITORS)) {
+        for (head in (baseSch4Heads + extraSch4Heads)) {
             val bLines = sch4B[head.id].orEmpty()
             val cLines = sch4C[head.id].orEmpty()
-            val a = sch4Ob[head.id] ?: Money.ZERO
+            val a = (sch4Ob[head.id] ?: Money.ZERO) + (sch4UnionLy[head.id] ?: Money.ZERO)
             val b = bLines.sumSigned()
             val c = cLines.sumSigned()
             val isFirstSystem = head.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE
@@ -395,6 +402,43 @@ internal object ScheduleBuilder {
         }
         val sch8 = summarizeSchedule(ScheduleId.SCH_8_FIXED_DEPOSITS, sch8Rows)
 
+        // Schedule 9 – Non-Statutory Reserves (Closing = A + B - C)
+        val sch9Ob = openingMap(OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB)
+        val sch9InputsB = input.scheduleInputs
+            .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES && it.column == ScheduleColumn.COL_9B_RESERVATION_MADE }
+            .groupBy { it.headId }
+            .mapValues { (_, list) -> list.fold(Money.ZERO) { acc, i -> acc + i.amount } }
+        val sch9InputsC = input.scheduleInputs
+            .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES && it.column == ScheduleColumn.COL_9C_RESERVATION_RELEASED }
+            .groupBy { it.headId }
+            .mapValues { (_, list) -> list.fold(Money.ZERO) { acc, i -> acc + i.amount } }
+        val sch9Rows = mutableListOf<ScheduleRowResult>()
+        var sl9 = 0
+        for (head in orderedHeadsFor(ScheduleId.SCH_9_NON_STATUTORY_RESERVES)) {
+            val a = sch9Ob[head.id] ?: Money.ZERO
+            val b = sch9InputsB[head.id] ?: Money.ZERO
+            val c = sch9InputsC[head.id] ?: Money.ZERO
+            if (a.isZero && b.isZero && c.isZero) continue
+            sl9++
+            val lf = rowConfigMap[ScheduleId.SCH_9_NON_STATUTORY_RESERVES to head.id]?.lfNumber?.ifBlank { null } ?: sl9.toString()
+            val aPlusB = a + b
+            sch9Rows.add(
+                ScheduleRowResult(
+                    slNo = sl9,
+                    lfNumber = lf,
+                    headId = head.id,
+                    labelEn = head.nameEn,
+                    labelTa = head.nameTa,
+                    colA = a,
+                    colB = b,
+                    colAPlusB = aPlusB,
+                    colC = c,
+                    closingOrTotal = aPlusB - c,
+                ),
+            )
+        }
+        val sch9 = summarizeSchedule(ScheduleId.SCH_9_NON_STATUTORY_RESERVES, sch9Rows)
+
         return BuiltSchedulesAndUnion(
             schedules = mapOf(
                 ScheduleId.SCH_1_TRADING_EXPENSES to sch1,
@@ -405,6 +449,7 @@ internal object ScheduleBuilder {
                 ScheduleId.SCH_6_NET_PROFIT_SHARE to sch6,
                 ScheduleId.SCH_7_RESERVES_FUNDS to sch7,
                 ScheduleId.SCH_8_FIXED_DEPOSITS to sch8,
+                ScheduleId.SCH_9_NON_STATUTORY_RESERVES to sch9,
             ),
             unionReconciliation = unionReconciliation,
             unmappedRetainedSch6HeadIds = unmappedRetainedSch6HeadIds,

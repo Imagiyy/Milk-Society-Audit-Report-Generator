@@ -8,7 +8,7 @@ import com.mpcs.audit.core.model.domain.AuditResult
  *
  * `compute(input)` is deterministic and side-effect free:
  * 1. Expand entries into [com.mpcs.audit.core.model.domain.PostingLine]s via [PostingRuleTable].
- * 2. Aggregate Schedules 1–8 and compute Union 3-section reconciliation.
+ * 2. Aggregate Schedules 1–9 and compute Union 3-section reconciliation.
  * 3. Derive R&C, Trading, P&L, and Balance Sheet from Schedules & PostingLines.
  * 4. Run all 10 blocking validation checks + non-blocking translation warning.
  */

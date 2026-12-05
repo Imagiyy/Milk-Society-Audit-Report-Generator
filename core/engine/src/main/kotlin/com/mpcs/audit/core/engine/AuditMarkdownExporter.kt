@@ -72,7 +72,7 @@ object AuditMarkdownExporter {
         sb.appendLine("| **Total Liabilities** | **${m(result.bsLiabilitiesTotal)}** | **Total Assets** | **${m(result.bsAssetsTotal)}** |")
 
         sb.appendLine()
-        sb.appendLine("## 4. Schedules 1 to 8")
+        sb.appendLine("## 4. Schedules 1 to 9")
         fun appendSchedule(id: ScheduleId, title: String, colAName: String, colBName: String, colCName: String, closeName: String) {
             val sch = result.schedules.getValue(id)
             sb.appendLine()
@@ -109,6 +109,7 @@ object AuditMarkdownExporter {
         appendSchedule(ScheduleId.SCH_6_NET_PROFIT_SHARE, "Schedule 6 – Net Profit Share", "O/B (A)", "Divided (B)", "Paid (C)", "Closing Payable")
         appendSchedule(ScheduleId.SCH_7_RESERVES_FUNDS, "Schedule 7 – Reserves & Funds", "O/B (A)", "Transfer (B)", "Utilised (C)", "C/B")
         appendSchedule(ScheduleId.SCH_8_FIXED_DEPOSITS, "Schedule 8 – Fixed Deposits", "O/B", "Placed", "Matured", "C/B")
+        appendSchedule(ScheduleId.SCH_9_NON_STATUTORY_RESERVES, "Schedule 9 – Non-Statutory Reserves", "O/B (A)", "Made (B)", "Released (C)", "Balance")
 
         sb.appendLine()
         sb.appendLine("## 5. Union Calculation Reconciliation")
