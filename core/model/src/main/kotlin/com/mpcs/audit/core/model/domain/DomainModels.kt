@@ -69,6 +69,7 @@ enum class ScheduleId {
     SCH_6_NET_PROFIT_SHARE,
     SCH_7_RESERVES_FUNDS,
     SCH_8_FIXED_DEPOSITS,
+    SCH_9_NON_STATUTORY_RESERVES,
     // Non-schedule balance sheet / trading heads
     SHARE_CAPITAL,
     FIXED_ASSETS,
@@ -103,6 +104,9 @@ enum class ScheduleColumn {
     COL_8_OB,
     COL_8_PLACED,
     COL_8_MATURED,
+    // Sch 9
+    COL_9B_RESERVATION_MADE,
+    COL_9C_RESERVATION_RELEASED,
     // Direct Balance Sheet / Trading targets
     DIRECT_RECEIPT,
     DIRECT_PAYMENT,
@@ -123,6 +127,7 @@ enum class HeadKind {
     PROFIT_SHARE,
     RESERVE_FUND,
     FIXED_DEPOSIT,
+    NON_STATUTORY_RESERVE,
     MILK_PURCHASE,
     MILK_SALE,
     CAPITAL_OR_ASSET,
@@ -173,6 +178,7 @@ enum class OpeningKind {
     SCH5_DEBTOR_OB,
     SCH6_PAYABLE_OB,
     SCH7_RESERVE_OB,
+    SCH9_NON_STATUTORY_RESERVE_OB,
 }
 
 @Serializable

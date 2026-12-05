@@ -13,6 +13,7 @@ enum class PostingTargetArea {
     SCH_6,
     SCH_7,
     SCH_8,
+    SCH_9,
     RC_RECEIPTS_SALES,
     RC_CHARGES_PURCHASES,
     TRADING_SALES,

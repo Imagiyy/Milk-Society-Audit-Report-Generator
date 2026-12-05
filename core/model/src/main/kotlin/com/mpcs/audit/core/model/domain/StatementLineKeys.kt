@@ -18,6 +18,7 @@ object StatementLineKeys {
     const val BS_LIAB_SUNDRY_CREDITORS = "bs_liab_sch4_total"
     const val BS_LIAB_OUTSTANDING_EXPENSES = "bs_liab_outstanding_expenses"
     const val BS_LIAB_PROVISIONS = "bs_liab_provisions"
+    const val BS_LIAB_NON_STATUTORY_RESERVES = "bs_liab_sch9_non_statutory_reserves"
     const val BS_LIAB_UNDIVIDED_PROFIT_EARLIER = "bs_liab_undivided_profit_earlier"
     const val BS_LIAB_NET_PROFIT_YEAR = "bs_liab_net_profit_year"
     const val BS_LIAB_OTHER_LIABILITIES = "bs_liab_other_liabilities"

@@ -5,7 +5,7 @@ stmt_trading_account,statement,"Trading Account","வியாபாரக் �
 stmt_profit_and_loss,statement,"Profit and Loss Account","இலாப நட்டக் கணக்கு",false
 stmt_balance_sheet,statement,"Balance Sheet","இருப்புநிலைக் குறிப்பு",false
 stmt_union_calc,statement,"Union Calculation Sheet","ஒன்றிய கணக்கீட்டுத் தாள்",false
-stmt_schedules,statement,"Schedules 1 to 8","அட்டவணைகள் 1 முதல் 8",false
+stmt_schedules,statement,"Schedules 1 to 9","அட்டவணைகள் 1 முதல் 9",false
 sec_receipts,section,"Receipts","வரவுகள்",false
 sec_charges,section,"Charges","செலவுகள்",false
 sec_expenditure,section,"Expenditure","செலவினம்",false
@@ -32,6 +32,7 @@ sch_5_title,schedule,"Schedule 5 – Sundry Debtors","அட்டவணை 5 �
 sch_6_title,schedule,"Schedule 6 – Net Profit Share","அட்டவணை 6 – நிகர இலாபப் பகிர்வு",false
 sch_7_title,schedule,"Schedule 7 – Reserves and Funds","அட்டவணை 7 – காப்பு நிதிகள்",false
 sch_8_title,schedule,"Schedule 8 – Fixed Deposits","அட்டவணை 8 – நிரந்தர வைப்புத் தொகைகள்",false
+sch_9_title,schedule,"Schedule 9 – Non-Statutory Reserves","அட்டவணை 9 – சட்டப்பூர்வமற்ற காப்பு நிதிகள்",false
 
 # Column Headings & Common Report Tokens
 col_sl_no,column,"Sl No","வ. எண்",false
@@ -64,6 +65,10 @@ col_sch8_ob,column,"O/B","தொடக்க இருப்பு",false
 col_sch8_placed,column,"Placed during the year","நடப்பு ஆண்டு செலுத்தியது",false
 col_sch8_matured,column,"Matured/withdrawn","முதிர்வு / திரும்பப் பெற்றது",false
 col_sch8_cb,column,"C/B","இறுதி இருப்பு",false
+col_sch9_a,column,"O/B (A)","தொடக்க இருப்பு (A)",false
+col_sch9_b,column,"Reservation made (B)","நடப்பு ஆண்டு ஒதுக்கீடு (B)",false
+col_sch9_c,column,"Reservation released (C)","விடுவித்த தொகை (C)",false
+col_sch9_closing,column,"Balance","இறுதி இருப்பு",false
 lbl_total,common,"Total","மொத்தம்",false
 lbl_opening_balance,common,"Opening Balance","தொடக்க இருப்பு",false
 lbl_closing_balance,common,"Closing Balance","இறுதி இருப்பு",false
@@ -193,6 +198,18 @@ line_cash_at_bank,line,"Cash at bank","வங்கி ரொக்கம்",fa
 line_income_receivable,line,"Income receivable","வரவேண்டிய வருமானம்",false
 line_fixed_assets_net,line,"Fixed Assets (net)","நிரந்தர சொத்துக்கள் (நிகர)",false
 line_net_loss_accumulated,line,"Net Loss / Accumulated Loss","நிகர நட்டம் / திரண்ட நட்டம்",false
+
+# Schedule 9 – Non-Statutory Reserves
+head_nsr_equip_dep,head_sch9,"Depreciation Reserve on Equipment","தளவாடங்களின் மீதான தேய்மான ஒதுக்கீடு",false
+head_nsr_damaged_equip_dep,head_sch9,"Depreciation Reserve on Damaged Equipment","பழுதடைந்த தளவாடங்களின் மீதான தேய்மான ஒதுக்கீடு",false
+head_nsr_shortage_equip,head_sch9,"Shortage of Equipment Reserve","இருப்பு குறைவு தளவாடங்கள்",false
+head_nsr_debtors_reserve,head_sch9,"Reserve for Overdue Receivables","வரவேண்டிய இனங்களின் மீதான ஒதுக்கீடு",false
+head_nsr_union_share_inv,head_sch9,"Union Share Capital Investment Reserve","ஒன்றிய பங்கு முதலீடு",false
+head_nsr_low_quality_milk,head_sch9,"Low-Quality Milk Value Reserve","தரம் குறைந்த பாலின் மதிப்பு",false
+head_nsr_milk_shortage,head_sch9,"Reserve for Milk Shortage Allowance","பால் குறைவு படி மதிப்பிற்கான ஒதுக்கீடு",false
+line_non_statutory_reserves,line,"Non-Statutory Reserves","சட்டப்பூர்வமற்ற காப்பு நிதிகள்",false
+line_non_stat_res_made,line,"Non-Statutory Reserves Made (Sch 9)","சட்டப்பூர்வமற்ற காப்பு நிதி ஒதுக்கீடு (அட். 9)",false
+line_non_stat_res_released,line,"Non-Statutory Reserves Released (Sch 9)","சட்டப்பூர்வமற்ற காப்பு நிதி விடுவிப்பு (அட். 9)",false
 
 # Validation Check Titles & Messages (Section 12 & 3A.8)
 chk_rc_balance_title,check,"R&C Balance Check","வரவு செலவு கணக்கு சமநிலை சரிபார்ப்பு",false

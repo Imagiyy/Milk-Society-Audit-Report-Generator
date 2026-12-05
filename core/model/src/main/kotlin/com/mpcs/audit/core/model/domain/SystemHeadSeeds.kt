@@ -93,6 +93,15 @@ object SystemHeadKeys {
     // Schedule 8
     const val SCH8_FIXED_DEPOSIT = "sys_sch8_fixed_deposit"
 
+    // Schedule 9 – Non-Statutory Reserves
+    const val SCH9_EQUIP_DEPRECIATION = "sys_sch9_equip_dep"
+    const val SCH9_DAMAGED_EQUIP_DEPRECIATION = "sys_sch9_damaged_equip_dep"
+    const val SCH9_SHORTAGE_EQUIP = "sys_sch9_shortage_equip"
+    const val SCH9_OVERDUE_RECEIVABLES = "sys_sch9_overdue_receivables"
+    const val SCH9_UNION_SHARE_INVESTMENT = "sys_sch9_union_share_investment"
+    const val SCH9_LOW_QUALITY_MILK = "sys_sch9_low_quality_milk"
+    const val SCH9_MILK_SHORTAGE_ALLOWANCE = "sys_sch9_milk_shortage_allowance"
+
     // Milk & Direct Heads
     const val MILK_PURCHASE_COW = "sys_milk_purchase_cow"
     const val MILK_PURCHASE_BUFFALO = "sys_milk_purchase_buffalo"
@@ -203,6 +212,15 @@ object SystemHeadSeeds {
 
         // Schedule 8
         SeedSpec(SystemHeadKeys.SCH8_FIXED_DEPOSIT, "head_fixed_deposit", ScheduleId.SCH_8_FIXED_DEPOSITS, HeadKind.FIXED_DEPOSIT, 1),
+
+        // Schedule 9 – Non-Statutory Reserves
+        SeedSpec(SystemHeadKeys.SCH9_EQUIP_DEPRECIATION, "head_nsr_equip_dep", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 1),
+        SeedSpec(SystemHeadKeys.SCH9_DAMAGED_EQUIP_DEPRECIATION, "head_nsr_damaged_equip_dep", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 2),
+        SeedSpec(SystemHeadKeys.SCH9_SHORTAGE_EQUIP, "head_nsr_shortage_equip", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 3),
+        SeedSpec(SystemHeadKeys.SCH9_OVERDUE_RECEIVABLES, "head_nsr_debtors_reserve", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 4),
+        SeedSpec(SystemHeadKeys.SCH9_UNION_SHARE_INVESTMENT, "head_nsr_union_share_inv", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 5),
+        SeedSpec(SystemHeadKeys.SCH9_LOW_QUALITY_MILK, "head_nsr_low_quality_milk", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 6),
+        SeedSpec(SystemHeadKeys.SCH9_MILK_SHORTAGE_ALLOWANCE, "head_nsr_milk_shortage", ScheduleId.SCH_9_NON_STATUTORY_RESERVES, HeadKind.NON_STATUTORY_RESERVE, 7),
 
         // Milk & Direct Heads
         SeedSpec(SystemHeadKeys.MILK_PURCHASE_COW, "head_cow_milk_purchase", ScheduleId.MILK_PURCHASE, HeadKind.MILK_PURCHASE, 1),

@@ -95,7 +95,9 @@ object OpeningSubHeadCatalog {
                 UnionLineCategory.DED_DUES_TDS_Q,
                 UnionLineCategory.DED_DUES_NLM_INSURANCE,
                 UnionLineCategory.DED_DUES_KALAIGNAR_FUND,
-                -> if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS) out.add(ul.headId)
+                -> if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS || schedule == ScheduleId.SCH_4_SUNDRY_CREDITORS) {
+                    out.add(ul.headId)
+                }
 
                 UnionLineCategory.DED_PURCHASE_OTHER,
                 UnionLineCategory.DED_DUES_OTHER,
@@ -107,7 +109,13 @@ object OpeningSubHeadCatalog {
                         UnionLineCategory.ADD_OTHER -> ScheduleId.SCH_3_MISC_INCOME
                         else -> ScheduleId.SCH_5_SUNDRY_DEBTORS
                     }
-                    if (target == schedule) out.add(ul.customTargetHeadId ?: ul.headId)
+                    val resolvedId = ul.customTargetHeadId ?: ul.headId
+                    if (target == schedule) out.add(resolvedId)
+                    if ((ul.category == UnionLineCategory.DED_PURCHASE_OTHER || ul.category == UnionLineCategory.DED_DUES_OTHER) &&
+                        schedule == ScheduleId.SCH_4_SUNDRY_CREDITORS
+                    ) {
+                        out.add(resolvedId)
+                    }
                 }
 
                 UnionLineCategory.DED_TRADE_FLAG_DAY,
@@ -116,15 +124,21 @@ object OpeningSubHeadCatalog {
                 -> if (schedule == ScheduleId.SCH_1_TRADING_EXPENSES) out.add(ul.headId)
 
                 UnionLineCategory.DED_SPLIT_ANNA_FUND -> {
-                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS) sysId(input, SystemHeadKeys.SCH5_ANNA_FUND_MEMBER)?.let(out::add)
+                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS || schedule == ScheduleId.SCH_4_SUNDRY_CREDITORS) {
+                        sysId(input, SystemHeadKeys.SCH5_ANNA_FUND_MEMBER)?.let(out::add)
+                    }
                     if (schedule == ScheduleId.SCH_2_EC_EXPENSES) sysId(input, SystemHeadKeys.SCH2_ANNA_FUND_SOCIETY)?.let(out::add)
                 }
                 UnionLineCategory.DED_SPLIT_EX_GRATIA -> {
-                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS) sysId(input, SystemHeadKeys.SCH5_EX_GRATIA_MEMBER)?.let(out::add)
+                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS || schedule == ScheduleId.SCH_4_SUNDRY_CREDITORS) {
+                        sysId(input, SystemHeadKeys.SCH5_EX_GRATIA_MEMBER)?.let(out::add)
+                    }
                     if (schedule == ScheduleId.SCH_2_EC_EXPENSES) sysId(input, SystemHeadKeys.SCH2_EX_GRATIA_SOCIETY)?.let(out::add)
                 }
                 UnionLineCategory.DED_SPLIT_OTHER -> {
-                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS) (ul.memberHeadId ?: ul.headId).let(out::add)
+                    if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS || schedule == ScheduleId.SCH_4_SUNDRY_CREDITORS) {
+                        (ul.memberHeadId ?: ul.headId).let(out::add)
+                    }
                     if (schedule == ScheduleId.SCH_2_EC_EXPENSES) ul.societyHeadId?.let(out::add)
                 }
 
