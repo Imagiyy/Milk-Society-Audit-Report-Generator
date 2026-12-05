@@ -80,7 +80,7 @@
     <string name="sec_daybook">Day Book (Cash)</string>
     <string name="sec_bank">Bank Account</string>
     <string name="sec_union_calc">Union Calculation</string>
-    <string name="sec_schedules">Schedules 1–8</string>
+    <string name="sec_schedules">Schedules 1–9</string>
     <string name="sec_stock_manual">Stock &amp; Manual Items</string>
     <string name="sec_statements">Financial Statements</string>
     <string name="sec_checks">Check Centre</string>
@@ -262,7 +262,7 @@
     <string name="union_cat_other_addition">Other addition (2b – explicit target)</string>
     <string name="union_entered_heads_note">Heads from entered items appear first for quick selection.</string>
 
-    <!-- Schedules 1–8 (Phase 3B) -->
+    <!-- Schedules 1–9 (Phase 3B) -->
     <string name="sch_tab_short">Sch %1$d</string>
     <string name="sch_col_sl_lf">Sl / LF</string>
     <string name="sch_col_head">Head</string>
@@ -298,6 +298,16 @@
     <string name="sch_empty_rows">No active rows in this schedule yet.</string>
     <string name="sch_tap_trace_short">Trace</string>
     <string name="sch_total_row">Total</string>
+    <string name="sch_9_edit_reserves">Add / Edit Non-Statutory Reserve (A / B / C)</string>
+    <string name="sch_9_col_a">O/B (A)</string>
+    <string name="sch_9_col_b">Made (B)</string>
+    <string name="sch_9_col_c">Released (C)</string>
+    <string name="sch_9_col_closing">Balance</string>
+    <string name="sch_9_opening_a_label">Opening Balance A (₹)</string>
+    <string name="sch_9_made_b_label">Reservation Made Current Year B (₹)</string>
+    <string name="sch_9_released_c_label">Reservation Released Current Year C (₹)</string>
+    <string name="sch_9_default_heads_title">Non-Statutory Reserve Heads (Tap any head to enter A / B / C)</string>
+    <string name="prior_bs_preset_non_stat_res">+ Non-Statutory Reserves (BS Liability)</string>
 
     <!-- Stock & Manual Adjustments (Phase 3B) -->
     <string name="stock_tab_opening">Opening Stock</string>
@@ -409,7 +419,7 @@
     <string name="report_badge_draft">DRAFT WATERMARKED</string>
     <string name="report_badge_final">FINAL CERTIFIED</string>
     <string name="report_contents_summary">Included Statements &amp; Schedules</string>
-    <string name="report_contents_detail">Receipts &amp; Charges, Trading Account, P&amp;L Account, Balance Sheet, Union Calculation, Schedules 1–8, and Check Summary</string>
+    <string name="report_contents_detail">Receipts &amp; Charges, Trading Account, P&amp;L Account, Balance Sheet, Union Calculation, Schedules 1–9, and Check Summary</string>
     <string name="report_warning_translations_note">Translation warning: %1$d active heads are missing Tamil or English names.</string>
     <string name="report_no_app_to_open">No viewer app installed on this device. Use Share to open the report elsewhere.</string>
     <string name="report_export_blocked_msg">Final report export is blocked while validation checks are failing.</string>
@@ -488,12 +498,12 @@
     <string name="help_where_it_posts_label">Where it posts</string>
     <string name="help_title_society">Societies Guide</string>
     <string name="help_enter_society">Create or select an MPCS society using its registration code (e.g. TPD 728) and both Tamil and English names, or import an exported .msar backup.</string>
-    <string name="help_posts_society">Seeds all statutory system heads (Schedules 1–8) and stores bilingual society details for report cover pages.</string>
+    <string name="help_posts_society">Seeds all statutory system heads (Schedules 1–9) and stores bilingual society details for report cover pages.</string>
     <string name="help_title_year">Audit Years Guide</string>
     <string name="help_enter_year">Add an audit year (default 1 April to 31 March), start from previous year carry-forward or manual entry, export encrypted .msar backups, or close/reopen years.</string>
     <string name="help_posts_year">Closing locks edits, runs all 10 checks, saves a rolling backup, and carries closing balances &amp; comparatives into Year N+1.</string>
     <string name="help_title_dashboard">Workspace Dashboard Guide</string>
-    <string name="help_enter_dashboard">Follow sections top to bottom: Opening Data, Milk, Day Book, Bank, Union Calculation, Schedules 1–8, Stock &amp; Manual, Statements, Check Centre, and Export.</string>
+    <string name="help_enter_dashboard">Follow sections top to bottom: Opening Data, Milk, Day Book, Bank, Union Calculation, Schedules 1–9, Stock &amp; Manual, Statements, Check Centre, and Export.</string>
     <string name="help_posts_dashboard">Every save triggers background recomputation; the footer badge shows live Check status and provides quick navigation to Export.</string>
     <string name="help_title_opening">Opening Data Guide</string>
     <string name="help_enter_opening">Enter Cash O/B, Bank O/B, Share Capital O/B, Undivided Profit/Loss O/B, Fixed Assets O/B, schedule opening dues (Col A / Sch 1–3 Col C), and map unmatched prior heads.</string>
@@ -510,7 +520,7 @@
     <string name="help_title_union">Union Calculation Guide</string>
     <string name="help_enter_union">Enter Year-end Pending Union Due plus Deductions and Additions across Last Year, Current Year, and Pending sections (including x-of-y member/society splits).</string>
     <string name="help_posts_union">Computes A + B − C against Bank Union receipt; settles Union Milk Sales debtor in Sch 5, posts Union purchases to Trading/Sch 5, expenses to Sch 1/2, and additions to Sch 4.</string>
-    <string name="help_title_schedules">Schedules 1–8 Guide</string>
+    <string name="help_title_schedules">Schedules 1–9 Guide</string>
     <string name="help_enter_schedules">Edit Sch 1–3 Closing Dues (Col B), Sch 6 Net Profit Share amounts/% &amp; Retained/Payable types (ΣB ≤ Undivided Profit O/B), Sch 8 Fixed Deposits, and LF numbers.</string>
     <string name="help_posts_schedules">Accruals flow to Trading/P&amp;L; Sch 4–8 closing balances link directly to Balance Sheet; Retained Sch 6 Col B transfers to Sch 7; FDs post to Day Book &amp; R&amp;C.</string>
     <string name="help_title_stock">Stock &amp; Manual Items Guide</string>
@@ -554,7 +564,7 @@
     <string name="tour_page_2_body">Each society holds one card per financial year (1 April – 31 March). For a continuing society, select Carry Forward from the previous year so closing balances prefill Opening Data automatically.</string>
     <string name="tour_page_2_pointer">Pointer: Tap Open Dashboard on any open year to start entering figures.</string>
     <string name="tour_page_3_title">3. Enter Ledgers in Order (Steps 1 to 7)</string>
-    <string name="tour_page_3_body">Fill sections from top to bottom: Opening Data → Milk Purchase &amp; Sales → Cash Day Book → Bank Account → Union Calculation → Schedules 1–8 → Stock &amp; Manual Items. Cross-postings and statements update live.</string>
+    <string name="tour_page_3_body">Fill sections from top to bottom: Opening Data → Milk Purchase &amp; Sales → Cash Day Book → Bank Account → Union Calculation → Schedules 1–9 → Stock &amp; Manual Items. Cross-postings and statements update live.</string>
     <string name="tour_page_3_pointer">Pointer: Use the coloured Step Bar at the top or Next button on any page—no need to keep going back!</string>
     <string name="tour_page_4_title">4. Verify Statements, Clear Checks &amp; Export</string>
     <string name="tour_page_4_body">Review R&amp;C, Trading, P&amp;L &amp; Balance Sheet (Step 8), resolve every blocking check in Check Centre (Step 9) until the footer pill turns green PASS, then generate PDF &amp; Excel (.xlsx) in Step 10.</string>

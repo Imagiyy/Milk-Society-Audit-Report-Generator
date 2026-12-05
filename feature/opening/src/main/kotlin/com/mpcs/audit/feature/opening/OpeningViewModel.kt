@@ -242,15 +242,33 @@ class OpeningViewModel @Inject constructor(
         return useCases.createManualHead(socId, nameEn, nameTa, primarySchedule, extraSchedules, sch6Type)
     }
 
-    fun savePriorStatementLine(type: PriorStatementType, labelEn: String, labelTa: String, amount: Money, editingId: String? = null) {
+    fun savePriorStatementLine(
+        type: PriorStatementType,
+        labelEn: String,
+        labelTa: String,
+        amount: Money,
+        editingId: String? = null,
+        lineKeyOverride: String? = null,
+    ) {
         val yearId = yearIdFlow.value ?: return
+        val resolvedKey = lineKeyOverride?.takeIf { it.isNotBlank() }
+            ?: if (type == PriorStatementType.BS_LIABILITIES &&
+                (
+                    labelEn.trim().equals("Non-Statutory Reserves", ignoreCase = true) ||
+                        labelTa.trim() == "சட்டப்பூர்வமற்ற காப்பு நிதிகள்"
+                    )
+            ) {
+                com.mpcs.audit.core.model.domain.StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+            } else {
+                "manual_${UUID.randomUUID()}"
+            }
         viewModelScope.launch {
             useCases.savePriorStatementLine(
                 PriorYearStatementLine(
                     id = editingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     statementType = type,
-                    lineKey = "manual_${UUID.randomUUID()}",
+                    lineKey = resolvedKey,
                     labelEn = labelEn,
                     labelTa = labelTa,
                     sortOrder = 999,

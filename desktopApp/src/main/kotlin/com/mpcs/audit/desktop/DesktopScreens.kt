@@ -205,7 +205,7 @@ fun DesktopMainShell(
                         }
                         Column {
                             Text("MPCS Audit", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Desktop v1.4.2", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
+                            Text("Desktop v1.5.0", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -565,8 +565,8 @@ fun DesktopWalkthroughDialog(lang: AppLanguage, onDismiss: () -> Unit) {
         StepItem(
             bi("4. Schedules, Stock & Statements (Steps 7 to 9)", "4. அட்டவணைகள், சரக்கு & அறிக்கைகள்", lang),
             bi(
-                "Add year-end dues in Schedules 1–8, update Closing Stock/FDs/Depreciation, then compare Prior vs Current figures across R&C, Trading, P&L & Balance Sheet.",
-                "அட்டவணைகள் 1–8 ஆண்டிறுதி நிலுவை, சரக்கு, FD, தேய்மானம் சேர்த்து அறிக்கைகளை ஒப்பிட்டுப் பார்க்கவும்.",
+                "Add year-end dues in Schedules 1–9, update Closing Stock/FDs/Depreciation, then compare Prior vs Current figures across R&C, Trading, P&L & Balance Sheet.",
+                "அட்டவணைகள் 1–9 ஆண்டிறுதி நிலுவை, சரக்கு, FD, தேய்மானம் சேர்த்து அறிக்கைகளை ஒப்பிட்டுப் பார்க்கவும்.",
                 lang,
             ),
             bi("Pointer: This desktop app runs the exact Kotlin accounting engine shared with Android.", "வழிகாட்டி: Android மற்றும் Desktop இரண்டும் ஒரே கணக்கீட்டு இயந்திரத்தைப் பயன்படுத்துகின்றன.", lang),
@@ -851,6 +851,7 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         OpeningKind.SCH5_DEBTOR_OB -> ScheduleId.SCH_5_SUNDRY_DEBTORS
         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
+        OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
         else -> null
     }
 
@@ -870,6 +871,7 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         OpeningKind.SCH5_DEBTOR_OB -> bi("Sundry Debtors O/B (Sch 5)", "அட்டவணை 5 – வரவேண்டிய இனங்கள்", lang)
         OpeningKind.SCH6_PAYABLE_OB -> bi("Schedule 6 – Payable O/B", "அட்டவணை 6 – கொடுக்க வேண்டியது", lang)
         OpeningKind.SCH7_RESERVE_OB -> bi("Schedule 7 – Reserves & Funds O/B", "அட்டவணை 7 – காப்பு நிதி", lang)
+        OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> bi("Schedule 9 – Non-Statutory Reserves O/B", "அட்டவணை 9 – சட்டப்பூர்வமற்ற காப்பு நிதிகள்", lang)
     }
 
     fun subHeadLabel(head: Head): String = when (head.systemKey) {
@@ -918,7 +920,7 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
             Tab(
                 selected = openingSubTab == 0,
                 onClick = { openingSubTab = 0 },
-                text = { Text(bi("Opening Balances & Schedules 1–7", "தொடக்க இருப்பு & அட்டவணை 1–7", lang), fontWeight = if (openingSubTab == 0) FontWeight.Bold else FontWeight.Normal) },
+                text = { Text(bi("Opening Balances & Schedules 1–7, 9", "தொடக்க இருப்பு & அட்டவணை 1–7, 9", lang), fontWeight = if (openingSubTab == 0) FontWeight.Bold else FontWeight.Normal) },
             )
             Tab(
                 selected = openingSubTab == 1,
@@ -1098,6 +1100,28 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                                 },
                             ) { Text(bi("Milk Purchase: Net payable A (Sundry Creditors)", "பால் கொள்முதல்: Net payable A", lang)) }
                         }
+                    }
+                    HorizontalDivider(color = DesktopPalette.BorderSoft)
+                    val priorNsrAmt = input.priorYearStatements
+                        .firstOrNull {
+                            it.statementType == PriorStatementType.BS_LIABILITIES &&
+                                it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                        }?.amount ?: Money.ZERO
+                    var priorNsrRaw by remember(priorNsrAmt) {
+                        mutableStateOf(if (priorNsrAmt.isZero) "" else priorNsrAmt.toBigDecimal().toPlainString())
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = priorNsrRaw,
+                            onValueChange = { priorNsrRaw = it },
+                            label = { Text(bi("Prior BS Liabilities: Non-Statutory Reserves (₹)", "முந்தைய BS பொறுப்பு: சட்டப்பூர்வமற்ற காப்பு நிதிகள் (₹)", lang)) },
+                            singleLine = true,
+                            modifier = Modifier.widthIn(min = 260.dp, max = 380.dp),
+                        )
+                        OutlinedButton(
+                            enabled = !state.isYearLocked,
+                            onClick = { controller.savePriorBsNonStatutoryReserves(priorNsrRaw) },
+                        ) { Text(bi("Save Prior Non-Statutory Total", "முந்தைய மொத்தம் சேமி", lang)) }
                     }
                 }
             }
@@ -2091,7 +2115,7 @@ private fun UnionScreen(controller: DesktopAppController, state: DesktopUiState,
     }
 }
 
-// ── Screen 7: Schedules 1-8 ──────────────────────────────────────────────────
+// ── Screen 7: Schedules 1-9 ──────────────────────────────────────────────────
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -2104,8 +2128,18 @@ private fun SchedulesScreen(controller: DesktopAppController, state: DesktopUiSt
     var inputHeadId by remember(selectedSch, input.heads) {
         mutableStateOf(input.heads.firstOrNull { it.schedule == selectedSch }?.id ?: input.heads.firstOrNull()?.id.orEmpty())
     }
-    var inputCol by remember { mutableStateOf(ScheduleColumn.COL_B_YEAR_END_DUE) }
+    var inputCol by remember(selectedSch) {
+        mutableStateOf(
+            when (selectedSch) {
+                ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> ScheduleColumn.COL_9B_RESERVATION_MADE
+                else -> ScheduleColumn.COL_B_YEAR_END_DUE
+            },
+        )
+    }
     var inputAmt by remember { mutableStateOf("") }
+    var sch9ObA by remember { mutableStateOf("") }
+    var sch9MadeB by remember { mutableStateOf("") }
+    var sch9RelC by remember { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -2123,43 +2157,90 @@ private fun SchedulesScreen(controller: DesktopAppController, state: DesktopUiSt
         }
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    var expH by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick = { expH = true }) {
-                            Text(headsById[inputHeadId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: "Select Head")
-                        }
-                        DropdownMenu(expanded = expH, onDismissRequest = { expH = false }) {
-                            input.heads.filter { it.schedule == selectedSch }.forEach { h ->
-                                DropdownMenuItem(text = { Text(if (lang == AppLanguage.TA) h.nameTa else h.nameEn) }, onClick = { inputHeadId = h.id; expH = false })
+                if (selectedSch == ScheduleId.SCH_9_NON_STATUTORY_RESERVES) {
+                    Text(
+                        bi("Schedule 9 – Non-Statutory Reserves (A = O/B, B = Reservation Made → P&L Exp, C = Released → P&L Inc)", "அட்டவணை 9 – சட்டப்பூர்வமற்ற காப்பு நிதிகள் (A = தொடக்க, B = ஒதுக்கீடு, C = விடுவிப்பு)", lang),
+                        fontWeight = FontWeight.Bold,
+                        color = DesktopPalette.DeepNavy,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        var expH by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expH = true }) {
+                                Text(headsById[inputHeadId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: "Select Reserve Head")
+                            }
+                            DropdownMenu(expanded = expH, onDismissRequest = { expH = false }) {
+                                input.heads.filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }.forEach { h ->
+                                    DropdownMenuItem(
+                                        text = { Text("${h.nameTa} / ${h.nameEn}") },
+                                        onClick = { inputHeadId = h.id; expH = false },
+                                    )
+                                }
                             }
                         }
+                        OutlinedTextField(value = sch9ObA, onValueChange = { sch9ObA = it }, label = { Text("O/B A (₹)") }, modifier = Modifier.widthIn(min = 110.dp, max = 160.dp), singleLine = true)
+                        OutlinedTextField(value = sch9MadeB, onValueChange = { sch9MadeB = it }, label = { Text("Made B (₹)") }, modifier = Modifier.widthIn(min = 120.dp, max = 170.dp), singleLine = true)
+                        OutlinedTextField(value = sch9RelC, onValueChange = { sch9RelC = it }, label = { Text("Released C (₹)") }, modifier = Modifier.widthIn(min = 120.dp, max = 170.dp), singleLine = true)
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
+                            onClick = {
+                                if (inputHeadId.isNotBlank()) {
+                                    controller.saveSchedule9Row(inputHeadId, sch9ObA, sch9MadeB, sch9RelC)
+                                    sch9ObA = ""; sch9MadeB = ""; sch9RelC = ""
+                                }
+                            },
+                            enabled = !state.isYearLocked,
+                        ) { Text(bi("Save Sch 9 Entry", "சேமி", lang)) }
                     }
-                    var expC by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick = { expC = true }) { Text(inputCol.name) }
-                        DropdownMenu(expanded = expC, onDismissRequest = { expC = false }) {
-                            ScheduleColumn.entries.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { inputCol = c; expC = false }) }
-                        }
-                    }
-                    OutlinedTextField(value = inputAmt, onValueChange = { inputAmt = it }, label = { Text("Amount (₹)") }, modifier = Modifier.widthIn(min = 140.dp, max = 220.dp), singleLine = true)
-                    Button(
-                        colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
-                        onClick = {
-                            if (inputHeadId.isNotBlank() && inputAmt.isNotBlank()) {
-                                controller.saveScheduleInput(selectedSch, inputHeadId, inputCol, inputAmt)
-                                inputAmt = ""
+                } else {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        var expH by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expH = true }) {
+                                Text(headsById[inputHeadId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: "Select Head")
                             }
-                        },
-                        enabled = !state.isYearLocked,
-                    ) { Text(bi("Save Entry", "சேமி", lang)) }
+                            DropdownMenu(expanded = expH, onDismissRequest = { expH = false }) {
+                                input.heads.filter { it.schedule == selectedSch }.forEach { h ->
+                                    DropdownMenuItem(text = { Text(if (lang == AppLanguage.TA) h.nameTa else h.nameEn) }, onClick = { inputHeadId = h.id; expH = false })
+                                }
+                            }
+                        }
+                        var expC by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expC = true }) { Text(inputCol.name) }
+                            DropdownMenu(expanded = expC, onDismissRequest = { expC = false }) {
+                                ScheduleColumn.entries.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { inputCol = c; expC = false }) }
+                            }
+                        }
+                        OutlinedTextField(value = inputAmt, onValueChange = { inputAmt = it }, label = { Text("Amount (₹)") }, modifier = Modifier.widthIn(min = 140.dp, max = 220.dp), singleLine = true)
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
+                            onClick = {
+                                if (inputHeadId.isNotBlank() && inputAmt.isNotBlank()) {
+                                    controller.saveScheduleInput(selectedSch, inputHeadId, inputCol, inputAmt)
+                                    inputAmt = ""
+                                }
+                            },
+                            enabled = !state.isYearLocked,
+                        ) { Text(bi("Save Entry", "சேமி", lang)) }
+                    }
                 }
                 HorizontalDivider(color = DesktopPalette.BorderSoft)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = newHeadName, onValueChange = { newHeadName = it }, label = { Text("New Custom Head in Sch ${selectedSch.scheduleNumber()}") }, modifier = Modifier.widthIn(min = 240.dp, max = 420.dp), singleLine = true)
                     OutlinedButton(onClick = {
                         if (newHeadName.isNotBlank()) {
-                            controller.addManualHead(selectedSch, HeadKind.EXPENSE, newHeadName, newHeadName)
+                            val newKind = when (selectedSch) {
+                                ScheduleId.SCH_3_MISC_INCOME -> HeadKind.INCOME
+                                ScheduleId.SCH_4_SUNDRY_CREDITORS -> HeadKind.CREDITOR
+                                ScheduleId.SCH_5_SUNDRY_DEBTORS -> HeadKind.DEBTOR
+                                ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
+                                ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
+                                ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+                                ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
+                                else -> HeadKind.EXPENSE
+                            }
+                            controller.addManualHead(selectedSch, newKind, newHeadName, newHeadName)
                             newHeadName = ""
                         }
                     }, enabled = !state.isYearLocked) { Text(bi("Add Custom Head", "தலைப்பு சேர்", lang)) }

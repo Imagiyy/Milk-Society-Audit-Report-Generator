@@ -60,6 +60,9 @@ data class LiteStateDto(
     val fixedDeposits: List<LiteFdDto> = emptyList(),
     val stockItems: List<LiteStockDto> = emptyList(),
     val currentYearNotesBySchedule: Map<String, List<String>> = emptyMap(),
+    val sch9Rows: List<LiteSch9RowDto> = emptyList(),
+    val priorNonStatRes: String = "0.00",
+    val rawPriorNonStatRes: String = "",
 )
 
 @Serializable data class LiteSocietyDto(val id: String, val code: String, val nameEn: String, val nameTa: String)
@@ -80,6 +83,7 @@ data class LiteStateDto(
 @Serializable data class LiteUnionSummaryDto(val lastA: String, val curB: String, val pendC: String, val calcReceipt: String, val bankReceipt: String, val diff: String)
 @Serializable data class LiteFdDto(val id: String, val headId: String, val label: String, val bankName: String, val fdNumber: String, val ob: String, val rawOb: String)
 @Serializable data class LiteStockDto(val id: String, val headId: String, val isOpening: Boolean, val label: String, val qty: String, val rawQty: String, val rate: String, val rawRate: String, val value: String)
+@Serializable data class LiteSch9RowDto(val headId: String, val label: String, val obA: String, val rawObA: String, val madeB: String, val rawMadeB: String, val releasedC: String, val rawReleasedC: String, val balance: String)
 
 private data class CachedStateKey(
     val societyId: String?,
@@ -338,6 +342,7 @@ class LiteServer(
                         OpeningKind.SCH5_DEBTOR_OB -> ScheduleId.SCH_5_SUNDRY_DEBTORS
                         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
                         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
+                        OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
                         else -> null
                     }
                     val resolvedHeadId = when {
@@ -518,6 +523,108 @@ class LiteServer(
                 runBlocking {
                     rules.assertYearEditable(yrId)
                     storage.deleteStockItem(id)
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/schedule9") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val rawHead = params["headId"].orEmpty()
+                val customName = params["otherName"]?.trim().orEmpty()
+                val obA = Money.parseOrNull(params["obA"]?.ifBlank { "0" } ?: "0") ?: error("Invalid O/B A amount")
+                val madeB = Money.parseOrNull(params["madeB"]?.ifBlank { "0" } ?: "0") ?: error("Invalid Reservation made B amount")
+                val relC = Money.parseOrNull(params["releasedC"]?.ifBlank { "0" } ?: "0") ?: error("Invalid Reservation released C amount")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.ensureSystemHeads(socId)
+                    val headId = if (rawHead == "__OTHER__") {
+                        resolveOrCreateLiteOtherHead(socId, ScheduleId.SCH_9_NON_STATUTORY_RESERVES, customName).id
+                    } else {
+                        rawHead.takeIf { it.isNotBlank() }
+                            ?: storage.getHeads(socId).firstOrNull { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }?.id
+                            ?: error("Schedule 9 head not found")
+                    }
+                    val input = storage.getAuditInput(yrId)
+                    val existingOb = input?.openingBalances?.firstOrNull {
+                        it.kind == OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB && it.headId == headId
+                    }
+                    if (obA.isZero && existingOb != null) {
+                        storage.deleteOpeningBalanceById(existingOb.id)
+                    } else if (!obA.isZero) {
+                        storage.saveOpeningBalance(
+                            yrId,
+                            OpeningBalance(
+                                id = existingOb?.id ?: UUID.randomUUID().toString(),
+                                yearId = yrId,
+                                kind = OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+                                headId = headId,
+                                amount = obA,
+                            ),
+                        )
+                    }
+                    val existingB = input?.scheduleInputs?.firstOrNull {
+                        it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES &&
+                            it.headId == headId &&
+                            it.column == ScheduleColumn.COL_9B_RESERVATION_MADE
+                    }
+                    storage.saveScheduleInput(
+                        yrId,
+                        ScheduleInput(
+                            id = existingB?.id ?: UUID.randomUUID().toString(),
+                            yearId = yrId,
+                            schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                            headId = headId,
+                            column = ScheduleColumn.COL_9B_RESERVATION_MADE,
+                            amount = madeB,
+                        ),
+                    )
+                    val existingC = input?.scheduleInputs?.firstOrNull {
+                        it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES &&
+                            it.headId == headId &&
+                            it.column == ScheduleColumn.COL_9C_RESERVATION_RELEASED
+                    }
+                    storage.saveScheduleInput(
+                        yrId,
+                        ScheduleInput(
+                            id = existingC?.id ?: UUID.randomUUID().toString(),
+                            yearId = yrId,
+                            schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                            headId = headId,
+                            column = ScheduleColumn.COL_9C_RESERVATION_RELEASED,
+                            amount = relC,
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/prior/nsr") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val amt = Money.parseOrNull(params["amount"]?.ifBlank { "0" } ?: "0") ?: error("Invalid amount")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val existing = storage.getAuditInput(yrId)?.priorYearStatements?.firstOrNull {
+                        it.statementType == PriorStatementType.BS_LIABILITIES &&
+                            it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                    }
+                    storage.savePriorYearLine(
+                        yrId,
+                        PriorYearStatementLine(
+                            id = existing?.id ?: UUID.randomUUID().toString(),
+                            yearId = yrId,
+                            statementType = PriorStatementType.BS_LIABILITIES,
+                            lineKey = StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES,
+                            labelEn = "Non-Statutory Reserves",
+                            labelTa = "சட்டப்பூர்வமற்ற காப்பு நிதிகள்",
+                            sortOrder = existing?.sortOrder ?: 90,
+                            amount = amt,
+                        ),
+                    )
                 }
                 stateCache = null
                 buildStateJson()
@@ -764,6 +871,39 @@ class LiteServer(
                     s.name to OpeningSubHeadCatalog.currentYearNotesForSchedule(input, s)
                 }.filterValues { it.isNotEmpty() }
             },
+            sch9Rows = run {
+                val sch9Res = result?.schedules?.get(ScheduleId.SCH_9_NON_STATUTORY_RESERVES)
+                val rowsByHead = sch9Res?.rows?.associateBy { it.headId }.orEmpty()
+                input?.heads
+                    ?.filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }
+                    ?.sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+                    ?.map { h ->
+                        val r = rowsByHead[h.id]
+                        LiteSch9RowDto(
+                            headId = h.id,
+                            label = "${h.nameTa} / ${h.nameEn}",
+                            obA = f(r?.colA),
+                            rawObA = (r?.colA ?: Money.ZERO).toBigDecimal().toPlainString(),
+                            madeB = f(r?.colB),
+                            rawMadeB = (r?.colB ?: Money.ZERO).toBigDecimal().toPlainString(),
+                            releasedC = f(r?.colC),
+                            rawReleasedC = (r?.colC ?: Money.ZERO).toBigDecimal().toPlainString(),
+                            balance = f(r?.closingOrTotal),
+                        )
+                    }.orEmpty()
+            },
+            priorNonStatRes = f(
+                input?.priorYearStatements?.firstOrNull {
+                    it.statementType == PriorStatementType.BS_LIABILITIES &&
+                        it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                }?.amount,
+            ),
+            rawPriorNonStatRes = (
+                input?.priorYearStatements?.firstOrNull {
+                    it.statementType == PriorStatementType.BS_LIABILITIES &&
+                        it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                }?.amount ?: Money.ZERO
+                ).toBigDecimal().toPlainString(),
         )
         val encoded = json.encodeToString(dto)
         stateCache = CachedStateKey(activeSocId, activeYearId, storage.mutationVersion) to encoded
@@ -786,6 +926,7 @@ class LiteServer(
             ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
             ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
             ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+            ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
             ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
             ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
             ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET

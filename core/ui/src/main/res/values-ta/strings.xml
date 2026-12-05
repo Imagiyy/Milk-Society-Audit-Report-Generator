@@ -80,7 +80,7 @@
     <string name="sec_daybook">நாள் புத்தகம் (ரொக்கம்)</string>
     <string name="sec_bank">வங்கிக் கணக்கு</string>
     <string name="sec_union_calc">ஒன்றிய கணக்கீடு</string>
-    <string name="sec_schedules">அட்டவணைகள் 1–8</string>
+    <string name="sec_schedules">அட்டவணைகள் 1–9</string>
     <string name="sec_stock_manual">சரக்கு &amp; கைமுறை இனங்கள்</string>
     <string name="sec_statements">நிதி அறிக்கைகள்</string>
     <string name="sec_checks">சரிபார்ப்பு மையம்</string>
@@ -262,7 +262,7 @@
     <string name="union_cat_other_addition">பிற கூட்டல் (2b – இலக்கு தேர்வு)</string>
     <string name="union_entered_heads_note">பதிவான இனங்களின் தலைப்புகள் விரைவுத் தேர்வுக்காக முதலில் காட்டப்படும்.</string>
 
-    <!-- Schedules 1–8 (Phase 3B) -->
+    <!-- Schedules 1–9 (Phase 3B) -->
     <string name="sch_tab_short">அட். %1$d</string>
     <string name="sch_col_sl_lf">வ.எண் / LF</string>
     <string name="sch_col_head">தலைப்பு</string>
@@ -298,6 +298,16 @@
     <string name="sch_empty_rows">இந்த அட்டவணையில் இன்னும் வரிகள் இல்லை.</string>
     <string name="sch_tap_trace_short">சுவடு</string>
     <string name="sch_total_row">மொத்தம்</string>
+    <string name="sch_9_edit_reserves">சட்டப்பூர்வமற்ற காப்பு நிதி சேர்க்க / திருத்த (A / B / C)</string>
+    <string name="sch_9_col_a">தொடக்க (A)</string>
+    <string name="sch_9_col_b">ஒதுக்கீடு (B)</string>
+    <string name="sch_9_col_c">விடுவிப்பு (C)</string>
+    <string name="sch_9_col_closing">இருப்பு</string>
+    <string name="sch_9_opening_a_label">தொடக்க இருப்பு A (₹)</string>
+    <string name="sch_9_made_b_label">நடப்பு ஆண்டு ஒதுக்கீடு B (₹)</string>
+    <string name="sch_9_released_c_label">விடுவித்த தொகை C (₹)</string>
+    <string name="sch_9_default_heads_title">சட்டப்பூர்வமற்ற காப்பு நிதி தலைப்புகள் (திருத்த தொட்டு தேர்ந்தெடுக்கவும்)</string>
+    <string name="prior_bs_preset_non_stat_res">+ சட்டப்பூர்வமற்ற காப்பு நிதிகள் (முந்தைய BS பொறுப்பு)</string>
 
     <!-- Stock & Manual Adjustments (Phase 3B) -->
     <string name="stock_tab_opening">தொடக்கச் சரக்கு</string>
@@ -409,7 +419,7 @@
     <string name="report_badge_draft">வரைவு (DRAFT)</string>
     <string name="report_badge_final">இறுதி அறிக்கை</string>
     <string name="report_contents_summary">உள்ளடக்கப்பட்ட கணக்குகள் &amp; அட்டவணைகள்</string>
-    <string name="report_contents_detail">வரவு செலவு, வியாபாரக் கணக்கு, இலாப நட்டக் கணக்கு, இருப்புநிலைக் குறிப்பு, ஒன்றிய கணக்கீடு, அட்டவணைகள் 1–8 மற்றும் சரிபார்ப்புச் சுருக்கம்</string>
+    <string name="report_contents_detail">வரவு செலவு, வியாபாரக் கணக்கு, இலாப நட்டக் கணக்கு, இருப்புநிலைக் குறிப்பு, ஒன்றிய கணக்கீடு, அட்டவணைகள் 1–9 மற்றும் சரிபார்ப்புச் சுருக்கம்</string>
     <string name="report_warning_translations_note">மொழிபெயர்ப்பு எச்சரிக்கை: %1$d தலைப்புகளில் தமிழ் அல்லது ஆங்கிலப் பெயர்கள் இல்லை.</string>
     <string name="report_no_app_to_open">இந்தக் கோப்பைத் திறக்க செயலி இல்லை. பகிர் (Share) மூலம் அனுப்பவும்.</string>
     <string name="report_export_blocked_msg">சரிபார்ப்புகள் தோல்வியடைந்த நிலையில் இறுதி அறிக்கை ஏற்றுமதி தடுக்கப்பட்டுள்ளது.</string>
@@ -488,12 +498,12 @@
     <string name="help_where_it_posts_label">எங்கே பதிவாகிறது</string>
     <string name="help_title_society">சங்கங்கள் வழிகாட்டி</string>
     <string name="help_enter_society">சங்கக் குறியீடு (எ.கா. TPD 728) மற்றும் தமிழ், ஆங்கிலப் பெயர்களைப் பயன்படுத்தி MPCS சங்கத்தை உருவாக்கவும் அல்லது .msar காப்புப்பிரதியை மீட்டெடுக்கவும்.</string>
-    <string name="help_posts_society">அட்டவணைகள் 1–8 க்கான அடிப்படைத் தலைப்புகளையும் அறிக்கை முகப்புப் பக்கத் தகவல்களையும் சேமிக்கிறது.</string>
+    <string name="help_posts_society">அட்டவணைகள் 1–9 க்கான அடிப்படைத் தலைப்புகளையும் அறிக்கை முகப்புப் பக்கத் தகவல்களையும் சேமிக்கிறது.</string>
     <string name="help_title_year">தணிக்கை ஆண்டுகள் வழிகாட்டி</string>
     <string name="help_enter_year">ஏப்ரல் 1 முதல் மார்ச் 31 வரையிலான தணிக்கை ஆண்டை உருவாக்கவும், முந்தைய ஆண்டிலிருந்து தொடரவும், மறைகுறியாக்கப்பட்ட .msar காப்புப்பிரதி எடுக்கவும் அல்லது ஆண்டை மூடவும்/திறக்கவும்.</string>
     <string name="help_posts_year">ஆண்டை மூடுவது திருத்தங்களைப் பூட்டி 10 சரிபார்ப்புகளையும் இயக்கி, இறுதி இருப்புகளையும் ஒப்பீடுகளையும் அடுத்த ஆண்டிற்கு எடுத்துச் செல்கிறது.</string>
     <string name="help_title_dashboard">பணியிட முகப்பு வழிகாட்டி</string>
-    <string name="help_enter_dashboard">தொடக்கத் தரவு, பால், நாள் புத்தகம், வங்கி, ஒன்றியக் கணக்கு, அட்டவணைகள் 1–8, சரக்கு, அறிக்கைகள், சரிபார்ப்புகள், ஏற்றுமதி ஆகிய பகுதிகளை வரிசையாக நிரப்பவும்.</string>
+    <string name="help_enter_dashboard">தொடக்கத் தரவு, பால், நாள் புத்தகம், வங்கி, ஒன்றியக் கணக்கு, அட்டவணைகள் 1–9, சரக்கு, அறிக்கைகள், சரிபார்ப்புகள், ஏற்றுமதி ஆகிய பகுதிகளை வரிசையாக நிரப்பவும்.</string>
     <string name="help_posts_dashboard">ஒவ்வொரு மாற்றமும் பின்னணியில் கணக்கிடப்படும்; அடிக்குறிப்புப் பட்டை நேரடி சரிபார்ப்பு நிலையைக் காட்டுகிறது.</string>
     <string name="help_title_opening">தொடக்க இருப்பு வழிகாட்டி</string>
     <string name="help_enter_opening">ரொக்கம் O/B, வங்கி O/B, பங்கு மூலதனம் O/B, பிரிக்கப்படாத இலாபம்/நட்டம் O/B, நிலைச் சொத்துக்கள், அட்டவணைத் தொடக்க நிலுவைகள் ஆகியவற்றை உள்ளிட்டு பழைய தலைப்புகளை இணைக்கவும்.</string>
@@ -510,7 +520,7 @@
     <string name="help_title_union">ஒன்றியக் கணக்கு வழிகாட்டி</string>
     <string name="help_enter_union">ஆண்டு இறுதி நிலுவை ஒன்றியத் தொகையையும், முந்தைய ஆண்டு, நடப்பு ஆண்டு மற்றும் நிலுவைப் பிரிவுகளின் பிடித்தங்கள் &amp; கூடுதல்களையும் உள்ளிடவும்.</string>
     <string name="help_posts_union">A + B − C கணக்கிட்டு வங்கி வரவுடன் ஒப்பிடுகிறது; அட்டவணை 5 ஒன்றியக் கணக்கைச் சரிசெய்து கொள்முதல்/செலவு/கூடுதல் அட்டவணைகளுக்குப் பதிவு செய்கிறது.</string>
-    <string name="help_title_schedules">அட்டவணைகள் 1–8 வழிகாட்டி</string>
+    <string name="help_title_schedules">அட்டவணைகள் 1–9 வழிகாட்டி</string>
     <string name="help_enter_schedules">அட்டவணை 1–3 இறுதி நிலுவை (B), அட்டவணை 6 இலாபப் பகிர்வு தொகை/% &amp; வகை (ΣB ≤ பிரிக்கப்படாத இலாபம் O/B), அட்டவணை 8 வைப்புத்தொகை மற்றும் பே.எண் திருத்தவும்.</string>
     <string name="help_posts_schedules">வியாபார &amp; இலாப நட்டக் கணக்கு, இருப்புநிலைக் குறிப்பு, அட்டவணை 6-&gt;7 நிதி மாற்றம் மற்றும் நாள் புத்தகத்திற்குப் பதிவாகிறது.</string>
     <string name="help_title_stock">சரக்கு &amp; கையால் சேர்ப்பவை வழிகாட்டி</string>
@@ -554,7 +564,7 @@
     <string name="tour_page_2_body">ஒவ்வொரு சங்கத்திலும் ஆண்டுக்கு ஒரு அட்டை இருக்கும் (ஏப்ரல் 1 – மார்ச் 31). தொடர்ச்சியான ஆண்டிற்கு முந்தைய ஆண்டிலிருந்து Carry Forward தேர்வு செய்தால் தொடக்க இருப்புகள் தானாக நிரம்பும்.</string>
     <string name="tour_page_2_pointer">வழிகாட்டி: தரவை உள்ளிட திறந்த ஆண்டில் ‘பணியிட முகப்பு’ பொத்தானைத் தட்டவும்.</string>
     <string name="tour_page_3_title">3. படிகள் 1 முதல் 7 வரை வரிசையாக உள்ளிடவும்</string>
-    <string name="tour_page_3_body">தொடக்கத் தரவு → பால் → நாள் புத்தகம் → வங்கி → ஒன்றியக் கணக்கு → அட்டவணைகள் 1–8 → சரக்கு &amp; கையால் சேர்ப்பவை என வரிசையாக நிரப்பவும். அறிக்கைகள் உடனே புதுப்பிக்கப்படும்.</string>
+    <string name="tour_page_3_body">தொடக்கத் தரவு → பால் → நாள் புத்தகம் → வங்கி → ஒன்றியக் கணக்கு → அட்டவணைகள் 1–9 → சரக்கு &amp; கையால் சேர்ப்பவை என வரிசையாக நிரப்பவும். அறிக்கைகள் உடனே புதுப்பிக்கப்படும்.</string>
     <string name="tour_page_3_pointer">வழிகாட்டி: மேல் உள்ள வண்ணப் படிப் பட்டையை அல்லது ‘அடுத்து’ பொத்தானைப் பயன்படுத்தித் திரும்பிச் செல்லாமல் எளிதாக நகரலாம்!</string>
     <string name="tour_page_4_title">4. அறிக்கை பார்வை, சரிபார்ப்பு &amp; ஏற்றுமதி</string>
     <string name="tour_page_4_body">படி 8-இல் வரவு செலவு, வியாபாரம், இலாப நட்டம் &amp; இருப்புநிலையைப் பார்க்கவும்; படி 9-இல் சிவப்புத் தடைகளைத் தீர்த்து கீழ்ப்பட்டை பச்சையானதும் படி 10-இல் PDF &amp; Excel (.xlsx) எடுக்கவும்.</string>

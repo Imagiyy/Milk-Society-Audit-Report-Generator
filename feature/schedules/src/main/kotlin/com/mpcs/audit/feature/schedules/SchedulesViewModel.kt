@@ -71,6 +71,17 @@ class SchedulesViewModel @Inject constructor(
         }
     }
 
+    fun saveSchedule9Row(headId: String, openingObA: Money, madeB: Money, releasedC: Money) {
+        val yearId = yearIdFlow.value ?: return
+        viewModelScope.launch {
+            runCatching {
+                useCases.saveSchedule9Values(yearId, headId, openingObA, madeB, releasedC)
+            }.onFailure { err ->
+                _events.emit(SchedulesEvent.Error(err.message ?: "Unable to save Schedule 9 reserve"))
+            }
+        }
+    }
+
     fun saveLfNumber(schedule: ScheduleId, headId: String, lfNumber: String) {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
@@ -252,6 +263,7 @@ class SchedulesViewModel @Inject constructor(
             ScheduleId.SCH_6_NET_PROFIT_SHARE -> PostingTargetArea.SCH_6
             ScheduleId.SCH_7_RESERVES_FUNDS -> PostingTargetArea.SCH_7
             ScheduleId.SCH_8_FIXED_DEPOSITS -> PostingTargetArea.SCH_8
+            ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> PostingTargetArea.SCH_9
             else -> return useCases.resolveTraces(fallbackTraceIds, result)
         }
         val filtered = result.postingLines.filter { line ->

@@ -363,6 +363,7 @@ fun scheduleLabelRes(schedule: ScheduleId): Int = when (schedule) {
     ScheduleId.SCH_6_NET_PROFIT_SHARE -> R.string.glossary_sch_6_title
     ScheduleId.SCH_7_RESERVES_FUNDS -> R.string.glossary_sch_7_title
     ScheduleId.SCH_8_FIXED_DEPOSITS -> R.string.glossary_sch_8_title
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> R.string.glossary_sch_9_title
     ScheduleId.SHARE_CAPITAL -> R.string.glossary_head_share_capital
     ScheduleId.FIXED_ASSETS -> R.string.glossary_line_fixed_assets_net
     ScheduleId.MILK_PURCHASE -> R.string.milk_tab_purchases

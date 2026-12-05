@@ -253,7 +253,7 @@ fun OpeningWizardScreen(
                     otherYears = otherYears.filter { it.id != input.year.id },
                     isLocked = isLocked,
                     onImportYear = { srcId -> viewModel.importFromPreviousYear(srcId) },
-                    onSavePriorLine = { id, t, en, ta, amt -> viewModel.savePriorStatementLine(t, en, ta, amt, editingId = id) },
+                    onSavePriorLine = { id, t, en, ta, amt, lk -> viewModel.savePriorStatementLine(t, en, ta, amt, editingId = id, lineKeyOverride = lk) },
                     onDeletePriorLine = { id -> viewModel.deletePriorStatementLine(id) },
                 )
                 3 -> OldHeadMappingTab(
@@ -916,6 +916,7 @@ private fun ScheduleDuesOpeningTab(
             OpeningKind.SCH5_DEBTOR_OB to ScheduleId.SCH_5_SUNDRY_DEBTORS,
             OpeningKind.SCH6_PAYABLE_OB to ScheduleId.SCH_6_NET_PROFIT_SHARE,
             OpeningKind.SCH7_RESERVE_OB to ScheduleId.SCH_7_RESERVES_FUNDS,
+            OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB to ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
         )
     }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -1223,11 +1224,12 @@ private fun PriorYearComparativeTab(
     otherYears: List<com.mpcs.audit.core.model.domain.AuditYear>,
     isLocked: Boolean,
     onImportYear: (String) -> Unit,
-    onSavePriorLine: (id: String?, PriorStatementType, String, String, Money) -> Unit,
+    onSavePriorLine: (id: String?, PriorStatementType, String, String, Money, String?) -> Unit,
     onDeletePriorLine: (String) -> Unit,
 ) {
     var showAddLine by rememberSaveable { mutableStateOf(false) }
     var editingPriorId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editingLineKey by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedType by rememberSaveable { mutableStateOf(PriorStatementType.BS_LIABILITIES) }
     var labelEn by rememberSaveable { mutableStateOf("") }
     var labelTa by rememberSaveable { mutableStateOf("") }
@@ -1260,6 +1262,7 @@ private fun PriorYearComparativeTab(
                     enabled = !isLocked,
                     onClick = {
                         editingPriorId = null
+                        editingLineKey = null
                         selectedType = PriorStatementType.BS_LIABILITIES
                         labelEn = ""
                         labelTa = ""
@@ -1269,6 +1272,27 @@ private fun PriorYearComparativeTab(
                 ) {
                     Text(text = stringResource(R.string.add_prior_line))
                 }
+            }
+        }
+        item {
+            OutlinedButton(
+                enabled = !isLocked,
+                onClick = {
+                    val existingNsr = input.priorYearStatements.firstOrNull {
+                        it.statementType == PriorStatementType.BS_LIABILITIES &&
+                            it.lineKey == com.mpcs.audit.core.model.domain.StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                    }
+                    editingPriorId = existingNsr?.id
+                    editingLineKey = com.mpcs.audit.core.model.domain.StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+                    selectedType = PriorStatementType.BS_LIABILITIES
+                    labelEn = "Non-Statutory Reserves"
+                    labelTa = "சட்டப்பூர்வமற்ற காப்பு நிதிகள்"
+                    amtText = existingNsr?.amount?.toBigDecimal()?.toPlainString().orEmpty()
+                    showAddLine = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = stringResource(R.string.prior_bs_preset_non_stat_res))
             }
         }
         items(input.priorYearStatements, key = { it.id }) { line ->
@@ -1288,6 +1312,7 @@ private fun PriorYearComparativeTab(
                         IconButton(
                             onClick = {
                                 editingPriorId = line.id
+                                editingLineKey = line.lineKey
                                 selectedType = line.statementType
                                 labelEn = line.labelEn
                                 labelTa = line.labelTa
@@ -1332,7 +1357,7 @@ private fun PriorYearComparativeTab(
                     onClick = {
                         val m = Money.parseOrNull(amtText) ?: return@Button
                         if (labelEn.isNotBlank() || labelTa.isNotBlank()) {
-                            onSavePriorLine(editingPriorId, selectedType, labelEn, labelTa, m)
+                            onSavePriorLine(editingPriorId, selectedType, labelEn, labelTa, m, editingLineKey)
                             showAddLine = false
                         }
                     },
@@ -1474,6 +1499,7 @@ private fun computeOpeningLiabilitiesTotal(input: com.mpcs.audit.core.model.doma
         sum(OpeningKind.SCH1_LAST_YEAR_DUE_C) +
         sum(OpeningKind.SCH2_LAST_YEAR_DUE_C) +
         sum(OpeningKind.PROVISIONS_OB) +
+        sum(OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB) +
         sum(OpeningKind.OTHER_LIABILITIES_OB) +
         sum(OpeningKind.UNDIVIDED_PROFIT_OB)
 }

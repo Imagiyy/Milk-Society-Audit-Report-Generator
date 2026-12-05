@@ -100,6 +100,7 @@ private val SCHEDULE_LIST = listOf(
     ScheduleId.SCH_6_NET_PROFIT_SHARE,
     ScheduleId.SCH_7_RESERVES_FUNDS,
     ScheduleId.SCH_8_FIXED_DEPOSITS,
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,6 +144,9 @@ fun SchedulesScreen(
 
     var fdDialogOpen by rememberSaveable { mutableStateOf(false) }
     var editingFdId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var sch9DialogOpen by rememberSaveable { mutableStateOf(false) }
+    var sch9HeadId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var sch6BaseText by rememberSaveable(yearId) { mutableStateOf("") }
     var sch6BaseInitialized by rememberSaveable(yearId) { mutableStateOf(false) }
@@ -217,6 +221,7 @@ fun SchedulesScreen(
             activeSchedule == ScheduleId.SCH_3_MISC_INCOME
         val isSch6 = activeSchedule == ScheduleId.SCH_6_NET_PROFIT_SHARE
         val isSch8 = activeSchedule == ScheduleId.SCH_8_FIXED_DEPOSITS
+        val isSch9 = activeSchedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES
 
         val hScroll = rememberScrollState()
 
@@ -378,6 +383,24 @@ fun SchedulesScreen(
                     }
                 }
 
+                // Sch 9 Non-Statutory Reserves Quick Add / Edit
+                if (isSch9) {
+                    item {
+                        Button(
+                            enabled = !isLocked,
+                            onClick = {
+                                sch9HeadId = input.heads.firstOrNull { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }?.id
+                                sch9DialogOpen = true
+                            },
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = stringResource(R.string.sch_9_edit_reserves))
+                        }
+                    }
+                }
+
                 // Tabular Grid Header (#0D3B66 white text)
                 item {
                     Column(
@@ -393,12 +416,18 @@ fun SchedulesScreen(
                         ) {
                             TableHeaderCell(stringResource(R.string.sch_col_sl_lf), 76.dp, TextAlign.Start)
                             TableHeaderCell(stringResource(R.string.sch_col_head), 180.dp, TextAlign.Start)
-                            TableHeaderCell(stringResource(R.string.sch_col_a), 106.dp, TextAlign.End)
-                            TableHeaderCell(stringResource(R.string.sch_col_b), 106.dp, TextAlign.End)
+                            TableHeaderCell(stringResource(if (isSch9) R.string.sch_9_col_a else R.string.sch_col_a), 106.dp, TextAlign.End)
+                            TableHeaderCell(stringResource(if (isSch9) R.string.sch_9_col_b else R.string.sch_col_b), 106.dp, TextAlign.End)
                             TableHeaderCell(stringResource(R.string.sch_col_apb), 106.dp, TextAlign.End)
-                            TableHeaderCell(stringResource(R.string.sch_col_c), 106.dp, TextAlign.End)
+                            TableHeaderCell(stringResource(if (isSch9) R.string.sch_9_col_c else R.string.sch_col_c), 106.dp, TextAlign.End)
                             TableHeaderCell(
-                                stringResource(if (isSch1To3) R.string.sch_col_closing_1_3 else R.string.sch_col_closing),
+                                stringResource(
+                                    when {
+                                        isSch9 -> R.string.sch_9_col_closing
+                                        isSch1To3 -> R.string.sch_col_closing_1_3
+                                        else -> R.string.sch_col_closing
+                                    },
+                                ),
                                 116.dp,
                                 TextAlign.End,
                             )
@@ -441,6 +470,10 @@ fun SchedulesScreen(
                                                     editingFdId = row.headId
                                                     fdDialogOpen = true
                                                 }
+                                                isSch9 -> {
+                                                    sch9HeadId = row.headId
+                                                    sch9DialogOpen = true
+                                                }
                                             }
                                         }
                                     },
@@ -451,6 +484,9 @@ fun SchedulesScreen(
                                         } else if (isSch6 && !isLocked) {
                                             editingSch6RowId = input.schedule6Rows.firstOrNull { it.headId == row.headId }?.id
                                             sch6DialogOpen = true
+                                        } else if (isSch9 && !isLocked) {
+                                            sch9HeadId = row.headId
+                                            sch9DialogOpen = true
                                         } else {
                                             val col = columnBFor(activeSchedule)
                                             activeTrace = TraceDialogPayload(
@@ -542,6 +578,55 @@ fun SchedulesScreen(
                         }
                     }
                 }
+
+                // Sch 9 default & manual heads quick-pick list (always shows the 7 default heads even when 0)
+                if (isSch9) {
+                    val sch9AllHeads = input.heads
+                        .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }
+                        .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+                    val rowsByHead = scheduleResult.rows.associateBy { it.headId }
+                    item {
+                        Text(
+                            text = stringResource(R.string.sch_9_default_heads_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(sch9AllHeads, key = { "sch9_head_${it.id}" }) { head ->
+                        val row = rowsByHead[head.id]
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !isLocked) {
+                                    sch9HeadId = head.id
+                                    sch9DialogOpen = true
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    BilingualLabel(textEn = head.nameEn, textTa = head.nameTa)
+                                    if (row != null) {
+                                        Text(
+                                            text = "A: ${IndianNumberFormatter.formatMoney(row.colA)} | B: ${IndianNumberFormatter.formatMoney(row.colB)} | C: ${IndianNumberFormatter.formatMoney(row.colC)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = IndianNumberFormatter.formatMoney(row?.closingOrTotal ?: Money.ZERO),
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -610,6 +695,40 @@ fun SchedulesScreen(
                     } else {
                         err
                     }
+                },
+            )
+        }
+
+        // Schedule 9 Non-Statutory Reserves Dialog
+        if (sch9DialogOpen) {
+            val candidateHeads = input.heads
+                .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES }
+                .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+            val obMap = input.openingBalances
+                .filter { it.kind == OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB && it.headId != null }
+                .groupBy { it.headId!! }
+                .mapValues { (_, l) -> l.fold(Money.ZERO) { acc, ob -> acc + ob.amount } }
+            val madeMap = input.scheduleInputs
+                .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES && it.column == ScheduleColumn.COL_9B_RESERVATION_MADE }
+                .groupBy { it.headId }
+                .mapValues { (_, l) -> l.fold(Money.ZERO) { acc, i -> acc + i.amount } }
+            val relMap = input.scheduleInputs
+                .filter { it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES && it.column == ScheduleColumn.COL_9C_RESERVATION_RELEASED }
+                .groupBy { it.headId }
+                .mapValues { (_, l) -> l.fold(Money.ZERO) { acc, i -> acc + i.amount } }
+            Schedule9RowDialog(
+                candidateHeads = candidateHeads,
+                initialHeadId = sch9HeadId ?: candidateHeads.firstOrNull()?.id,
+                existingObA = { hid -> obMap[hid] ?: Money.ZERO },
+                existingMadeB = { hid -> madeMap[hid] ?: Money.ZERO },
+                existingReleasedC = { hid -> relMap[hid] ?: Money.ZERO },
+                onCreateManualHead = { en, ta, extras, s6 ->
+                    viewModel.createManualHead(en, ta, ScheduleId.SCH_9_NON_STATUTORY_RESERVES, extras, s6)
+                },
+                onDismiss = { sch9DialogOpen = false },
+                onSave = { hid, a, b, c ->
+                    viewModel.saveSchedule9Row(hid, a, b, c)
+                    sch9DialogOpen = false
                 },
             )
         }
@@ -1183,6 +1302,7 @@ private fun columnBFor(scheduleId: ScheduleId): ScheduleColumn? = when (schedule
     ScheduleId.SCH_6_NET_PROFIT_SHARE -> ScheduleColumn.COL_6B_DIVIDED_PROFIT
     ScheduleId.SCH_7_RESERVES_FUNDS -> ScheduleColumn.COL_7B_TRANSFER_FROM_PROFIT
     ScheduleId.SCH_8_FIXED_DEPOSITS -> ScheduleColumn.COL_8_PLACED
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> ScheduleColumn.COL_9B_RESERVATION_MADE
     else -> null
 }
 
@@ -1193,6 +1313,110 @@ private fun columnCFor(scheduleId: ScheduleId): ScheduleColumn? = when (schedule
     ScheduleId.SCH_6_NET_PROFIT_SHARE -> ScheduleColumn.COL_6C_PAID
     ScheduleId.SCH_7_RESERVES_FUNDS -> ScheduleColumn.COL_7C_UTILISED
     ScheduleId.SCH_8_FIXED_DEPOSITS -> ScheduleColumn.COL_8_MATURED
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> ScheduleColumn.COL_9C_RESERVATION_RELEASED
     else -> null
+}
+
+@Composable
+private fun Schedule9RowDialog(
+    candidateHeads: List<Head>,
+    initialHeadId: String?,
+    existingObA: (String) -> Money,
+    existingMadeB: (String) -> Money,
+    existingReleasedC: (String) -> Money,
+    onCreateManualHead: suspend (String, String, List<ScheduleId>, Sch6HeadType?) -> Head?,
+    onDismiss: () -> Unit,
+    onSave: (String, Money, Money, Money) -> Unit,
+) {
+    val startHead = initialHeadId ?: candidateHeads.firstOrNull()?.id
+    var selectedHeadId by rememberSaveable(initialHeadId) { mutableStateOf(startHead) }
+    var aText by rememberSaveable(initialHeadId) {
+        mutableStateOf(startHead?.let(existingObA)?.takeIf { !it.isZero }?.toBigDecimal()?.toPlainString().orEmpty())
+    }
+    var bText by rememberSaveable(initialHeadId) {
+        mutableStateOf(startHead?.let(existingMadeB)?.takeIf { !it.isZero }?.toBigDecimal()?.toPlainString().orEmpty())
+    }
+    var cText by rememberSaveable(initialHeadId) {
+        mutableStateOf(startHead?.let(existingReleasedC)?.takeIf { !it.isZero }?.toBigDecimal()?.toPlainString().orEmpty())
+    }
+    var showErr by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.sch_9_edit_reserves)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HeadPickerField(
+                    heads = candidateHeads,
+                    selectedHeadId = selectedHeadId,
+                    onSelectHead = {
+                        selectedHeadId = it.id
+                        aText = existingObA(it.id).takeIf { m -> !m.isZero }?.toBigDecimal()?.toPlainString().orEmpty()
+                        bText = existingMadeB(it.id).takeIf { m -> !m.isZero }?.toBigDecimal()?.toPlainString().orEmpty()
+                        cText = existingReleasedC(it.id).takeIf { m -> !m.isZero }?.toBigDecimal()?.toPlainString().orEmpty()
+                        showErr = false
+                    },
+                    onCreateManualHead = { en, ta, extras, s6 ->
+                        scope.launch {
+                            val created = onCreateManualHead(en, ta, extras, s6)
+                            if (created != null) {
+                                selectedHeadId = created.id
+                                aText = ""
+                                bText = ""
+                                cText = ""
+                            }
+                        }
+                    },
+                    primarySchedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                )
+                MoneyAmountField(
+                    rawText = aText,
+                    onRawTextChange = { aText = it; showErr = false },
+                    label = stringResource(R.string.sch_9_opening_a_label),
+                    isError = showErr,
+                )
+                MoneyAmountField(
+                    rawText = bText,
+                    onRawTextChange = { bText = it; showErr = false },
+                    label = stringResource(R.string.sch_9_made_b_label),
+                    isError = showErr,
+                )
+                MoneyAmountField(
+                    rawText = cText,
+                    onRawTextChange = { cText = it; showErr = false },
+                    label = stringResource(R.string.sch_9_released_c_label),
+                    isError = showErr,
+                )
+                if (showErr) {
+                    Text(
+                        text = stringResource(R.string.amount_invalid_error),
+                        color = AuditPalette.StatusFailRed,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val hid = selectedHeadId
+                    val a = if (aText.isBlank()) Money.ZERO else Money.parseOrNull(aText)
+                    val b = if (bText.isBlank()) Money.ZERO else Money.parseOrNull(bText)
+                    val c = if (cText.isBlank()) Money.ZERO else Money.parseOrNull(cText)
+                    if (hid == null || a == null || b == null || c == null || a.isNegative || b.isNegative || c.isNegative) {
+                        showErr = true
+                    } else {
+                        onSave(hid, a, b, c)
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.cancel)) }
+        },
+    )
 }
 

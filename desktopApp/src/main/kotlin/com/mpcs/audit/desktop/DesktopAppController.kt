@@ -326,6 +326,7 @@ class DesktopAppController(
         OpeningKind.SCH5_DEBTOR_OB -> ScheduleId.SCH_5_SUNDRY_DEBTORS
         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
+        OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
         else -> null
     }
 
@@ -344,6 +345,7 @@ class DesktopAppController(
             ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
             ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
             ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+            ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
             ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
             ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
             ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
@@ -553,10 +555,13 @@ class DesktopAppController(
     fun saveScheduleInput(schedule: ScheduleId, headId: String, column: ScheduleColumn, amountRaw: String) =
         runYearAction { yearId ->
             val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
+            val existingId = storage.getAuditInput(yearId)?.scheduleInputs
+                ?.firstOrNull { it.schedule == schedule && it.headId == headId && it.column == column }
+                ?.id
             storage.saveScheduleInput(
                 yearId,
                 ScheduleInput(
-                    id = UUID.randomUUID().toString(),
+                    id = existingId ?: UUID.randomUUID().toString(),
                     yearId = yearId,
                     schedule = schedule,
                     headId = headId,
@@ -566,6 +571,86 @@ class DesktopAppController(
             )
             "Schedule entry saved."
         }
+
+    fun saveSchedule9Row(headId: String, obARaw: String, madeBRaw: String, releasedCRaw: String) =
+        runYearAction { yearId ->
+            val obA = Money.parseOrNull(obARaw.ifBlank { "0" }) ?: error("Invalid Opening A amount")
+            val madeB = Money.parseOrNull(madeBRaw.ifBlank { "0" }) ?: error("Invalid Reservation made B amount")
+            val releasedC = Money.parseOrNull(releasedCRaw.ifBlank { "0" }) ?: error("Invalid Reservation released C amount")
+            val input = storage.getAuditInput(yearId)
+            val existingOb = input?.openingBalances?.firstOrNull {
+                it.kind == OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB && it.headId == headId
+            }
+            if (obA.isZero && existingOb != null) {
+                storage.deleteOpeningBalanceById(existingOb.id)
+            } else if (!obA.isZero) {
+                storage.saveOpeningBalance(
+                    yearId,
+                    OpeningBalance(
+                        id = existingOb?.id ?: UUID.randomUUID().toString(),
+                        yearId = yearId,
+                        kind = OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+                        headId = headId,
+                        amount = obA,
+                    ),
+                )
+            }
+            val existingB = input?.scheduleInputs?.firstOrNull {
+                it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES &&
+                    it.headId == headId &&
+                    it.column == ScheduleColumn.COL_9B_RESERVATION_MADE
+            }
+            storage.saveScheduleInput(
+                yearId,
+                ScheduleInput(
+                    id = existingB?.id ?: UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                    headId = headId,
+                    column = ScheduleColumn.COL_9B_RESERVATION_MADE,
+                    amount = madeB,
+                ),
+            )
+            val existingC = input?.scheduleInputs?.firstOrNull {
+                it.schedule == ScheduleId.SCH_9_NON_STATUTORY_RESERVES &&
+                    it.headId == headId &&
+                    it.column == ScheduleColumn.COL_9C_RESERVATION_RELEASED
+            }
+            storage.saveScheduleInput(
+                yearId,
+                ScheduleInput(
+                    id = existingC?.id ?: UUID.randomUUID().toString(),
+                    yearId = yearId,
+                    schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                    headId = headId,
+                    column = ScheduleColumn.COL_9C_RESERVATION_RELEASED,
+                    amount = releasedC,
+                ),
+            )
+            "Schedule 9 Non-Statutory Reserve saved."
+        }
+
+    fun savePriorBsNonStatutoryReserves(amountRaw: String) = runYearAction { yearId ->
+        val money = Money.parseOrNull(amountRaw.ifBlank { "0" }) ?: error("Invalid Prior Non-Statutory Reserves amount")
+        val existing = storage.getAuditInput(yearId)?.priorYearStatements?.firstOrNull {
+            it.statementType == PriorStatementType.BS_LIABILITIES &&
+                it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
+        }
+        storage.savePriorYearLine(
+            yearId,
+            PriorYearStatementLine(
+                id = existing?.id ?: UUID.randomUUID().toString(),
+                yearId = yearId,
+                statementType = PriorStatementType.BS_LIABILITIES,
+                lineKey = StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES,
+                labelEn = "Non-Statutory Reserves",
+                labelTa = "சட்டப்பூர்வமற்ற காப்பு நிதிகள்",
+                sortOrder = existing?.sortOrder ?: 90,
+                amount = money,
+            ),
+        )
+        "Prior BS Non-Statutory Reserves saved."
+    }
 
     fun addManualHead(schedule: ScheduleId, kind: HeadKind, nameEn: String, nameTa: String) = runAction {
         val societyId = _state.value.selectedSocietyId ?: error("No society selected")

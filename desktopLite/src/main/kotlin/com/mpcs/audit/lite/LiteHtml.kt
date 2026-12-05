@@ -103,7 +103,7 @@ internal fun liteHtmlPage(token: String): String = """
   </div>
   <div class="header-actions">
     <button class="btn-outline-light" onclick="toggleGuide()">How It Works / வழிகாட்டி</button>
-    <span class="badge">v1.4.2 · Offline Vault</span>
+    <span class="badge">v1.5.0 · Offline Vault</span>
   </div>
 </header>
 
@@ -151,6 +151,7 @@ internal fun liteHtmlPage(token: String): String = """
         <button class="tab" onclick="showEntryTab('ob', this)">Opening / தொடக்கம்</button>
         <button class="tab" onclick="showEntryTab('bk', this)">Bank / வங்கி</button>
         <button class="tab" onclick="showEntryTab('un', this)">Union / ஒன்றியம்</button>
+        <button class="tab" onclick="showEntryTab('s9', this)">Sch 9 / அட். 9</button>
       </div>
       <div id="tab-mk" style="display:none">
         <b style="font-size:12px;color:var(--ai)">Milk Purchase / பால் கொள்முதல்</b>
@@ -218,6 +219,7 @@ internal fun liteHtmlPage(token: String): String = """
             <option value="SCH5_DEBTOR_OB">Sundry Debtors O/B (Sch 5)</option>
             <option value="SCH6_PAYABLE_OB">Schedule 6 – Payable O/B</option>
             <option value="SCH7_RESERVE_OB">Schedule 7 – Reserves O/B</option>
+            <option value="SCH9_NON_STATUTORY_RESERVE_OB">Schedule 9 – Non-Statutory Reserves O/B</option>
           </select>
         </div>
         <div class="row">
@@ -232,6 +234,11 @@ internal fun liteHtmlPage(token: String): String = """
         <div class="row">
           <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH5_DEBTOR_OB','sys_sch5_union_milk_sales')">Union: Net receivable A (Debtors)</button>
           <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH4_CREDITOR_OB','sys_sch4_milk_purchase_payable')">Milk: Net payable A (Creditors)</button>
+        </div>
+        <div class="row" style="margin-top:4px">
+          <input id="priorNsrAmt" placeholder="Prior BS: Non-Statutory Reserves Total (₹)"/>
+          <button class="ghost" onclick="savePriorNsr()">Save Prior Non-Statutory Total</button>
+          <span id="priorNsrCur" style="font-size:11px;color:var(--nezumi)"></span>
         </div>
         <div id="obList" style="max-height:110px;overflow:auto;margin-bottom:8px"></div>
         <b style="font-size:12px;color:var(--ai)">Schedule 8 – Opening Fixed Deposits (FD) / நிரந்தர வைப்பு</b>
@@ -284,7 +291,7 @@ internal fun liteHtmlPage(token: String): String = """
           <select id="unSec">
             <option value="CURRENT_YEAR">CURRENT_YEAR</option>
             <option value="LAST_YEAR">LAST_YEAR</option>
-            <option value="PENDING_SECTION">PENDING_SECTION</option>
+            <option value="PENDING">PENDING</option>
           </select>
           <select id="unDir">
             <option value="DEDUCTION">DEDUCTION (-)</option>
@@ -300,6 +307,20 @@ internal fun liteHtmlPage(token: String): String = """
         </div>
         <div id="unKpis" style="margin-bottom:6px"></div>
         <div id="unList" style="max-height:140px;overflow:auto"></div>
+      </div>
+      <div id="tab-s9" style="display:none">
+        <b style="font-size:12px;color:var(--ai)">Schedule 9 – Non-Statutory Reserves / சட்டப்பூர்வமற்ற காப்பு நிதிகள்</b>
+        <div class="row" style="margin-top:4px">
+          <select id="s9Head" onchange="toggleS9Other()"></select>
+          <input id="s9Other" placeholder="Others – Manual Head Name" style="display:none"/>
+        </div>
+        <div class="row">
+          <input id="s9A" placeholder="O/B A (₹)"/>
+          <input id="s9B" placeholder="Reservation Made B (₹)"/>
+          <input id="s9C" placeholder="Reservation Released C (₹)"/>
+          <button class="shu" onclick="saveSch9()">Save Sch 9</button>
+        </div>
+        <div id="s9List" style="max-height:160px;overflow:auto"></div>
       </div>
     </div>
 
@@ -335,7 +356,7 @@ function toggleGuide() {
   el.style.display = (el.style.display === 'none') ? 'block' : 'none';
 }
 function showEntryTab(which, btn) {
-  ['db','mk','ob','bk','un'].forEach(k => document.getElementById('tab-'+k).style.display = (k===which?'block':'none'));
+  ['db','mk','ob','bk','un','s9'].forEach(k => document.getElementById('tab-'+k).style.display = (k===which?'block':'none'));
   document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
 }
@@ -367,7 +388,8 @@ const OB_SCHED_MAP = {
   SCH4_CREDITOR_OB:'SCH_4_SUNDRY_CREDITORS',
   SCH5_DEBTOR_OB:'SCH_5_SUNDRY_DEBTORS',
   SCH6_PAYABLE_OB:'SCH_6_NET_PROFIT_SHARE',
-  SCH7_RESERVE_OB:'SCH_7_RESERVES_FUNDS'
+  SCH7_RESERVE_OB:'SCH_7_RESERVES_FUNDS',
+  SCH9_NON_STATUTORY_RESERVE_OB:'SCH_9_NON_STATUTORY_RESERVES'
 };
 function dbSchedFor(c) {
   return ({
@@ -424,6 +446,12 @@ function render(s) {
   syncObSubHeads(true);
   syncFdHeads(true);
   syncStockHeads(true);
+  syncSch9Heads(true);
+  document.getElementById('priorNsrCur').textContent = 'Prior BS: ' + (s.priorNonStatRes || '0.00');
+  if (!priorNsrAmt.value && s.rawPriorNonStatRes && s.rawPriorNonStatRes !== '0.00' && s.rawPriorNonStatRes !== '0') priorNsrAmt.value = s.rawPriorNonStatRes;
+  document.getElementById('s9List').innerHTML = (s.sch9Rows || []).map(r =>
+    `<div class="kpi" style="cursor:pointer" onclick="pickS9Row('${'$'}{esc(r.headId)}')"><span>${'$'}{esc(r.label)}<br/><small>A: ${'$'}{esc(r.obA)} · B: ${'$'}{esc(r.madeB)} · C: ${'$'}{esc(r.releasedC)}</small></span><b>${'$'}{esc(r.balance)}</b></div>`
+  ).join('');
   document.getElementById('kpis').innerHTML = [
     ['R&C Receipts', s.rcReceiptsTotal], ['R&C Charges', s.rcChargesTotal],
     ['Gross Profit', s.grossProfit], ['Net Profit', s.netProfit],
@@ -719,6 +747,32 @@ async function saveMilkSale() {
 async function delMilkSale(id) {
   const d = await api('/api/milk/sale/delete', {id});
   if (d) { if (editingMsId===id) resetMilkSale(); render(d); showMsg('Milk sale deleted.'); }
+}
+function syncSch9Heads(preserve) {
+  const prev = preserve ? s9Head.value : '';
+  const rows = lastLiteState?.sch9Rows || [];
+  let html = rows.map(r => '<option value="' + esc(r.headId) + '">' + esc(r.label) + '</option>').join('');
+  html += '<option value="__OTHER__">Others – Manual entry</option>';
+  s9Head.innerHTML = html;
+  if (prev && [...s9Head.options].some(o => o.value === prev)) s9Head.value = prev;
+  toggleS9Other();
+}
+function toggleS9Other() {
+  s9Other.style.display = (s9Head.value === '__OTHER__') ? 'inline-block' : 'none';
+}
+function pickS9Row(headId) {
+  const r = (lastLiteState?.sch9Rows || []).find(x => x.headId === headId);
+  if (!r) return;
+  s9Head.value = r.headId; toggleS9Other();
+  s9A.value = r.rawObA; s9B.value = r.rawMadeB; s9C.value = r.rawReleasedC;
+}
+async function saveSch9() {
+  const d = await api('/api/schedule9', {headId: s9Head.value, otherName: s9Other.value, obA: s9A.value, madeB: s9B.value, releasedC: s9C.value});
+  if (d) { s9Other.value = ''; render(d); showMsg('Schedule 9 Non-Statutory Reserve saved.'); }
+}
+async function savePriorNsr() {
+  const d = await api('/api/prior/nsr', {amount: priorNsrAmt.value});
+  if (d) { render(d); showMsg('Prior BS Non-Statutory Reserves saved.'); }
 }
 async function doExport(kind) { const r = await api('/api/export', {kind}); if (r && r.exported) showMsg('Exported: ' + r.exported); }
 refresh();

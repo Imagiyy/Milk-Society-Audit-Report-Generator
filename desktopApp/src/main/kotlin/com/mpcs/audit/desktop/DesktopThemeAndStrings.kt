@@ -200,11 +200,11 @@ enum class DesktopNavRoute(
     ),
     SCHEDULES(
         7, DesktopNavPhase.SCHEDULES,
-        "Schedules 1–8", "அட்டவணைகள் 1–8",
-        "Inspect computed Schedules 1–8, add year-end dues/adjustments (Col B/C), or create custom heads.",
-        "அட்டவணைகள் 1–8 கணக்கீடுகளைச் சரிபார்க்கவும்; ஆண்டிறுதி நிலுவை (B/C) அல்லது புதிய தலைப்பைச் சேர்க்கவும்.",
-        "Feeds Trading Account (Sch 1, Sch 3), Profit & Loss (Sch 2, Sch 3), and Balance Sheet Assets/Liabilities (Sch 4–8).",
-        "வியாபாரக் கணக்கு (1, 3), லாப-நட்டம் (2, 3), மற்றும் இருப்புநிலைக் குறிப்பிற்கு (4–8) நேரடியாகச் செல்லும்.",
+        "Schedules 1–9", "அட்டவணைகள் 1–9",
+        "Inspect computed Schedules 1–9, add year-end dues/adjustments (Col B/C), or create custom heads.",
+        "அட்டவணைகள் 1–9 கணக்கீடுகளைச் சரிபார்க்கவும்; ஆண்டிறுதி நிலுவை (B/C) அல்லது புதிய தலைப்பைச் சேர்க்கவும்.",
+        "Feeds Trading Account (Sch 1, Sch 3), Profit & Loss (Sch 2, Sch 3, Sch 9), and Balance Sheet (Sch 4–9).",
+        "வியாபாரக் கணக்கு (1, 3), லாப-நட்டம் (2, 3, 9), மற்றும் இருப்புநிலைக் குறிப்பிற்கு (4–9) நேரடியாகச் செல்லும்.",
     ),
     STOCK_MANUAL(
         8, DesktopNavPhase.SCHEDULES,
