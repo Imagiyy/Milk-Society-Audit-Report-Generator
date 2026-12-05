@@ -578,8 +578,15 @@ class AuditWorkspaceUseCases @Inject constructor(
         sourceResult.schedules.getValue(ScheduleId.SCH_3_MISC_INCOME).rows.forEach {
             mapAndAddOpening(ScheduleId.SCH_3_MISC_INCOME, OpeningKind.SCH3_LAST_YEAR_DUE_C, it.labelEn, it.labelTa, it.colB)
         }
+        val pendingUnionSch4ByHead = com.mpcs.audit.core.engine.PostingRuleTable.resolveUnionSectionSch4AmountsByHead(
+            sourceInput,
+            com.mpcs.audit.core.model.domain.UnionSection.PENDING,
+        )
         sourceResult.schedules.getValue(ScheduleId.SCH_4_SUNDRY_CREDITORS).rows.forEach {
-            mapAndAddOpening(ScheduleId.SCH_4_SUNDRY_CREDITORS, OpeningKind.SCH4_CREDITOR_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+            val nonUnionClosing = it.closingOrTotal - (pendingUnionSch4ByHead[it.headId] ?: Money.ZERO)
+            if (!nonUnionClosing.isZero) {
+                mapAndAddOpening(ScheduleId.SCH_4_SUNDRY_CREDITORS, OpeningKind.SCH4_CREDITOR_OB, it.labelEn, it.labelTa, nonUnionClosing)
+            }
         }
         sourceResult.schedules.getValue(ScheduleId.SCH_5_SUNDRY_DEBTORS).rows.forEach {
             mapAndAddOpening(ScheduleId.SCH_5_SUNDRY_DEBTORS, OpeningKind.SCH5_DEBTOR_OB, it.labelEn, it.labelTa, it.closingOrTotal)
@@ -592,6 +599,32 @@ class AuditWorkspaceUseCases @Inject constructor(
         sourceResult.schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS).rows.forEach {
             mapAndAddOpening(ScheduleId.SCH_7_RESERVES_FUNDS, OpeningKind.SCH7_RESERVE_OB, it.labelEn, it.labelTa, it.closingOrTotal)
         }
+        sourceResult.schedules.getValue(ScheduleId.SCH_9_NON_STATUTORY_RESERVES).rows.forEach {
+            mapAndAddOpening(ScheduleId.SCH_9_NON_STATUTORY_RESERVES, OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB, it.labelEn, it.labelTa, it.closingOrTotal)
+        }
+
+        val sourceHeadsById = sourceInput.heads.associateBy { it.id }
+        val targetHeadsById = targetHeads.associateBy { it.id }
+        fun mapUnionHeadId(oldId: String?): String? {
+            if (oldId == null) return null
+            targetHeadsById[oldId]?.let { return it.id }
+            val oldHead = sourceHeadsById[oldId] ?: return null
+            return findMatchingHead(oldHead.schedule, oldHead.nameEn, oldHead.nameTa)?.id
+        }
+        val carriedUnionLastYear = sourceInput.unionLines
+            .filter { it.section == com.mpcs.audit.core.model.domain.UnionSection.PENDING && !it.amount.isZero }
+            .mapNotNull { ul ->
+                val newHeadId = mapUnionHeadId(ul.headId) ?: return@mapNotNull null
+                ul.copy(
+                    id = UUID.randomUUID().toString(),
+                    yearId = targetYearId,
+                    section = com.mpcs.audit.core.model.domain.UnionSection.LAST_YEAR,
+                    headId = newHeadId,
+                    memberHeadId = mapUnionHeadId(ul.memberHeadId),
+                    societyHeadId = mapUnionHeadId(ul.societyHeadId),
+                    customTargetHeadId = mapUnionHeadId(ul.customTargetHeadId),
+                ).toEntity()
+            }
 
         // Comparative prior statement lines across R&C, Trading, P&L, and Balance Sheet
         val priorLines = buildList {
@@ -664,6 +697,10 @@ class AuditWorkspaceUseCases @Inject constructor(
         db.withTransaction {
             dataDao.getOpeningBalances(targetYearId).forEach { dataDao.deleteOpeningBalanceById(it.id) }
             dataDao.upsertOpeningBalances(openingsToSave.filter { !it.amount.isZero }.map { it.toEntity() })
+            dataDao.getUnionLines(targetYearId)
+                .filter { it.section == com.mpcs.audit.core.model.domain.UnionSection.LAST_YEAR.name }
+                .forEach { dataDao.deleteUnionLineById(it.id) }
+            dataDao.upsertUnionLines(carriedUnionLastYear)
             dataDao.getPriorYearStatements(targetYearId).forEach { dataDao.deletePriorStatementById(it.id) }
             dataDao.upsertPriorYearStatements(priorLines)
             dataDao.getStockItems(targetYearId).filter { it.isOpening }.forEach { dataDao.deleteStockItemById(it.id) }
@@ -810,6 +847,11 @@ class AuditWorkspaceUseCases @Inject constructor(
             .filter { it.sch6HeadType == Sch6HeadType.PAYABLE }
             .fold(Money.ZERO) { a, r -> a + r.closingOrTotal }
         val sch7Close = sourceResult.schedules.getValue(ScheduleId.SCH_7_RESERVES_FUNDS).totalClosingOrTotal
+        val sch9Close = sourceResult.schedules.getValue(ScheduleId.SCH_9_NON_STATUTORY_RESERVES).totalClosingOrTotal
+        val targetUnionLySch4 = com.mpcs.audit.core.engine.PostingRuleTable.resolveUnionSectionSch4AmountsByHead(
+            targetInput,
+            com.mpcs.audit.core.model.domain.UnionSection.LAST_YEAR,
+        ).values.fold(Money.ZERO) { a, m -> a + m }
 
         val candidates = listOf(
             CarryForwardDiffItem("cash", "Cash in hand O/B", "கையில் உள்ள ரொக்கம்", oldOb(OpeningKind.CASH_OB), sourceResult.dayBookCashCb),
@@ -825,10 +867,11 @@ class AuditWorkspaceUseCases @Inject constructor(
             CarryForwardDiffItem("sch1", "Schedule 1 Last-Year Due", "அட்டவணை 1 நிலுவை", oldOb(OpeningKind.SCH1_LAST_YEAR_DUE_C), sch1B),
             CarryForwardDiffItem("sch2", "Schedule 2 Last-Year Due", "அட்டவணை 2 நிலுவை", oldOb(OpeningKind.SCH2_LAST_YEAR_DUE_C), sch2B),
             CarryForwardDiffItem("sch3", "Schedule 3 Last-Year Due", "அட்டவணை 3 நிலுவை", oldOb(OpeningKind.SCH3_LAST_YEAR_DUE_C), sch3B),
-            CarryForwardDiffItem("sch4", "Schedule 4 Sundry Creditors O/B", "அட்டவணை 4 கடனாளி", oldOb(OpeningKind.SCH4_CREDITOR_OB), sch4Close),
+            CarryForwardDiffItem("sch4", "Schedule 4 Sundry Creditors O/B", "அட்டவணை 4 கடனாளி", oldOb(OpeningKind.SCH4_CREDITOR_OB) + targetUnionLySch4, sch4Close),
             CarryForwardDiffItem("sch5", "Schedule 5 Sundry Debtors O/B", "அட்டவணை 5 கடன்தாரர்", oldOb(OpeningKind.SCH5_DEBTOR_OB), sch5Close),
             CarryForwardDiffItem("sch6", "Schedule 6 Payable O/B", "அட்டவணை 6 கொடுக்க வேண்டியது", oldOb(OpeningKind.SCH6_PAYABLE_OB), sch6PayClose),
             CarryForwardDiffItem("sch7", "Schedule 7 Reserves O/B", "அட்டவணை 7 காப்பு நிதி", oldOb(OpeningKind.SCH7_RESERVE_OB), sch7Close),
+            CarryForwardDiffItem("sch9", "Schedule 9 Non-Statutory Reserves O/B", "அட்டவணை 9 சட்டப்பூர்வமற்ற காப்பு நிதிகள்", oldOb(OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB), sch9Close),
         )
         return candidates.filter { it.previousAmount != it.newAmount }
     }
@@ -1065,22 +1108,110 @@ class AuditWorkspaceUseCases @Inject constructor(
         return memberShare to societyShare
     }
 
-    // ---- Schedules 1–8 & Manual Adjustments Use-Cases (Phase 3B) ----
+    // ---- Schedules 1–9 & Manual Adjustments Use-Cases (Phase 3B) ----
 
     suspend fun saveScheduleDueColB(yearId: String, schedule: ScheduleId, headId: String, amount: Money) {
+        saveScheduleColumnAmount(yearId, schedule, headId, ScheduleColumn.COL_B_YEAR_END_DUE, amount)
+    }
+
+    suspend fun saveSchedule9Values(
+        yearId: String,
+        headId: String,
+        openingObA: Money,
+        reservationMadeB: Money,
+        reservationReleasedC: Money,
+    ) {
         requireUnlockedYear(yearId)
-        require(
-            schedule == ScheduleId.SCH_1_TRADING_EXPENSES ||
-                schedule == ScheduleId.SCH_2_EC_EXPENSES ||
-                schedule == ScheduleId.SCH_3_MISC_INCOME,
-        ) { "Only Schedules 1-3 support Col B Year-End Due input" }
+        require(headId.isNotBlank()) { "Schedule 9 head is required" }
+        db.withTransaction {
+            dataDao.deleteOpeningBalanceByKey(
+                yearId = yearId,
+                kind = OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB.name,
+                headId = headId,
+            )
+            if (!openingObA.isZero) {
+                dataDao.upsertOpeningBalances(
+                    listOf(
+                        OpeningBalance(
+                            id = UUID.randomUUID().toString(),
+                            yearId = yearId,
+                            kind = OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+                            headId = headId,
+                            amount = openingObA,
+                        ).toEntity(),
+                    ),
+                )
+            }
+            dataDao.deleteScheduleInputByKey(
+                yearId = yearId,
+                schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES.name,
+                headId = headId,
+                column = ScheduleColumn.COL_9B_RESERVATION_MADE.name,
+            )
+            dataDao.deleteScheduleInputByKey(
+                yearId = yearId,
+                schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES.name,
+                headId = headId,
+                column = ScheduleColumn.COL_9C_RESERVATION_RELEASED.name,
+            )
+            val inputs = buildList {
+                if (!reservationMadeB.isZero) {
+                    add(
+                        ScheduleInput(
+                            id = UUID.randomUUID().toString(),
+                            yearId = yearId,
+                            schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                            headId = headId,
+                            column = ScheduleColumn.COL_9B_RESERVATION_MADE,
+                            amount = reservationMadeB,
+                        ).toEntity(),
+                    )
+                }
+                if (!reservationReleasedC.isZero) {
+                    add(
+                        ScheduleInput(
+                            id = UUID.randomUUID().toString(),
+                            yearId = yearId,
+                            schedule = ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+                            headId = headId,
+                            column = ScheduleColumn.COL_9C_RESERVATION_RELEASED,
+                            amount = reservationReleasedC,
+                        ).toEntity(),
+                    )
+                }
+            }
+            if (inputs.isNotEmpty()) {
+                dataDao.upsertScheduleInputs(inputs)
+            }
+        }
+    }
+
+    suspend fun saveScheduleColumnAmount(
+        yearId: String,
+        schedule: ScheduleId,
+        headId: String,
+        column: ScheduleColumn,
+        amount: Money,
+    ) {
+        requireUnlockedYear(yearId)
+        val valid = when (schedule) {
+            ScheduleId.SCH_1_TRADING_EXPENSES,
+            ScheduleId.SCH_2_EC_EXPENSES,
+            ScheduleId.SCH_3_MISC_INCOME,
+            -> column == ScheduleColumn.COL_B_YEAR_END_DUE
+            ScheduleId.SCH_9_NON_STATUTORY_RESERVES ->
+                column == ScheduleColumn.COL_9B_RESERVATION_MADE ||
+                    column == ScheduleColumn.COL_9C_RESERVATION_RELEASED
+            else -> false
+        }
+        require(valid) { "Unsupported schedule/column input: $schedule / $column" }
         require(headId.isNotBlank()) { "Schedule head is required" }
         db.withTransaction {
             dataDao.deleteScheduleInputByKey(
                 yearId = yearId,
                 schedule = schedule.name,
                 headId = headId,
-                column = ScheduleColumn.COL_B_YEAR_END_DUE.name,
+                column = column.name,
             )
             if (!amount.isZero) {
                 dataDao.upsertScheduleInputs(
@@ -1090,7 +1221,7 @@ class AuditWorkspaceUseCases @Inject constructor(
                             yearId = yearId,
                             schedule = schedule,
                             headId = headId,
-                            column = ScheduleColumn.COL_B_YEAR_END_DUE,
+                            column = column,
                             amount = amount,
                         ).toEntity(),
                     ),
@@ -1303,6 +1434,7 @@ class AuditWorkspaceUseCases @Inject constructor(
         ScheduleId.SCH_6_NET_PROFIT_SHARE -> HeadKind.PROFIT_SHARE
         ScheduleId.SCH_7_RESERVES_FUNDS -> HeadKind.RESERVE_FUND
         ScheduleId.SCH_8_FIXED_DEPOSITS -> HeadKind.FIXED_DEPOSIT
+        ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
         ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
         ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
         ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
@@ -1320,6 +1452,7 @@ class AuditWorkspaceUseCases @Inject constructor(
             OpeningKind.SCH5_DEBTOR_OB,
             OpeningKind.SCH6_PAYABLE_OB,
             OpeningKind.SCH7_RESERVE_OB,
+            OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
         )
     }
 

@@ -609,7 +609,7 @@ object PdfAuditReportExporter {
                 emitComparativeStatement(doc.tradingStatement)
                 emitComparativeStatement(doc.plStatement)
                 emitComparativeStatement(doc.balanceSheet)
-                val schTitle = AuditReportDocumentBuilder.label("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang, singleLine = true)
+                val schTitle = AuditReportDocumentBuilder.label("Schedules 1 to 9", "அட்டவணைகள் 1 முதல் 9", lang, singleLine = true)
                 emitSchedules(doc.schedules, schTitle, includeBanner = false)
             }
             ExportScope.UnionSheet -> emitUnionSheet(includeBanner = true)

@@ -48,6 +48,7 @@ object DataModule {
             AuditDatabase.MIGRATION_1_2,
             AuditDatabase.MIGRATION_2_3,
             AuditDatabase.MIGRATION_3_4,
+            AuditDatabase.MIGRATION_4_5,
         ).build()
     }
 

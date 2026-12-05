@@ -388,6 +388,41 @@ class DesktopSqliteStorage(
         if (!hasObNote) {
             st.executeUpdate("ALTER TABLE opening_balances ADD COLUMN note TEXT NOT NULL DEFAULT ''")
         }
+        // Seed any new system heads (e.g. Schedule 9 Non-Statutory Reserves) into existing societies
+        val existingSocIds = mutableListOf<String>()
+        st.executeQuery("SELECT DISTINCT societyId FROM heads WHERE isSystem = 1").use { rs ->
+            while (rs.next()) existingSocIds += rs.getString(1)
+        }
+        existingSocIds.forEach { socId ->
+            val existingKeys = mutableSetOf<String>()
+            c.prepareStatement("SELECT systemKey FROM heads WHERE societyId=? AND systemKey IS NOT NULL").use { ps ->
+                ps.setString(1, socId)
+                ps.executeQuery().use { rs -> while (rs.next()) existingKeys += rs.getString(1) }
+            }
+            SystemHeadSeeds.createForSociety(socId)
+                .filter { it.systemKey !in existingKeys }
+                .forEach { h ->
+                    c.prepareStatement(
+                        "INSERT OR IGNORE INTO heads(id,societyId,systemKey,conceptGroupId,nameEn,nameTa,schedule,kind,isSystem,sortOrder,retainedOrPayable,matchKey,aliasesJson,translationMissing) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    ).use { ps ->
+                        ps.setString(1, h.id)
+                        ps.setString(2, h.societyId)
+                        ps.setString(3, h.systemKey)
+                        ps.setString(4, h.conceptGroupId)
+                        ps.setString(5, h.nameEn)
+                        ps.setString(6, h.nameTa)
+                        ps.setString(7, h.schedule.name)
+                        ps.setString(8, h.kind.name)
+                        ps.setInt(9, if (h.isSystem) 1 else 0)
+                        ps.setInt(10, h.sortOrder)
+                        ps.setString(11, h.retainedOrPayable?.name)
+                        ps.setString(12, h.matchKey)
+                        ps.setString(13, json.encodeToString(h.aliases))
+                        ps.setInt(14, if (h.translationMissing) 1 else 0)
+                        ps.executeUpdate()
+                    }
+                }
+        }
             }
             c.commit()
         } catch (t: Throwable) {

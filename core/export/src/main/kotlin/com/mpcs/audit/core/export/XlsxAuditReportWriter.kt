@@ -190,7 +190,7 @@ object XlsxAuditReportWriter {
             lang = lang,
         )
 
-        // Sheet 6: Schedules 1 to 8 (or individual schedule) with A+B, Closing formulas, SUM totals
+        // Sheet 6: Schedules 1 to 9 (or individual schedule) with A+B, Closing formulas, SUM totals
         fun buildSchedulesSheet(
             sheetName: String,
             sheetHeaderTitle: String,
@@ -300,7 +300,7 @@ object XlsxAuditReportWriter {
                 rcSheet,
                 tradingPlSheet,
                 bsSheet,
-                buildSchedulesSheet("Schedules_1_8", t("Schedules 1 to 8", "அட்டவணைகள் 1 முதல் 8", lang), doc.schedules),
+                buildSchedulesSheet("Schedules_1_9", t("Schedules 1 to 9", "அட்டவணைகள் 1 முதல் 9", lang), doc.schedules),
             )
             ExportScope.UnionSheet -> listOf(sheet2)
             ExportScope.ReceiptsAndCharges -> listOf(rcSheet)

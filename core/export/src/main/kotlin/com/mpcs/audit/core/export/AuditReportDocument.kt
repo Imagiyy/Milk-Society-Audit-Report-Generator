@@ -400,6 +400,7 @@ object AuditReportDocumentBuilder {
         ScheduleId.SCH_6_NET_PROFIT_SHARE,
         ScheduleId.SCH_7_RESERVES_FUNDS,
         ScheduleId.SCH_8_FIXED_DEPOSITS,
+        ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
     )
 
     private fun scheduleMetadata(id: ScheduleId): Pair<Pair<String, String>, List<Pair<String, String>>> = when (id) {
@@ -452,12 +453,19 @@ object AuditReportDocumentBuilder {
                 "Utilised (C)" to "பயன்படுத்தியது (C)",
                 "C/B" to "இறுதி இருப்பு",
             )
-        else ->
+        ScheduleId.SCH_8_FIXED_DEPOSITS ->
             ("Schedule 8 – Fixed Deposits" to "அட்டவணை 8 – நிரந்தர வைப்புத் தொகைகள்") to listOf(
                 "O/B" to "தொடக்க இருப்பு",
                 "Placed during year" to "நடப்பு ஆண்டு செலுத்தியது",
                 "Matured/withdrawn" to "முதிர்வு / திரும்பப் பெற்றது",
                 "C/B" to "இறுதி இருப்பு",
+            )
+        else ->
+            ("Schedule 9 – Non-Statutory Reserves" to "அட்டவணை 9 – சட்டப்பூர்வமற்ற காப்பு நிதிகள்") to listOf(
+                "O/B (A)" to "தொடக்க இருப்பு (A)",
+                "Reservation made (B)" to "நடப்பு ஆண்டு ஒதுக்கீடு (B)",
+                "Reservation released (C)" to "விடுவித்த தொகை (C)",
+                "Balance" to "இறுதி இருப்பு",
             )
     }
 

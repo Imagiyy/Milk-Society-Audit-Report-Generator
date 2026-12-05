@@ -58,6 +58,7 @@ val AUDIT_SCHEDULE_IDS: List<ScheduleId> = listOf(
     ScheduleId.SCH_6_NET_PROFIT_SHARE,
     ScheduleId.SCH_7_RESERVES_FUNDS,
     ScheduleId.SCH_8_FIXED_DEPOSITS,
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
 )
 
 fun ScheduleId.scheduleNumber(): Int = when (this) {
@@ -69,6 +70,7 @@ fun ScheduleId.scheduleNumber(): Int = when (this) {
     ScheduleId.SCH_6_NET_PROFIT_SHARE -> 6
     ScheduleId.SCH_7_RESERVES_FUNDS -> 7
     ScheduleId.SCH_8_FIXED_DEPOSITS -> 8
+    ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> 9
     else -> 0
 }
 
