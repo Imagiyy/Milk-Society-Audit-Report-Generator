@@ -72,6 +72,7 @@ data class LiteStateDto(
     val sch9Rows: List<LiteSch9RowDto> = emptyList(),
     val priorNonStatRes: String = "0.00",
     val rawPriorNonStatRes: String = "",
+    val statementRows: List<LiteStatementRowDto> = emptyList(),
 )
 
 @Serializable data class LiteSocietyDto(val id: String, val code: String, val nameEn: String, val nameTa: String)
@@ -125,6 +126,7 @@ data class LiteStateDto(
     val note: String,
 )
 @Serializable data class LiteAutoBankDto(val id: String, val isDebit: Boolean, val bankHeadId: String, val sourceLabel: String, val label: String, val amount: String)
+@Serializable data class LiteStatementRowDto(val statementType: String, val lineKey: String, val label: String, val current: String, val prior: String, val rawPrior: String)
 @Serializable data class LiteFdDto(val id: String, val headId: String, val label: String, val bankName: String, val fdNumber: String, val ob: String, val rawOb: String)
 @Serializable data class LiteStockDto(val id: String, val headId: String, val isOpening: Boolean, val label: String, val qty: String, val rawQty: String, val rate: String, val rawRate: String, val value: String)
 @Serializable data class LiteSch9RowDto(val headId: String, val label: String, val obA: String, val rawObA: String, val madeB: String, val rawMadeB: String, val releasedC: String, val rawReleasedC: String, val balance: String)
@@ -724,6 +726,38 @@ class LiteServer(
                 buildStateJson()
             }
         }
+        server.createContext("/api/prior/line") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val type = PriorStatementType.valueOf(params["statementType"] ?: "RC_RECEIPTS")
+                val lineKey = params["lineKey"]?.takeIf { it.isNotBlank() } ?: "custom_${System.currentTimeMillis()}"
+                val labelEn = params["labelEn"]?.trim()?.ifBlank { lineKey } ?: lineKey
+                val labelTa = params["labelTa"]?.trim()?.ifBlank { labelEn } ?: labelEn
+                val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid prior amount")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    val existing = storage.getAuditInput(yrId)?.priorYearStatements?.firstOrNull {
+                        it.statementType == type && it.lineKey == lineKey
+                    }
+                    storage.savePriorYearLine(
+                        yrId,
+                        PriorYearStatementLine(
+                            id = existing?.id ?: UUID.randomUUID().toString(),
+                            yearId = yrId,
+                            statementType = type,
+                            headId = existing?.headId,
+                            lineKey = lineKey,
+                            labelEn = labelEn,
+                            labelTa = labelTa,
+                            sortOrder = existing?.sortOrder ?: 50,
+                            amount = amt,
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
         server.createContext("/api/bank/account") { ex ->
             handlePost(ex) { params ->
                 val socId = selectedSocietyId ?: error("Select a society first")
@@ -1118,6 +1152,21 @@ class LiteServer(
                         it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
                 }?.amount ?: Money.ZERO
                 ).toBigDecimal().toPlainString(),
+            statementRows = if (result == null) emptyList() else buildList {
+                fun addAll(t: PriorStatementType, list: List<StatementLineResult>) {
+                    list.forEach { l ->
+                        add(LiteStatementRowDto(t.name, l.lineKey, l.labelEn, f(l.currentAmount), f(l.priorAmount), l.priorAmount.toBigDecimal().toPlainString()))
+                    }
+                }
+                addAll(PriorStatementType.RC_RECEIPTS, result.rcReceipts)
+                addAll(PriorStatementType.RC_CHARGES, result.rcCharges)
+                addAll(PriorStatementType.TRADING_EXPENDITURE, result.tradingExpenditure)
+                addAll(PriorStatementType.TRADING_INCOME, result.tradingIncome)
+                addAll(PriorStatementType.PL_EXPENDITURE, result.plExpenditure)
+                addAll(PriorStatementType.PL_INCOME, result.plIncome)
+                addAll(PriorStatementType.BS_LIABILITIES, result.bsLiabilities)
+                addAll(PriorStatementType.BS_ASSETS, result.bsAssets)
+            },
         )
         val encoded = json.encodeToString(dto)
         stateCache = CachedStateKey(activeSocId, activeYearId, storage.mutationVersion) to encoded

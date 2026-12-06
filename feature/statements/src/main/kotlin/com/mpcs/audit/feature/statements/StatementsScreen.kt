@@ -12,16 +12,32 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +61,9 @@ import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.AppSettings
 import com.mpcs.audit.core.model.domain.AuditResult
 import com.mpcs.audit.core.model.domain.CheckStatus
+import com.mpcs.audit.core.model.domain.PriorStatementType
+import com.mpcs.audit.core.model.domain.ScheduleId
+import com.mpcs.audit.core.model.domain.StatementLineKeys
 import com.mpcs.audit.core.model.domain.StatementLineResult
 import com.mpcs.audit.core.model.format.IndianNumberFormatter
 import com.mpcs.audit.core.model.types.Money
@@ -52,10 +71,22 @@ import com.mpcs.audit.core.ui.R
 import com.mpcs.audit.core.ui.components.AuditSectionLoadingContent
 import com.mpcs.audit.core.ui.components.AuditWorkspaceScaffold
 import com.mpcs.audit.core.ui.components.BilingualLabel
+import com.mpcs.audit.core.ui.components.MoneyAmountField
 import com.mpcs.audit.core.ui.components.PostingTraceSheet
+import com.mpcs.audit.core.ui.components.TamilSafeTextField
 import com.mpcs.audit.core.ui.components.TraceDialogPayload
 import com.mpcs.audit.core.ui.components.WorkspaceSection
 import com.mpcs.audit.core.ui.theme.AuditPalette
+
+private data class PriorEditRequest(
+    val statementType: PriorStatementType,
+    val lineKey: String,
+    val labelEn: String,
+    val labelTa: String,
+    val headId: String?,
+    val currentPrior: Money,
+    val isNewItem: Boolean = false,
+)
 
 private enum class StatementTab(val labelRes: Int) {
     RC(R.string.glossary_stmt_receipts_and_charges),
@@ -86,8 +117,10 @@ fun StatementsScreen(
         mutableIntStateOf(initialTab.coerceIn(0, StatementTab.entries.lastIndex))
     }
     var tracePayload by remember { mutableStateOf<TraceDialogPayload?>(null) }
+    var priorEdit by remember { mutableStateOf<PriorEditRequest?>(null) }
 
     val state = liveState
+    val isLocked = state?.input?.year?.isLocked == true
     val result = state?.result
     val checkStatus = when {
         result?.checkReport?.hasBlockingFailures == true -> CheckStatus.FAIL
@@ -164,11 +197,49 @@ fun StatementsScreen(
                 }
 
                 item(key = "hint") {
-                    Text(
-                        text = stringResource(R.string.stmt_tap_row_trace_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.stmt_tap_row_trace_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (!isLocked) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val defaultType = when (currentTab) {
+                                            StatementTab.RC -> PriorStatementType.RC_RECEIPTS
+                                            StatementTab.TRADING -> PriorStatementType.TRADING_EXPENDITURE
+                                            StatementTab.PL -> PriorStatementType.PL_EXPENDITURE
+                                            StatementTab.BALANCE_SHEET -> PriorStatementType.BS_LIABILITIES
+                                        }
+                                        priorEdit = PriorEditRequest(
+                                            statementType = defaultType,
+                                            lineKey = "custom_${System.currentTimeMillis()}",
+                                            labelEn = "",
+                                            labelTa = "",
+                                            headId = null,
+                                            currentPrior = Money.ZERO,
+                                            isNewItem = true,
+                                        )
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null)
+                                    Text(text = stringResource(R.string.stmt_add_prior_item))
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.stmt_prior_flow_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
 
                 when (currentTab) {
@@ -189,6 +260,16 @@ fun StatementsScreen(
                                 appLanguage = appLanguage,
                                 formatter = ::fmt,
                                 onLineClick = onLineClick,
+                                onEditPrior = if (isLocked) null else { isLeft, line ->
+                                    priorEdit = PriorEditRequest(
+                                        statementType = if (isLeft) PriorStatementType.RC_RECEIPTS else PriorStatementType.RC_CHARGES,
+                                        lineKey = line.lineKey,
+                                        labelEn = line.labelEn,
+                                        labelTa = line.labelTa,
+                                        headId = line.headId,
+                                        currentPrior = line.priorAmount,
+                                    )
+                                },
                             )
                         }
                     }
@@ -210,6 +291,16 @@ fun StatementsScreen(
                                 appLanguage = appLanguage,
                                 formatter = ::fmt,
                                 onLineClick = onLineClick,
+                                onEditPrior = if (isLocked) null else { isLeft, line ->
+                                    priorEdit = PriorEditRequest(
+                                        statementType = if (isLeft) PriorStatementType.TRADING_EXPENDITURE else PriorStatementType.TRADING_INCOME,
+                                        lineKey = line.lineKey,
+                                        labelEn = line.labelEn,
+                                        labelTa = line.labelTa,
+                                        headId = line.headId,
+                                        currentPrior = line.priorAmount,
+                                    )
+                                },
                             )
                         }
                     }
@@ -231,6 +322,16 @@ fun StatementsScreen(
                                 appLanguage = appLanguage,
                                 formatter = ::fmt,
                                 onLineClick = onLineClick,
+                                onEditPrior = if (isLocked) null else { isLeft, line ->
+                                    priorEdit = PriorEditRequest(
+                                        statementType = if (isLeft) PriorStatementType.PL_EXPENDITURE else PriorStatementType.PL_INCOME,
+                                        lineKey = line.lineKey,
+                                        labelEn = line.labelEn,
+                                        labelTa = line.labelTa,
+                                        headId = line.headId,
+                                        currentPrior = line.priorAmount,
+                                    )
+                                },
                             )
                         }
                     }
@@ -252,6 +353,16 @@ fun StatementsScreen(
                                 appLanguage = appLanguage,
                                 formatter = ::fmt,
                                 onLineClick = onLineClick,
+                                onEditPrior = if (isLocked) null else { isLeft, line ->
+                                    priorEdit = PriorEditRequest(
+                                        statementType = if (isLeft) PriorStatementType.BS_LIABILITIES else PriorStatementType.BS_ASSETS,
+                                        lineKey = line.lineKey,
+                                        labelEn = line.labelEn,
+                                        labelTa = line.labelTa,
+                                        headId = line.headId,
+                                        currentPrior = line.priorAmount,
+                                    )
+                                },
                             )
                         }
                     }
@@ -267,6 +378,18 @@ fun StatementsScreen(
             currencyStyle = settings.currencyStyle,
             negativeStyle = settings.negativeStyle,
             showTamilNumerals = settings.showTamilNumerals,
+        )
+    }
+
+    priorEdit?.let { req ->
+        PriorLineEditDialog(
+            request = req,
+            activeTab = StatementTab.entries[selectedTabIndex],
+            onDismiss = { priorEdit = null },
+            onSave = { stType, key, en, ta, amt ->
+                viewModel.savePriorLine(stType, key, en, ta, amt, req.headId)
+                priorEdit = null
+            },
         )
     }
 }
@@ -417,6 +540,7 @@ private fun StatementSidesContainer(
     appLanguage: AppLanguage,
     formatter: (Money) -> String,
     onLineClick: (StatementLineResult) -> Unit,
+    onEditPrior: ((isLeft: Boolean, StatementLineResult) -> Unit)? = null,
 ) {
     if (isTwoColumn) {
         Row(
@@ -433,6 +557,7 @@ private fun StatementSidesContainer(
                 appLanguage = appLanguage,
                 formatter = formatter,
                 onLineClick = onLineClick,
+                onEditPrior = onEditPrior?.let { cb -> { line -> cb(true, line) } },
                 modifier = Modifier.weight(1f),
             )
             StatementSideCard(
@@ -444,6 +569,7 @@ private fun StatementSidesContainer(
                 appLanguage = appLanguage,
                 formatter = formatter,
                 onLineClick = onLineClick,
+                onEditPrior = onEditPrior?.let { cb -> { line -> cb(false, line) } },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -458,6 +584,7 @@ private fun StatementSidesContainer(
                 appLanguage = appLanguage,
                 formatter = formatter,
                 onLineClick = onLineClick,
+                onEditPrior = onEditPrior?.let { cb -> { line -> cb(true, line) } },
             )
             StatementSideCard(
                 titleEn = rightTitleEn,
@@ -468,6 +595,7 @@ private fun StatementSidesContainer(
                 appLanguage = appLanguage,
                 formatter = formatter,
                 onLineClick = onLineClick,
+                onEditPrior = onEditPrior?.let { cb -> { line -> cb(false, line) } },
             )
         }
     }
@@ -483,6 +611,7 @@ private fun StatementSideCard(
     appLanguage: AppLanguage,
     formatter: (Money) -> String,
     onLineClick: (StatementLineResult) -> Unit,
+    onEditPrior: ((StatementLineResult) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -561,13 +690,24 @@ private fun StatementSideCard(
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(
-                        text = formatter(line.priorAmount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatter(line.priorAmount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (onEditPrior != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                            modifier = if (onEditPrior != null) Modifier.clickable { onEditPrior(line) }.padding(horizontal = 4.dp, vertical = 4.dp) else Modifier,
+                        )
+                        if (onEditPrior != null) {
+                            IconButton(onClick = { onEditPrior(line) }) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit_prior_line), tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             }
@@ -603,4 +743,99 @@ private fun StatementSideCard(
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PriorLineEditDialog(
+    request: PriorEditRequest,
+    activeTab: StatementTab,
+    onDismiss: () -> Unit,
+    onSave: (PriorStatementType, String, String, String, Money) -> Unit,
+) {
+    val tabTypes = when (activeTab) {
+        StatementTab.RC -> listOf(PriorStatementType.RC_RECEIPTS, PriorStatementType.RC_CHARGES)
+        StatementTab.TRADING -> listOf(PriorStatementType.TRADING_EXPENDITURE, PriorStatementType.TRADING_INCOME)
+        StatementTab.PL -> listOf(PriorStatementType.PL_EXPENDITURE, PriorStatementType.PL_INCOME)
+        StatementTab.BALANCE_SHEET -> listOf(PriorStatementType.BS_LIABILITIES, PriorStatementType.BS_ASSETS)
+    }
+    var selectedType by remember(request) { mutableStateOf(request.statementType) }
+    var labelEn by remember(request) { mutableStateOf(request.labelEn) }
+    var labelTa by remember(request) { mutableStateOf(request.labelTa) }
+    var amtText by remember(request) {
+        mutableStateOf(if (request.currentPrior.isZero) "" else request.currentPrior.toBigDecimal().toPlainString())
+    }
+    var lineKey by remember(request) { mutableStateOf(request.lineKey) }
+    var showError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.stmt_enter_prior_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (request.isNewItem) {
+                    var typeExpanded by remember { mutableStateOf(false) }
+                    ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
+                        OutlinedTextField(
+                            value = selectedType.name,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(text = stringResource(R.string.stmt_prior_side_label)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(typeExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        )
+                        ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
+                            tabTypes.forEach { t ->
+                                DropdownMenuItem(
+                                    text = { Text(text = t.name) },
+                                    onClick = { selectedType = t; typeExpanded = false },
+                                )
+                            }
+                        }
+                    }
+                    TamilSafeTextField(
+                        value = labelEn,
+                        onValueChange = { labelEn = it },
+                        label = stringResource(R.string.stmt_prior_item_name_en),
+                    )
+                    TamilSafeTextField(
+                        value = labelTa,
+                        onValueChange = { labelTa = it },
+                        label = stringResource(R.string.stmt_prior_item_name_ta),
+                    )
+                } else {
+                    Text(
+                        text = "${request.labelEn} (${request.labelTa})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                MoneyAmountField(
+                    rawText = amtText,
+                    onRawTextChange = { amtText = it; showError = false },
+                    label = stringResource(R.string.stmt_prior_amount_label),
+                    isError = showError,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = Money.parseOrNull(amtText.ifBlank { "0" })
+                    if (parsed == null || (request.isNewItem && labelEn.isBlank())) {
+                        showError = true
+                    } else {
+                        onSave(selectedType, lineKey, labelEn, labelTa, parsed)
+                    }
+                },
+            ) {
+                Text(text = stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.cancel))
+            }
+        },
+    )
 }

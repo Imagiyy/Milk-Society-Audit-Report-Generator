@@ -440,7 +440,7 @@ fun DesktopMainShell(
                                 DesktopNavRoute.UNION -> UnionScreen(controller, state, lang)
                                 DesktopNavRoute.SCHEDULES -> SchedulesScreen(controller, state, lang)
                                 DesktopNavRoute.STOCK_MANUAL -> StockManualScreen(controller, state, lang)
-                                DesktopNavRoute.STATEMENTS -> StatementsScreen(state, lang, isWideContent)
+                                DesktopNavRoute.STATEMENTS -> StatementsScreen(controller, state, lang, isWideContent)
                                 DesktopNavRoute.CHECKS -> CheckCentreScreen(controller, state, lang)
                                 DesktopNavRoute.REPORT -> ReportExportScreen(controller, state, lang)
                                 DesktopNavRoute.SETTINGS -> SettingsBackupScreen(controller, state, lang)
@@ -1150,28 +1150,6 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                             enabled = !state.isYearLocked && newBankName.isNotBlank(),
                             onClick = { controller.addBankAccount(newBankName.trim()); selectedKind = OpeningKind.BANK_OB; newBankName = "" },
                         ) { Text(bi("+ Add Bank", "+ வங்கி சேர்", lang)) }
-                    }
-                    HorizontalDivider(color = DesktopPalette.BorderSoft)
-                    val priorNsrAmt = input.priorYearStatements
-                        .firstOrNull {
-                            it.statementType == PriorStatementType.BS_LIABILITIES &&
-                                it.lineKey == StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
-                        }?.amount ?: Money.ZERO
-                    var priorNsrRaw by remember(priorNsrAmt) {
-                        mutableStateOf(if (priorNsrAmt.isZero) "" else priorNsrAmt.toBigDecimal().toPlainString())
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = priorNsrRaw,
-                            onValueChange = { priorNsrRaw = it },
-                            label = { Text(bi("Prior BS Liabilities: Non-Statutory Reserves (₹)", "முந்தைய BS பொறுப்பு: சட்டப்பூர்வமற்ற காப்பு நிதிகள் (₹)", lang)) },
-                            singleLine = true,
-                            modifier = Modifier.widthIn(min = 260.dp, max = 380.dp),
-                        )
-                        OutlinedButton(
-                            enabled = !state.isYearLocked,
-                            onClick = { controller.savePriorBsNonStatutoryReserves(priorNsrRaw) },
-                        ) { Text(bi("Save Prior Non-Statutory Total", "முந்தைய மொத்தம் சேமி", lang)) }
                     }
                 }
             }
@@ -2834,17 +2812,122 @@ private fun StockManualScreen(controller: DesktopAppController, state: DesktopUi
 
 // ── Screen 9: Statements ─────────────────────────────────────────────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatementsScreen(state: DesktopUiState, lang: AppLanguage, isWide: Boolean) {
+private fun StatementsScreen(controller: DesktopAppController, state: DesktopUiState, lang: AppLanguage, isWide: Boolean) {
     val res = state.auditResult ?: return NoYearPrompt(lang)
+    val input = state.auditInput
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf("R&C", "Trading", "P&L", "Balance Sheet")
 
+    var pType by remember { mutableStateOf(PriorStatementType.RC_RECEIPTS) }
+    var pLineKey by remember { mutableStateOf("") }
+    var pLabelEn by remember { mutableStateOf("") }
+    var pLabelTa by remember { mutableStateOf("") }
+    var pAmtRaw by remember { mutableStateOf("") }
+    var pEditingExisting by remember { mutableStateOf(false) }
+
+    fun tabDefaultTypes(t: Int): Pair<PriorStatementType, PriorStatementType> = when (t) {
+        0 -> PriorStatementType.RC_RECEIPTS to PriorStatementType.RC_CHARGES
+        1 -> PriorStatementType.TRADING_EXPENDITURE to PriorStatementType.TRADING_INCOME
+        2 -> PriorStatementType.PL_EXPENDITURE to PriorStatementType.PL_INCOME
+        else -> PriorStatementType.BS_LIABILITIES to PriorStatementType.BS_ASSETS
+    }
+
+    fun pickForPriorEdit(type: PriorStatementType, line: StatementLineResult) {
+        pType = type
+        pLineKey = line.lineKey
+        pLabelEn = line.labelEn
+        pLabelTa = line.labelTa
+        pAmtRaw = if (line.priorAmount.isZero) "" else line.priorAmount.toBigDecimal().toPlainString()
+        pEditingExisting = true
+    }
+
+    fun resetPriorForm() {
+        val (lType, _) = tabDefaultTypes(tab)
+        pType = lType
+        pLineKey = ""
+        pLabelEn = ""
+        pLabelTa = ""
+        pAmtRaw = ""
+        pEditingExisting = false
+    }
+
+    val sch1Due = res.schedules[ScheduleId.SCH_1_TRADING_EXPENSES]?.totalC ?: Money.ZERO
+    val sch2Due = res.schedules[ScheduleId.SCH_2_EC_EXPENSES]?.totalC ?: Money.ZERO
+    val sch3Due = res.schedules[ScheduleId.SCH_3_MISC_INCOME]?.totalC ?: Money.ZERO
+    val sch4Ob = res.schedules[ScheduleId.SCH_4_SUNDRY_CREDITORS]?.totalA ?: Money.ZERO
+    val sch5Ob = res.schedules[ScheduleId.SCH_5_SUNDRY_DEBTORS]?.totalA ?: Money.ZERO
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = tab, containerColor = DesktopPalette.CardSurface, contentColor = DesktopPalette.DeepNavy) {
-            tabs.forEachIndexed { idx, title -> Tab(selected = tab == idx, onClick = { tab = idx }, text = { Text(title, fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal) }) }
+            tabs.forEachIndexed { idx, title ->
+                Tab(
+                    selected = tab == idx,
+                    onClick = {
+                        tab = idx
+                        if (!pEditingExisting) pType = tabDefaultTypes(idx).first
+                    },
+                    text = { Text(title, fontWeight = if (tab == idx) FontWeight.Bold else FontWeight.Normal) },
+                )
+            }
+        }
+        Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    bi(
+                        "Prior Year Data & OB Dues Flow · Sch1 Due: ${fmtMoney(sch1Due)} · Sch2 Due: ${fmtMoney(sch2Due)} · Sch3 Due: ${fmtMoney(sch3Due)} · Sch4 O/B: ${fmtMoney(sch4Ob)} · Sch5 O/B: ${fmtMoney(sch5Ob)}",
+                        "முந்தைய ஆண்டு தரவு & அட்டவணை 1–5 நிலுவைகள்: அ1 ${fmtMoney(sch1Due)} · அ2 ${fmtMoney(sch2Due)} · அ3 ${fmtMoney(sch3Due)} · அ4 ${fmtMoney(sch4Ob)} · அ5 ${fmtMoney(sch5Ob)}",
+                        lang,
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DesktopPalette.TealAccent,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (!state.isYearLocked && input != null) {
+                    val (lType, rType) = tabDefaultTypes(tab)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = pType == lType, onClick = { pType = lType }, label = { Text(lType.name) })
+                        FilterChip(selected = pType == rType, onClick = { pType = rType }, label = { Text(rType.name) })
+                        OutlinedTextField(
+                            value = pLabelEn,
+                            onValueChange = { if (!pEditingExisting) pLabelEn = it },
+                            readOnly = pEditingExisting,
+                            label = { Text(bi("Item (click row ✎ or type new)", "இனம் (✎ தட்டவும் / புதிதாக சேர்)", lang)) },
+                            modifier = Modifier.widthIn(min = 210.dp, max = 310.dp),
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = pAmtRaw,
+                            onValueChange = { pAmtRaw = it },
+                            label = { Text(bi("Prior Amount (₹)", "முந்தைய தொகை (₹)", lang)) },
+                            modifier = Modifier.widthIn(min = 140.dp, max = 200.dp),
+                            singleLine = true,
+                        )
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
+                            enabled = pAmtRaw.isNotBlank() && pLabelEn.isNotBlank(),
+                            onClick = {
+                                val key = pLineKey.ifBlank { "custom_${System.currentTimeMillis()}" }
+                                controller.upsertPriorStatementLine(
+                                    statementType = pType,
+                                    lineKey = key,
+                                    labelEn = pLabelEn,
+                                    labelTa = pLabelTa.ifBlank { pLabelEn },
+                                    amountRaw = pAmtRaw,
+                                )
+                                resetPriorForm()
+                            },
+                        ) { Text(bi("Save Prior", "சேமி", lang)) }
+                        if (pEditingExisting || pLabelEn.isNotBlank() || pAmtRaw.isNotBlank()) {
+                            OutlinedButton(onClick = { resetPriorForm() }) { Text(bi("Clear", "அழி", lang)) }
+                        }
+                    }
+                }
+            }
         }
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val (lType, rType) = tabDefaultTypes(tab)
             val (leftTitle, leftRows, leftTotal, rightTitle, rightRows, rightTotal) = when (tab) {
                 0 -> StatementViewData("Receipts", res.rcReceipts, res.rcReceiptsTotal, "Charges", res.rcCharges, res.rcChargesTotal)
                 1 -> StatementViewData("Expenditure", res.tradingExpenditure, res.tradingTotal, "Income", res.tradingIncome, res.tradingTotal)
@@ -2853,15 +2936,31 @@ private fun StatementsScreen(state: DesktopUiState, lang: AppLanguage, isWide: B
             }
             if (isWide) {
                 Row(modifier = Modifier.padding(16.dp).fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    StatementSideColumn(leftTitle, leftRows, leftTotal, lang, state.settings.showTamilNumerals, Modifier.weight(1f).fillMaxHeight())
+                    StatementSideColumn(
+                        leftTitle, leftRows, leftTotal, lang, state.settings.showTamilNumerals,
+                        onEditPrior = if (state.isYearLocked) null else { line -> pickForPriorEdit(lType, line) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                     VerticalDivider(color = DesktopPalette.BorderSoft)
-                    StatementSideColumn(rightTitle, rightRows, rightTotal, lang, state.settings.showTamilNumerals, Modifier.weight(1f).fillMaxHeight())
+                    StatementSideColumn(
+                        rightTitle, rightRows, rightTotal, lang, state.settings.showTamilNumerals,
+                        onEditPrior = if (state.isYearLocked) null else { line -> pickForPriorEdit(rType, line) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
                 }
             } else {
                 Column(modifier = Modifier.padding(16.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StatementSideColumn(leftTitle, leftRows, leftTotal, lang, state.settings.showTamilNumerals, Modifier.weight(1f).fillMaxWidth())
+                    StatementSideColumn(
+                        leftTitle, leftRows, leftTotal, lang, state.settings.showTamilNumerals,
+                        onEditPrior = if (state.isYearLocked) null else { line -> pickForPriorEdit(lType, line) },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                     HorizontalDivider(color = DesktopPalette.BorderSoft)
-                    StatementSideColumn(rightTitle, rightRows, rightTotal, lang, state.settings.showTamilNumerals, Modifier.weight(1f).fillMaxWidth())
+                    StatementSideColumn(
+                        rightTitle, rightRows, rightTotal, lang, state.settings.showTamilNumerals,
+                        onEditPrior = if (state.isYearLocked) null else { line -> pickForPriorEdit(rType, line) },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -2874,23 +2973,53 @@ private data class StatementViewData(
 )
 
 @Composable
-private fun StatementSideColumn(title: String, rows: List<StatementLineResult>, total: Money, lang: AppLanguage, tamilNums: Boolean, modifier: Modifier) {
+private fun StatementSideColumn(
+    title: String,
+    rows: List<StatementLineResult>,
+    total: Money,
+    lang: AppLanguage,
+    tamilNums: Boolean,
+    onEditPrior: ((StatementLineResult) -> Unit)? = null,
+    modifier: Modifier = Modifier,
+) {
+    val priorTotal = rows.fold(Money.ZERO) { a, l -> a + l.priorAmount }
     Column(modifier = modifier) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1.6f))
+            Text(bi("Prior", "முந்தைய", lang), style = MaterialTheme.typography.labelMedium, color = DesktopPalette.TextSecondary, modifier = Modifier.weight(1f))
+            Text(bi("Current", "நடப்பு", lang), style = MaterialTheme.typography.labelMedium, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1f))
+        }
         HorizontalDivider(color = DesktopPalette.BorderSoft, modifier = Modifier.padding(vertical = 6.dp))
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(rows, key = { "$title:${it.lineKey}" }) { r ->
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(if (lang == AppLanguage.TA) r.labelTa else r.labelEn, modifier = Modifier.weight(1.6f), style = MaterialTheme.typography.bodySmall)
-                    Text(fmtMoney(r.priorAmount, showTamilNumerals = tamilNums), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = DesktopPalette.TextSecondary)
+                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            fmtMoney(r.priorAmount, showTamilNumerals = tamilNums),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (onEditPrior != null) DesktopPalette.TealAccent else DesktopPalette.TextSecondary,
+                            modifier = if (onEditPrior != null) Modifier.clickable { onEditPrior(r) } else Modifier,
+                        )
+                        if (onEditPrior != null) {
+                            IconButton(onClick = { onEditPrior(r) }, modifier = Modifier.size(22.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit Prior", tint = DesktopPalette.TealAccent, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                    }
                     Text(fmtMoney(r.currentAmount, showTamilNumerals = tamilNums), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                 }
             }
         }
         HorizontalDivider(color = DesktopPalette.BorderSoft)
         Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Total ($title)", fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy)
-            Text(fmtMoney(total, showTamilNumerals = tamilNums), fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent)
+            Text("Total ($title)", fontWeight = FontWeight.Bold, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1.6f))
+            Text(fmtMoney(priorTotal, showTamilNumerals = tamilNums), fontWeight = FontWeight.SemiBold, color = DesktopPalette.TextSecondary, modifier = Modifier.weight(1f))
+            Text(fmtMoney(total, showTamilNumerals = tamilNums), fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent, modifier = Modifier.weight(1f))
         }
     }
 }

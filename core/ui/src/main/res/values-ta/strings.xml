@@ -637,4 +637,11 @@
     <string name="pointer_settings">மொழி, தமிழ் எண்கள், அனுமானங்கள், செயலி PIN/பயோமெட்ரிக் அல்லது சுழற்சி காப்புப்பிரதி மீட்டெடுப்பை மாற்றவும்.</string>
     <string name="opening_current_year_tag">நடப்பு ஆண்டு</string>
     <string name="edit_prior_line">முந்தைய ஆண்டு வரிசை திருத்துக</string>
+    <string name="stmt_enter_prior_title">முந்தைய ஆண்டு தொகையை உள்ளிடுக</string>
+    <string name="stmt_prior_amount_label">முந்தைய ஆண்டு தொகை (₹)</string>
+    <string name="stmt_add_prior_item">+ முந்தைய ஆண்டு இனம்</string>
+    <string name="stmt_prior_side_label">அறிக்கை பிரிவு</string>
+    <string name="stmt_prior_item_name_en">இனம் பெயர் (ஆங்கிலம்)</string>
+    <string name="stmt_prior_item_name_ta">இனம் பெயர் (தமிழ்)</string>
+    <string name="stmt_prior_flow_hint">முந்தைய R&amp;C + தொடக்க இருப்பின் அட்டவணை 1–5 நிலுவைகள் வியாபாரம் &amp; இலாப நட்டக் கணக்கில் தானாகச் செல்லும். முந்தைய தொகையை மாற்ற தட்டவும்.</string>
 </resources>

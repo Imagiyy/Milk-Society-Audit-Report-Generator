@@ -683,6 +683,36 @@ class DesktopAppController(
         "Prior BS Non-Statutory Reserves saved."
     }
 
+    fun upsertPriorStatementLine(
+        statementType: PriorStatementType,
+        lineKey: String,
+        labelEn: String,
+        labelTa: String,
+        amountRaw: String,
+        headId: String? = null,
+        editingId: String? = null,
+    ) = runYearAction { yearId ->
+        val money = Money.parseOrNull(amountRaw.ifBlank { "0" }) ?: error("Invalid prior amount: $amountRaw")
+        val existingList = storage.getAuditInput(yearId)?.priorYearStatements.orEmpty()
+        val matched = editingId?.let { eid -> existingList.firstOrNull { it.id == eid } }
+            ?: existingList.firstOrNull { it.statementType == statementType && it.lineKey == lineKey }
+        storage.savePriorYearLine(
+            yearId,
+            PriorYearStatementLine(
+                id = matched?.id ?: UUID.randomUUID().toString(),
+                yearId = yearId,
+                statementType = statementType,
+                headId = headId ?: matched?.headId,
+                lineKey = lineKey,
+                labelEn = labelEn.trim().ifBlank { lineKey },
+                labelTa = labelTa.trim().ifBlank { labelEn.trim().ifBlank { lineKey } },
+                sortOrder = matched?.sortOrder ?: 50,
+                amount = money,
+            ),
+        )
+        "Prior year statement updated."
+    }
+
     fun addManualHead(schedule: ScheduleId, kind: HeadKind, nameEn: String, nameTa: String) = runAction {
         val societyId = _state.value.selectedSocietyId ?: error("No society selected")
         val head = Head(

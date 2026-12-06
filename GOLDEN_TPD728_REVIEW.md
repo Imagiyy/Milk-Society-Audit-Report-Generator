@@ -54,14 +54,15 @@
 |---|---:|---|---:|
 | Opening Stock | ₹25,000.00 | Sales | ₹19,18,200.00 |
 | Purchases | ₹17,78,000.00 | Closing Stock | ₹32,000.00 |
-| Trade Expenses | ₹15,600.00 |  |  |
+| Trade Expenses | ₹15,600.00 | Gross Loss c/d | ₹0.00 |
 | Gross Profit c/d | ₹1,31,600.00 |  |  |
 | **Total** | **₹19,50,200.00** | **Total** | **₹19,50,200.00** |
 
 | P&L Expenditure | Amount (₹) | P&L Income | Amount (₹) |
 |---|---:|---|---:|
-| Establishment & Contingent Expenses | ₹1,09,100.00 | Gross Profit b/d | ₹1,31,600.00 |
-| Depreciation on fixed assets | ₹12,000.00 | Miscellaneous Income | ₹15,000.00 |
+| Gross Loss b/d | ₹0.00 | Gross Profit b/d | ₹1,31,600.00 |
+| Establishment & Contingent Expenses | ₹1,09,100.00 | Miscellaneous Income | ₹15,000.00 |
+| Depreciation on fixed assets | ₹12,000.00 | Net Loss c/d | ₹0.00 |
 | Other provisions | ₹5,000.00 |  |  |
 | Net Profit c/d | ₹20,500.00 |  |  |
 | **Total** | **₹1,46,600.00** | **Total** | **₹1,46,600.00** |

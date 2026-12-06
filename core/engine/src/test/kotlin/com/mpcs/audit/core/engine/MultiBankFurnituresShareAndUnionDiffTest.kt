@@ -216,4 +216,59 @@ class MultiBankFurnituresShareAndUnionDiffTest {
         assertEquals(Money.ZERO, resOver.unionPaymentDifferencePosted)
         assertEquals(CheckStatus.FAIL, resOver.checkReport.items.first { it.checkId == CheckIds.CHK_5_UNION_RECEIPT }.status)
     }
+
+    @Test
+    fun `prior year R&C data and Sch 1-3 OB dues flow through Trading and P&L prior columns`() {
+        val baseHeads = SystemHeadSeeds.createForSociety(socId)
+        val input = AuditInput(
+            society = Society(socId, "PR1", "Prior Flow Co-op", "முந்தைய", 1L, 1L),
+            year = AuditYear(yearId, socId, "2024-25", "2024-04-01", "2025-03-31", AuditYearStatus.DRAFT, assumptions = AccountingAssumptions(), createdAtEpochMs = 1L, updatedAtEpochMs = 1L),
+            heads = baseHeads,
+            scheduleRowConfigs = emptyList(),
+            openingBalances = listOf(
+                // Sch 1 Due = 2,000, Sch 2 Due = 1,500, Sch 3 Due = 500
+                OpeningBalance("ob-s1", yearId, OpeningKind.SCH1_LAST_YEAR_DUE_C, h(SystemHeadKeys.SCH1_OTHER_EXPENSES), Money.ofRupees(2_000)),
+                OpeningBalance("ob-s2", yearId, OpeningKind.SCH2_LAST_YEAR_DUE_C, h(SystemHeadKeys.SCH2_SALARY), Money.ofRupees(1_500)),
+                OpeningBalance("ob-s3", yearId, OpeningKind.SCH3_LAST_YEAR_DUE_C, h(SystemHeadKeys.SCH3_OTHER_INCOMES), Money.ofRupees(500)),
+            ),
+            priorYearStatements = listOf(
+                PriorYearStatementLine("pr-sale", yearId, PriorStatementType.RC_RECEIPTS, h(SystemHeadKeys.MILK_SALE_LOCAL), "rc_sale_${h(SystemHeadKeys.MILK_SALE_LOCAL)}", "Local Milk Sales", "உள்ளூர் விற்பனை", 1, Money.ofRupees(100_000)),
+                PriorYearStatementLine("pr-purch", yearId, PriorStatementType.RC_CHARGES, h(SystemHeadKeys.MILK_PURCHASE_COW), "rc_purch_${h(SystemHeadKeys.MILK_PURCHASE_COW)}", "Milk Purchase", "பால் கொள்முதல்", 1, Money.ofRupees(70_000)),
+                PriorYearStatementLine("pr-trd", yearId, PriorStatementType.RC_CHARGES, null, StatementLineKeys.RC_CHG_TRADE_EXPENSES, "Trade Expenses", "வியாபாரச் செலவு", 2, Money.ofRupees(3_000)),
+                PriorYearStatementLine("pr-ec", yearId, PriorStatementType.RC_CHARGES, null, StatementLineKeys.RC_CHG_EC_EXPENSES, "E&C Expenses", "நிர்வாகச் செலவு", 3, Money.ofRupees(8_500)),
+                PriorYearStatementLine("pr-misc", yearId, PriorStatementType.RC_RECEIPTS, null, StatementLineKeys.RC_REC_MISC_INCOME, "Misc Income", "பல்வகை வருமானம்", 2, Money.ofRupees(2_500)),
+                PriorYearStatementLine("pr-ostk", yearId, PriorStatementType.TRADING_EXPENDITURE, null, "tr_opening_stock", "Opening Stock", "தொடக்க சரக்கு", 1, Money.ofRupees(4_000)),
+                PriorYearStatementLine("pr-cstk", yearId, PriorStatementType.TRADING_INCOME, null, "tr_closing_stock", "Closing Stock", "இறுதி சரக்கு", 2, Money.ofRupees(6_000)),
+                PriorYearStatementLine("pr-dep", yearId, PriorStatementType.PL_EXPENDITURE, null, "pl_depreciation", "Depreciation", "தேய்மானம்", 3, Money.ofRupees(1_000)),
+            ),
+            milkPurchases = emptyList(),
+            milkSales = emptyList(),
+            dayBookEntries = emptyList(),
+            bankEntries = emptyList(),
+            unionPendingDue = Money.ZERO,
+            unionLines = emptyList(),
+            scheduleInputs = emptyList(),
+            schedule6Rows = emptyList(),
+            stockItems = emptyList(),
+            fixedDeposits = emptyList(),
+            manualAdjustments = ManualAdjustments(yearId),
+            confirmations = emptyList(),
+        )
+        val res = AuditEngine.compute(input)
+
+        // Trading Prior: Income = Sales 100,000 + ClosingStock 6,000 = 106,000
+        // Trading Exp = OpenStk 4,000 + Purchases 70,000 + TradeExp (3,000 + Sch1 Due 2,000 = 5,000) = 79,000
+        // Gross Profit = 106,000 - 79,000 = 27,000
+        assertEquals(Money.ofRupees(70_000), res.tradingExpenditure.single { it.lineKey == "tr_purchases" }.priorAmount)
+        assertEquals(Money.ofRupees(5_000), res.tradingExpenditure.single { it.lineKey == "tr_trade_expenses" }.priorAmount)
+        assertEquals(Money.ofRupees(100_000), res.tradingIncome.single { it.lineKey == "tr_sales" }.priorAmount)
+        assertEquals(Money.ofRupees(27_000), res.tradingExpenditure.single { it.lineKey == "tr_gross_profit" }.priorAmount)
+
+        // P&L Prior: Income = GP 27,000 + Misc (2,500 + Sch3 Due 500 = 3,000) = 30,000
+        // P&L Exp = EC (8,500 + Sch2 Due 1,500 = 10,000) + Dep 1,000 = 11,000 -> Net Profit = 19,000
+        assertEquals(Money.ofRupees(27_000), res.plIncome.single { it.lineKey == "pl_gross_profit_bd" }.priorAmount)
+        assertEquals(Money.ofRupees(10_000), res.plExpenditure.single { it.lineKey == "pl_ec_expenses" }.priorAmount)
+        assertEquals(Money.ofRupees(3_000), res.plIncome.single { it.lineKey == "pl_misc_income" }.priorAmount)
+        assertEquals(Money.ofRupees(19_000), res.plExpenditure.single { it.lineKey == "pl_net_profit" }.priorAmount)
+    }
 }

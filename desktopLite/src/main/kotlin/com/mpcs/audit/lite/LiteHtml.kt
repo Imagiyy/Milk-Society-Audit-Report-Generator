@@ -253,11 +253,6 @@ internal fun liteHtmlPage(token: String): String = """
           <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH5_DEBTOR_OB','sys_sch5_union_milk_sales')">Union: Net receivable A (Debtors)</button>
           <button class="ghost" style="font-size:11px;padding:4px 8px;min-height:28px" onclick="quickObPreset('SCH4_CREDITOR_OB','sys_sch4_milk_purchase_payable')">Milk: Net payable A (Creditors)</button>
         </div>
-        <div class="row" style="margin-top:4px">
-          <input id="priorNsrAmt" placeholder="Prior BS: Non-Statutory Reserves Total (₹)"/>
-          <button class="ghost" onclick="savePriorNsr()">Save Prior Non-Statutory Total</button>
-          <span id="priorNsrCur" style="font-size:11px;color:var(--nezumi)"></span>
-        </div>
         <div id="obList" style="max-height:110px;overflow:auto;margin-bottom:8px"></div>
         <b style="font-size:12px;color:var(--ai)">Schedule 8 – Opening Fixed Deposits (FD) / நிரந்தர வைப்பு</b>
         <div class="row" style="margin-top:4px">
@@ -367,6 +362,32 @@ internal fun liteHtmlPage(token: String): String = """
       <h2 class="card-title"><span class="step-num">3</span> Computed Totals &amp; Export / கணக்கீடு</h2>
       <div class="pointer">Pointer: Files save to your MPCS_Lite_Exports folder; .msar syncs with Android &amp; Desktop Full.</div>
       <div id="kpis"></div>
+      <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+        <b style="font-size:12px;color:var(--ai)">Statements 9–12 &amp; Prior Year Data (R&amp;C + OB Dues → Trading &amp; P&amp;L)</b>
+        <div class="row" style="margin-top:6px">
+          <select id="stStmtType" onchange="renderStatements()">
+            <option value="RC">9. R&amp;C (Receipts &amp; Charges)</option>
+            <option value="TR">10. Trading Account</option>
+            <option value="PL">11. Profit &amp; Loss</option>
+            <option value="BS">12. Balance Sheet</option>
+          </select>
+          <select id="prType">
+            <option value="RC_RECEIPTS">RC_RECEIPTS</option>
+            <option value="RC_CHARGES">RC_CHARGES</option>
+            <option value="TRADING_EXPENDITURE">TRADING_EXPENDITURE</option>
+            <option value="TRADING_INCOME">TRADING_INCOME</option>
+            <option value="PL_EXPENDITURE">PL_EXPENDITURE</option>
+            <option value="PL_INCOME">PL_INCOME</option>
+            <option value="BS_LIABILITIES">BS_LIABILITIES</option>
+            <option value="BS_ASSETS">BS_ASSETS</option>
+          </select>
+          <input id="prLabel" placeholder="Item Label (or click Edit Prior)"/>
+          <input id="prAmt" placeholder="Prior Amount (₹)"/>
+          <button class="shu" onclick="savePriorStmtLine()">Save Prior</button>
+          <button class="ghost" onclick="resetPriorStmt()">Clear</button>
+        </div>
+        <div id="stmtRows" style="max-height:170px;overflow:auto"></div>
+      </div>
       <div class="row" style="margin-top:12px">
         <button class="shu" onclick="doExport('pdf')">Export PDF</button>
         <button onclick="doExport('xlsx')">Export Excel (.xlsx)</button>
@@ -501,8 +522,6 @@ function render(s) {
   syncFdHeads(true);
   syncStockHeads(true);
   syncSch9Heads(true);
-  document.getElementById('priorNsrCur').textContent = 'Prior BS: ' + (s.priorNonStatRes || '0.00');
-  if (!priorNsrAmt.value && s.rawPriorNonStatRes && s.rawPriorNonStatRes !== '0.00' && s.rawPriorNonStatRes !== '0') priorNsrAmt.value = s.rawPriorNonStatRes;
   document.getElementById('s9List').innerHTML = (s.sch9Rows || []).map(r =>
     `<div class="kpi" style="cursor:pointer" onclick="pickS9Row('${'$'}{esc(r.headId)}')"><span>${'$'}{esc(r.label)}<br/><small>A: ${'$'}{esc(r.obA)} · B: ${'$'}{esc(r.madeB)} · C: ${'$'}{esc(r.releasedC)}</small></span><b>${'$'}{esc(r.balance)}</b></div>`
   ).join('');
@@ -512,6 +531,7 @@ function render(s) {
     ['BS Assets', s.bsAssetsTotal], ['BS Liabilities', s.bsLiabilitiesTotal],
     ['Day Book / Bank entries', s.dayBookCount + ' / ' + s.bankCount]
   ].map(([k,v]) => `<div class="kpi"><span>${'$'}{esc(k)}</span><b>${'$'}{esc(v)}</b></div>`).join('');
+  renderStatements();
   document.getElementById('checks').innerHTML = s.checks.map(c => {
     const cls = c.status==='PASS' ? 'pass' : (c.status==='WARNING' ? 'warn' : 'fail');
     return `<div class="kpi"><span><b>${'$'}{esc(c.id)}</b> · ${'$'}{esc(c.message)}</span><span class="pill ${'$'}{cls}">${'$'}{esc(c.status)}</span></div>`;
@@ -971,9 +991,22 @@ async function saveSch9() {
   const d = await api('/api/schedule9', {headId: s9Head.value, otherName: s9Other.value, obA: s9A.value, madeB: s9B.value, releasedC: s9C.value});
   if (d) { s9Other.value = ''; render(d); showMsg('Schedule 9 Non-Statutory Reserve saved.'); }
 }
-async function savePriorNsr() {
-  const d = await api('/api/prior/nsr', {amount: priorNsrAmt.value});
-  if (d) { render(d); showMsg('Prior BS Non-Statutory Reserves saved.'); }
+let editingPriorKey = '';
+function renderStatements() {
+  const rows = lastLiteState?.statementRows || [];
+  const grp = stStmtType.value || 'RC';
+  const types = grp==='RC' ? ['RC_RECEIPTS','RC_CHARGES'] : (grp==='TR' ? ['TRADING_EXPENDITURE','TRADING_INCOME'] : (grp==='PL' ? ['PL_EXPENDITURE','PL_INCOME'] : ['BS_LIABILITIES','BS_ASSETS']));
+  stmtRows.innerHTML = rows.filter(r => types.includes(r.statementType)).map(r =>
+    `<div class="kpi"><span><small>[${'$'}{esc(r.statementType)}]</small> ${'$'}{esc(r.label)}</span><span>Prior: <b>${'$'}{esc(r.prior)}</b> · Cur: <b>${'$'}{esc(r.current)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px" onclick="pickPriorStmt('${'$'}{esc(r.statementType)}','${'$'}{esc(r.lineKey)}','${'$'}{esc(r.label)}','${'$'}{esc(r.rawPrior)}')">Edit Prior</button></span></div>`
+  ).join('');
+}
+function pickPriorStmt(stType, key, lbl, rawAmt) {
+  editingPriorKey = key; prType.value = stType; prLabel.value = lbl; prAmt.value = rawAmt === '0.00' || rawAmt === '0' ? '' : rawAmt;
+}
+function resetPriorStmt() { editingPriorKey = ''; prLabel.value = ''; prAmt.value = ''; }
+async function savePriorStmtLine() {
+  const d = await api('/api/prior/line', {statementType: prType.value, lineKey: editingPriorKey, labelEn: prLabel.value, labelTa: prLabel.value, amount: prAmt.value});
+  if (d) { resetPriorStmt(); render(d); showMsg('Prior year line saved.'); }
 }
 async function doExport(kind) { const r = await api('/api/export', {kind}); if (r && r.exported) showMsg('Exported: ' + r.exported); }
 refresh();

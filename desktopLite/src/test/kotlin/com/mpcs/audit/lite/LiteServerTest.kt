@@ -108,6 +108,10 @@ class LiteServerTest {
         val (nsrCode, nsrBody) = post("/api/prior/nsr", "amount=5000")
         assertEquals(200, nsrCode)
         assertTrue(nsrBody.contains("\"rawPriorNonStatRes\":\"5000.00\""))
+        assertTrue(!html.contains("priorNsrAmt") && html.contains("stStmtType"))
+        val (prCode, prBody) = post("/api/prior/line", "statementType=RC_CHARGES&lineKey=rc_chg_sch1_total&labelEn=Trade%20Expenses&amount=2200")
+        assertEquals(200, prCode)
+        assertTrue(prBody.contains("\"statementRows\"") && prBody.contains("2,200.00"))
 
         // Security assertions:
         // 1. Mutating GET is rejected with 405 Method Not Allowed

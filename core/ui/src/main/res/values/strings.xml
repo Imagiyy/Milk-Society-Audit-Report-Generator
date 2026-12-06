@@ -637,4 +637,11 @@
     <string name="pointer_settings">Adjust languages, Tamil numerals, open-year assumptions, App Lock PIN/Biometrics, or restore rolling backups.</string>
     <string name="opening_current_year_tag">Current Year</string>
     <string name="edit_prior_line">Edit Prior Line</string>
+    <string name="stmt_enter_prior_title">Enter Prior Year Amount</string>
+    <string name="stmt_prior_amount_label">Prior Year Amount (₹)</string>
+    <string name="stmt_add_prior_item">+ Prior Year Item</string>
+    <string name="stmt_prior_side_label">Statement Section</string>
+    <string name="stmt_prior_item_name_en">Item Name (English)</string>
+    <string name="stmt_prior_item_name_ta">Item Name (Tamil)</string>
+    <string name="stmt_prior_flow_hint">Prior R&amp;C + Sch 1–5 Dues from Opening Balance automatically flow through Trading &amp; P&amp;L. Tap any Prior column or + Prior Year Item to enter/edit prior figures.</string>
 </resources>

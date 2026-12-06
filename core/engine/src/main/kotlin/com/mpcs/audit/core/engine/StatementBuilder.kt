@@ -162,16 +162,19 @@ internal object StatementBuilder {
             }
         }
 
+        val priorRcRecLines = input.priorYearStatements.filter { it.statementType == PriorStatementType.RC_RECEIPTS }
+        val priorRcChgLines = input.priorYearStatements.filter { it.statementType == PriorStatementType.RC_CHARGES }
         val rcSalesHeadLines = aggregateByHead(PostingTargetArea.RC_RECEIPTS_SALES, "rc_sale_", priorRcRec)
         val rcPurchaseHeadLines = aggregateByHead(PostingTargetArea.RC_CHARGES_PURCHASES, "rc_purch_", priorRcChg)
 
         // 1. Receipts & Charges (Section 9)
         val rcReceipts = buildList {
-            if (!shareCapitalRec.isZero) {
+            val priorShareCapRec = priorRcRec["rc_rec_share_capital"] ?: Money.ZERO
+            if (!shareCapitalRec.isZero || !priorShareCapRec.isZero) {
                 add(
                     StatementLineResult(
                         "rc_rec_share_capital", gEn("head_share_capital"), gTa("head_share_capital"),
-                        shareCapitalRec, priorRcRec["rc_rec_share_capital"] ?: Money.ZERO,
+                        shareCapitalRec, priorShareCapRec,
                         tracePostingLineIds = scRecLines.map { it.id },
                     ),
                 )
@@ -292,26 +295,28 @@ internal object StatementBuilder {
                     ),
                 )
             }
-            if (!sch8.totalC.isZero) {
+            val priorFdRec = priorRcRec["rc_rec_fd_received"] ?: Money.ZERO
+            if (!sch8.totalC.isZero || !priorFdRec.isZero) {
                 add(
                     StatementLineResult(
                         "rc_rec_fd_received",
                         gEn("line_fixed_deposit_received"),
                         gTa("line_fixed_deposit_received"),
                         sch8.totalC,
-                        priorRcRec["rc_rec_fd_received"] ?: Money.ZERO,
+                        priorFdRec,
                         tracePostingLineIds = sch8.rows.flatMap { it.tracePostingLineIds },
                     ),
                 )
             }
-            if (!sch6.totalB.isZero) {
+            val priorDivShareRec = priorRcRec["rc_rec_divided_share"] ?: Money.ZERO
+            if (!sch6.totalB.isZero || !priorDivShareRec.isZero) {
                 add(
                     StatementLineResult(
                         "rc_rec_divided_share",
                         gEn("line_divided_share"),
                         gTa("line_divided_share"),
                         sch6.totalB,
-                        priorRcRec["rc_rec_divided_share"] ?: Money.ZERO,
+                        priorDivShareRec,
                     ),
                 )
             }
@@ -324,17 +329,25 @@ internal object StatementBuilder {
                     priorRcRec["rc_rec_cash_ob"] ?: Money.ZERO,
                 ),
             )
+            val emittedKeys = map { it.lineKey }.toSet()
+            priorRcRecLines.forEach { p ->
+                val isRolledUp = p.lineKey.startsWith("rc_rec_sch3_") || p.lineKey.startsWith("rc_rec_from_bank_")
+                if (!isRolledUp && p.lineKey !in emittedKeys && !p.amount.isZero) {
+                    add(StatementLineResult(p.lineKey, p.labelEn, p.labelTa, Money.ZERO, p.amount, headId = p.headId))
+                }
+            }
         }
 
         val rcCharges = buildList {
-            if (!shareCapitalRet.isZero) {
+            val priorScRet = priorRcChg["rc_chg_share_capital_ret"] ?: Money.ZERO
+            if (!shareCapitalRet.isZero || !priorScRet.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_share_capital_ret",
                         "${gEn("head_share_capital")} (Returned)",
                         "${gTa("head_share_capital")} (திருப்பியது)",
                         shareCapitalRet,
-                        priorRcChg["rc_chg_share_capital_ret"] ?: Money.ZERO,
+                        priorScRet,
                         tracePostingLineIds = scRetLines.map { it.id },
                     ),
                 )
@@ -432,49 +445,53 @@ internal object StatementBuilder {
                     }
                 }
             }
-            if (!sch8.totalB.isZero) {
+            val priorFdPaid = priorRcChg["rc_chg_fd_paid"] ?: Money.ZERO
+            if (!sch8.totalB.isZero || !priorFdPaid.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_fd_paid",
                         gEn("line_fixed_deposit_paid"),
                         gTa("line_fixed_deposit_paid"),
                         sch8.totalB,
-                        priorRcChg["rc_chg_fd_paid"] ?: Money.ZERO,
+                        priorFdPaid,
                         tracePostingLineIds = sch8.rows.flatMap { it.tracePostingLineIds },
                     ),
                 )
             }
-            if (!sch6.totalB.isZero) {
+            val priorDivShareChg = priorRcChg["rc_chg_divided_share"] ?: Money.ZERO
+            if (!sch6.totalB.isZero || !priorDivShareChg.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_divided_share",
                         gEn("line_divided_share"),
                         gTa("line_divided_share"),
                         sch6.totalB,
-                        priorRcChg["rc_chg_divided_share"] ?: Money.ZERO,
+                        priorDivShareChg,
                     ),
                 )
             }
-            if (!sch6.totalC.isZero) {
+            val priorDivProfitPaid = priorRcChg["rc_chg_divided_profit_paid"] ?: Money.ZERO
+            if (!sch6.totalC.isZero || !priorDivProfitPaid.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_divided_profit_paid",
                         gEn("line_divided_profit_paid"),
                         gTa("line_divided_profit_paid"),
                         sch6.totalC,
-                        priorRcChg["rc_chg_divided_profit_paid"] ?: Money.ZERO,
+                        priorDivProfitPaid,
                         tracePostingLineIds = sch6.rows.flatMap { it.tracePostingLineIds },
                     ),
                 )
             }
-            if (!sch7.totalC.isZero) {
+            val priorFundsUtil = priorRcChg["rc_chg_funds_utilised"] ?: Money.ZERO
+            if (!sch7.totalC.isZero || !priorFundsUtil.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_funds_utilised",
                         gEn("line_funds_utilised"),
                         gTa("line_funds_utilised"),
                         sch7.totalC,
-                        priorRcChg["rc_chg_funds_utilised"] ?: Money.ZERO,
+                        priorFundsUtil,
                         tracePostingLineIds = sch7.rows.flatMap { it.tracePostingLineIds },
                     ),
                 )
@@ -492,14 +509,15 @@ internal object StatementBuilder {
                     ),
                 )
             }
-            if (!faPurchased.isZero) {
+            val priorFaPurch = priorRcChg["rc_chg_fixed_assets"] ?: Money.ZERO
+            if (!faPurchased.isZero || !priorFaPurch.isZero) {
                 add(
                     StatementLineResult(
                         "rc_chg_fixed_assets",
                         gEn("line_fixed_assets_purchased"),
                         gTa("line_fixed_assets_purchased"),
                         faPurchased,
-                        priorRcChg["rc_chg_fixed_assets"] ?: Money.ZERO,
+                        priorFaPurch,
                         tracePostingLineIds = faPurchLines.map { it.id },
                     ),
                 )
@@ -526,10 +544,24 @@ internal object StatementBuilder {
                     priorRcChg["rc_chg_cash_cb"] ?: Money.ZERO,
                 ),
             )
+            val emittedKeys = map { it.lineKey }.toSet()
+            priorRcChgLines.forEach { p ->
+                val isRolledUp = p.lineKey.startsWith("rc_chg_sch1_") || p.lineKey.startsWith("rc_chg_sch2_") || p.lineKey.startsWith("rc_chg_to_bank_")
+                if (!isRolledUp && p.lineKey !in emittedKeys && !p.amount.isZero) {
+                    add(StatementLineResult(p.lineKey, p.labelEn, p.labelTa, Money.ZERO, p.amount, headId = p.headId))
+                }
+            }
         }
 
         val rcReceiptsTotal = rcReceipts.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
         val rcChargesTotal = rcCharges.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
+
+        // Prior-year R&C sums + Schedule 1–3 Dues from Opening Balance -> Trading A/C & P&L A/C
+        val priorRcSalesTotal = rcReceipts.filter { it.lineKey.startsWith("rc_sale_") }.fold(Money.ZERO) { a, l -> a + l.priorAmount }
+        val priorRcPurchasesTotal = rcCharges.filter { it.lineKey.startsWith("rc_purch_") }.fold(Money.ZERO) { a, l -> a + l.priorAmount }
+        val priorRcTradeExp = rcCharges.firstOrNull { it.lineKey == StatementLineKeys.RC_CHG_TRADE_EXPENSES }?.priorAmount ?: Money.ZERO
+        val priorRcEcExp = rcCharges.firstOrNull { it.lineKey == StatementLineKeys.RC_CHG_EC_EXPENSES }?.priorAmount ?: Money.ZERO
+        val priorRcMiscInc = rcReceipts.firstOrNull { it.lineKey == StatementLineKeys.RC_REC_MISC_INCOME }?.priorAmount ?: Money.ZERO
 
         // 2. Trading Account (Section 10)
         val openingStockTotal = input.stockItems.filter { it.isOpening }.fold(Money.ZERO) { acc, s -> acc + s.value }
@@ -543,21 +575,33 @@ internal object StatementBuilder {
         val grossProfit = if (tradingIncBeforeLoss >= tradingExpBeforeProfit) tradingIncBeforeLoss - tradingExpBeforeProfit else Money.ZERO
         val grossLoss = if (tradingExpBeforeProfit > tradingIncBeforeLoss) tradingExpBeforeProfit - tradingIncBeforeLoss else Money.ZERO
 
+        val priorTrOpenStk = priorTrExp["tr_opening_stock"] ?: Money.ZERO
+        val priorTrPurchases = priorTrExp["tr_purchases"] ?: priorRcPurchasesTotal
+        val priorTrTradeExp = priorTrExp["tr_trade_expenses"] ?: (priorRcTradeExp + sch1.totalC)
+        val priorTrSales = priorTrInc["tr_sales"] ?: priorRcSalesTotal
+        val priorTrCloseStk = priorTrInc["tr_closing_stock"] ?: Money.ZERO
+        val hasPriorTradingInput = !priorTrOpenStk.isZero || !priorTrPurchases.isZero || !priorTrTradeExp.isZero || !priorTrSales.isZero || !priorTrCloseStk.isZero
+        val priorTrExpBefore = priorTrOpenStk + priorTrPurchases + priorTrTradeExp
+        val priorTrIncBefore = priorTrSales + priorTrCloseStk
+        val hasExplicitPriorTradingProfit = priorTrExp.containsKey("tr_gross_profit") || priorTrInc.containsKey("tr_gross_loss")
+        val derivedPriorGp = if (!hasExplicitPriorTradingProfit && hasPriorTradingInput && priorTrIncBefore >= priorTrExpBefore) priorTrIncBefore - priorTrExpBefore else Money.ZERO
+        val derivedPriorGl = if (!hasExplicitPriorTradingProfit && hasPriorTradingInput && priorTrExpBefore > priorTrIncBefore) priorTrExpBefore - priorTrIncBefore else Money.ZERO
+        val priorGpVal = priorTrExp["tr_gross_profit"] ?: derivedPriorGp
+        val priorGlVal = priorTrInc["tr_gross_loss"] ?: derivedPriorGl
+
         val tradingExp = buildList {
-            add(StatementLineResult("tr_opening_stock", gEn("line_opening_stock"), gTa("line_opening_stock"), openingStockTotal, priorTrExp["tr_opening_stock"] ?: Money.ZERO))
-            add(StatementLineResult("tr_purchases", gEn("sec_purchases"), gTa("sec_purchases"), purchasesTotal, priorTrExp["tr_purchases"] ?: Money.ZERO, tracePostingLineIds = rcPurchaseHeadLines.flatMap { it.tracePostingLineIds }))
-            add(StatementLineResult("tr_trade_expenses", gEn("sec_trade_expenses"), gTa("sec_trade_expenses"), tradeExpensesTotal, priorTrExp["tr_trade_expenses"] ?: Money.ZERO, tracePostingLineIds = sch1.rows.flatMap { it.tracePostingLineIds }))
-            val priorGpExp = priorTrExp["tr_gross_profit"] ?: Money.ZERO
-            if (grossProfit.isPositive || priorGpExp.isPositive) {
-                add(StatementLineResult("tr_gross_profit", gEn("line_gross_profit_cd"), gTa("line_gross_profit_cd"), grossProfit, priorGpExp))
+            add(StatementLineResult("tr_opening_stock", gEn("line_opening_stock"), gTa("line_opening_stock"), openingStockTotal, priorTrOpenStk))
+            add(StatementLineResult("tr_purchases", gEn("sec_purchases"), gTa("sec_purchases"), purchasesTotal, priorTrPurchases, tracePostingLineIds = rcPurchaseHeadLines.flatMap { it.tracePostingLineIds }))
+            add(StatementLineResult("tr_trade_expenses", gEn("sec_trade_expenses"), gTa("sec_trade_expenses"), tradeExpensesTotal, priorTrTradeExp, tracePostingLineIds = sch1.rows.flatMap { it.tracePostingLineIds }))
+            if (grossProfit.isPositive || priorGpVal.isPositive) {
+                add(StatementLineResult("tr_gross_profit", gEn("line_gross_profit_cd"), gTa("line_gross_profit_cd"), grossProfit, priorGpVal))
             }
         }
         val tradingInc = buildList {
-            add(StatementLineResult("tr_sales", gEn("sec_sales"), gTa("sec_sales"), salesTotal, priorTrInc["tr_sales"] ?: Money.ZERO, tracePostingLineIds = rcSalesHeadLines.flatMap { it.tracePostingLineIds }))
-            add(StatementLineResult("tr_closing_stock", gEn("line_closing_stock"), gTa("line_closing_stock"), closingStockTotal, priorTrInc["tr_closing_stock"] ?: Money.ZERO))
-            val priorGlInc = priorTrInc["tr_gross_loss"] ?: Money.ZERO
-            if (grossLoss.isPositive || priorGlInc.isPositive) {
-                add(StatementLineResult("tr_gross_loss", gEn("line_gross_loss_cd"), gTa("line_gross_loss_cd"), grossLoss, priorGlInc))
+            add(StatementLineResult("tr_sales", gEn("sec_sales"), gTa("sec_sales"), salesTotal, priorTrSales, tracePostingLineIds = rcSalesHeadLines.flatMap { it.tracePostingLineIds }))
+            add(StatementLineResult("tr_closing_stock", gEn("line_closing_stock"), gTa("line_closing_stock"), closingStockTotal, priorTrCloseStk))
+            if (grossLoss.isPositive || priorGlVal.isPositive) {
+                add(StatementLineResult("tr_gross_loss", gEn("line_gross_loss_cd"), gTa("line_gross_loss_cd"), grossLoss, priorGlVal))
             }
         }
         val tradingTotal = tradingExp.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }
@@ -575,42 +619,51 @@ internal object StatementBuilder {
         val netProfit = if (plIncBeforeLoss >= plExpBeforeProfit) plIncBeforeLoss - plExpBeforeProfit else Money.ZERO
         val netLoss = if (plExpBeforeProfit > plIncBeforeLoss) plExpBeforeProfit - plIncBeforeLoss else Money.ZERO
 
+        val priorPlGlBd = priorPlExp["pl_gross_loss_bd"] ?: priorGlVal
+        val priorPlGpBd = priorPlInc["pl_gross_profit_bd"] ?: priorGpVal
+        val priorPlEcExp = priorPlExp["pl_ec_expenses"] ?: (priorRcEcExp + sch2.totalC)
+        val priorPlMiscInc = priorPlInc["pl_misc_income"] ?: (priorRcMiscInc + sch3.totalC)
+        val priorDep = priorPlExp["pl_depreciation"] ?: Money.ZERO
+        val priorOthProv = priorPlExp["pl_other_provisions"] ?: Money.ZERO
+        val priorNsrMade = priorPlExp["pl_non_stat_res_made"] ?: Money.ZERO
+        val priorNsrRel = priorPlInc["pl_non_stat_res_released"] ?: Money.ZERO
+        val hasPriorPlInput = !priorPlGlBd.isZero || !priorPlGpBd.isZero || !priorPlEcExp.isZero || !priorPlMiscInc.isZero || !priorDep.isZero || !priorOthProv.isZero || !priorNsrMade.isZero || !priorNsrRel.isZero
+        val priorPlExpBefore = priorPlGlBd + priorPlEcExp + priorDep + priorOthProv + priorNsrMade
+        val priorPlIncBefore = priorPlGpBd + priorPlMiscInc + priorNsrRel
+        val hasExplicitPriorNetProfit = priorPlExp.containsKey("pl_net_profit") || priorPlInc.containsKey("pl_net_loss")
+        val derivedPriorNp = if (!hasExplicitPriorNetProfit && hasPriorPlInput && priorPlIncBefore >= priorPlExpBefore) priorPlIncBefore - priorPlExpBefore else Money.ZERO
+        val derivedPriorNl = if (!hasExplicitPriorNetProfit && hasPriorPlInput && priorPlExpBefore > priorPlIncBefore) priorPlExpBefore - priorPlIncBefore else Money.ZERO
+        val priorNpVal = priorPlExp["pl_net_profit"] ?: derivedPriorNp
+        val priorNlVal = priorPlInc["pl_net_loss"] ?: derivedPriorNl
+
         val plExp = buildList {
-            val priorGlBd = priorPlExp["pl_gross_loss_bd"] ?: Money.ZERO
-            if (grossLoss.isPositive || priorGlBd.isPositive) {
-                add(StatementLineResult("pl_gross_loss_bd", gEn("line_gross_loss_bd"), gTa("line_gross_loss_bd"), grossLoss, priorGlBd))
+            if (grossLoss.isPositive || priorPlGlBd.isPositive) {
+                add(StatementLineResult("pl_gross_loss_bd", gEn("line_gross_loss_bd"), gTa("line_gross_loss_bd"), grossLoss, priorPlGlBd))
             }
-            add(StatementLineResult("pl_ec_expenses", gEn("sec_ec_expenses"), gTa("sec_ec_expenses"), ecExpensesTotal, priorPlExp["pl_ec_expenses"] ?: Money.ZERO, tracePostingLineIds = sch2.rows.flatMap { it.tracePostingLineIds }))
-            val priorDep = priorPlExp["pl_depreciation"] ?: Money.ZERO
+            add(StatementLineResult("pl_ec_expenses", gEn("sec_ec_expenses"), gTa("sec_ec_expenses"), ecExpensesTotal, priorPlEcExp, tracePostingLineIds = sch2.rows.flatMap { it.tracePostingLineIds }))
             if (!depreciation.isZero || !priorDep.isZero) {
                 add(StatementLineResult("pl_depreciation", gEn("line_depreciation_fixed_assets"), gTa("line_depreciation_fixed_assets"), depreciation, priorDep))
             }
-            val priorOthProv = priorPlExp["pl_other_provisions"] ?: Money.ZERO
             if (!otherProvisions.isZero || !priorOthProv.isZero) {
                 add(StatementLineResult("pl_other_provisions", gEn("line_other_provisions"), gTa("line_other_provisions"), otherProvisions, priorOthProv))
             }
-            val priorNsrMade = priorPlExp["pl_non_stat_res_made"] ?: Money.ZERO
             if (!nonStatResMade.isZero || !priorNsrMade.isZero) {
                 add(StatementLineResult("pl_non_stat_res_made", gEn("line_non_stat_res_made"), gTa("line_non_stat_res_made"), nonStatResMade, priorNsrMade))
             }
-            val priorNpExp = priorPlExp["pl_net_profit"] ?: Money.ZERO
-            if (netProfit.isPositive || priorNpExp.isPositive) {
-                add(StatementLineResult("pl_net_profit", gEn("line_net_profit_cd"), gTa("line_net_profit_cd"), netProfit, priorNpExp))
+            if (netProfit.isPositive || priorNpVal.isPositive) {
+                add(StatementLineResult("pl_net_profit", gEn("line_net_profit_cd"), gTa("line_net_profit_cd"), netProfit, priorNpVal))
             }
         }
         val plInc = buildList {
-            val priorGpBd = priorPlInc["pl_gross_profit_bd"] ?: Money.ZERO
-            if (grossProfit.isPositive || priorGpBd.isPositive) {
-                add(StatementLineResult("pl_gross_profit_bd", gEn("line_gross_profit_bd"), gTa("line_gross_profit_bd"), grossProfit, priorGpBd))
+            if (grossProfit.isPositive || priorPlGpBd.isPositive) {
+                add(StatementLineResult("pl_gross_profit_bd", gEn("line_gross_profit_bd"), gTa("line_gross_profit_bd"), grossProfit, priorPlGpBd))
             }
-            add(StatementLineResult("pl_misc_income", gEn("sec_misc_income"), gTa("sec_misc_income"), miscIncomeTotal, priorPlInc["pl_misc_income"] ?: Money.ZERO, tracePostingLineIds = sch3.rows.flatMap { it.tracePostingLineIds }))
-            val priorNsrRel = priorPlInc["pl_non_stat_res_released"] ?: Money.ZERO
+            add(StatementLineResult("pl_misc_income", gEn("sec_misc_income"), gTa("sec_misc_income"), miscIncomeTotal, priorPlMiscInc, tracePostingLineIds = sch3.rows.flatMap { it.tracePostingLineIds }))
             if (!nonStatResReleased.isZero || !priorNsrRel.isZero) {
                 add(StatementLineResult("pl_non_stat_res_released", gEn("line_non_stat_res_released"), gTa("line_non_stat_res_released"), nonStatResReleased, priorNsrRel))
             }
-            val priorNlInc = priorPlInc["pl_net_loss"] ?: Money.ZERO
-            if (netLoss.isPositive || priorNlInc.isPositive) {
-                add(StatementLineResult("pl_net_loss", gEn("line_net_loss_cd"), gTa("line_net_loss_cd"), netLoss, priorNlInc))
+            if (netLoss.isPositive || priorNlVal.isPositive) {
+                add(StatementLineResult("pl_net_loss", gEn("line_net_loss_cd"), gTa("line_net_loss_cd"), netLoss, priorNlVal))
             }
         }
         val plTotal = plExp.fold(Money.ZERO) { acc, l -> acc + l.currentAmount }

@@ -1455,27 +1455,6 @@ private fun PriorYearComparativeTab(
                 }
             }
         }
-        item {
-            OutlinedButton(
-                enabled = !isLocked,
-                onClick = {
-                    val existingNsr = input.priorYearStatements.firstOrNull {
-                        it.statementType == PriorStatementType.BS_LIABILITIES &&
-                            it.lineKey == com.mpcs.audit.core.model.domain.StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
-                    }
-                    editingPriorId = existingNsr?.id
-                    editingLineKey = com.mpcs.audit.core.model.domain.StatementLineKeys.BS_LIAB_NON_STATUTORY_RESERVES
-                    selectedType = PriorStatementType.BS_LIABILITIES
-                    labelEn = "Non-Statutory Reserves"
-                    labelTa = "சட்டப்பூர்வமற்ற காப்பு நிதிகள்"
-                    amtText = existingNsr?.amount?.toBigDecimal()?.toPlainString().orEmpty()
-                    showAddLine = true
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(text = stringResource(R.string.prior_bs_preset_non_stat_res))
-            }
-        }
         items(input.priorYearStatements, key = { it.id }) { line ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
