@@ -31,6 +31,8 @@ data class AuditReportDocument(
     val draftWatermarkText: String,
     val checkRows: List<ReportCheckRow>,
     val unionSummary: ReportUnionSheet,
+    val unionPaymentDifferencePosted: Money = Money.ZERO,
+    val bankAccounts: List<ReportBankAccountRow> = emptyList(),
     val rcStatement: ReportComparativeStatement,
     val tradingStatement: ReportComparativeStatement,
     val plStatement: ReportComparativeStatement,
@@ -46,6 +48,15 @@ data class AuditReportDocument(
         showTamilNumerals = settings.showTamilNumerals,
     )
 }
+
+data class ReportBankAccountRow(
+    val bankHeadId: String,
+    val bankLabel: String,
+    val openingBalance: Money,
+    val creditsTotal: Money,
+    val debitsTotal: Money,
+    val closingBalance: Money,
+)
 
 data class ReportCheckRow(
     val checkId: String,
@@ -292,6 +303,23 @@ object AuditReportDocumentBuilder {
             )
         }
 
+        val bankAccountRows = result.bankAccounts.map { acct ->
+            val h = headsById[acct.bankHeadId]
+            val lbl = if (h != null) {
+                label(h.nameEn, h.nameTa, lang, singleLine = true)
+            } else {
+                label("Primary Bank Account", "முதன்மை வங்கி கணக்கு", lang, singleLine = true)
+            }
+            ReportBankAccountRow(
+                bankHeadId = acct.bankHeadId,
+                bankLabel = lbl,
+                openingBalance = acct.openingBalance,
+                creditsTotal = acct.creditsTotal,
+                debitsTotal = acct.debitsTotal,
+                closingBalance = acct.closingBalance,
+            )
+        }
+
         return AuditReportDocument(
             mode = mode,
             language = lang,
@@ -304,6 +332,8 @@ object AuditReportDocumentBuilder {
             draftWatermarkText = label("DRAFT – NOT FOR SUBMISSION", "வரைவு – சமர்ப்பிப்பதற்கல்ல", lang, singleLine = true),
             checkRows = checkRows,
             unionSummary = unionSheet,
+            unionPaymentDifferencePosted = result.unionPaymentDifferencePosted,
+            bankAccounts = bankAccountRows,
             rcStatement = rcStmt,
             tradingStatement = trStmt,
             plStatement = plStmt,

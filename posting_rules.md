@@ -41,6 +41,8 @@ Union Calculation Section Policy (`D2`): `NET_SETTLED_MINUS_PENDING` is fixed (`
 | `DB_1C_DEBTOR_RECEIVED` | 7.4.1c | Day Book Part 1 c – Sundry Debtors received | `SCH_5` | `COL_5C_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_1D_CREDITOR_RECEIVED` | 7.4.1d | Day Book Part 1 d – Sundry Creditors received | `DAYBOOK_RECEIPT` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_1D_CREDITOR_RECEIVED` | 7.4.1d | Day Book Part 1 d – Sundry Creditors received | `SCH_4` | `COL_4B_RECEIVED` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_1E_BANK_WITHDRAWN` | 7.4.1e / 7.6 | Day Book Part 1 e – Bank withdrawn | `DAYBOOK_RECEIPT` | `-` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_1E_BANK_WITHDRAWN` | 7.4.1e / 7.6 | Day Book Part 1 e – Bank withdrawn | `BANK_DEBIT_TOTAL` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_1_OTHER` | 7.4.1 | Day Book Part 1 – Others (explicit mapping) | `DAYBOOK_RECEIPT` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_1_OTHER` | 7.4.1 | Day Book Part 1 – Others (explicit mapping) | `EXPLICIT_MAPPING` | `EXPLICIT_COLUMN` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_2A_TRADE_EXP` | 7.4.2a | Day Book Part 2 a – Trade expenses | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
@@ -59,6 +61,12 @@ Union Calculation Section Policy (`D2`): `NET_SETTLED_MINUS_PENDING` is fixed (`
 | `DB_2I_FUNDS_UTILISED` | 7.4.2i | Day Book Part 2 i – Funds utilised | `SCH_7` | `COL_7C_UTILISED` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_2J_FIXED_ASSET_PURCH` | 7.4.2j | Day Book Part 2 j – Fixed asset purchased | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_2J_FIXED_ASSET_PURCH` | 7.4.2j | Day Book Part 2 j – Fixed asset purchased | `BS_FIXED_ASSETS` | `DIRECT_PAYMENT` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2K_BANK_CASH_DEPOSIT` | 7.4.2e / 7.6 | Day Book Part 2 k – Bank cash deposit | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2K_BANK_CASH_DEPOSIT` | 7.4.2e / 7.6 | Day Book Part 2 k – Bank cash deposit | `BANK_CREDIT_TOTAL` | `-` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2L_FURNITURE_PURCH` | 7.4.2l | Day Book Part 2 l – Furniture purchased | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2L_FURNITURE_PURCH` | 7.4.2l | Day Book Part 2 l – Furniture purchased | `BS_FURNITURES` | `DIRECT_PAYMENT` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2M_SHARE_INV_PAID` | 7.4.2m | Day Book Part 2 m – Share invested in institutions | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
+| `DB_2M_SHARE_INV_PAID` | 7.4.2m | Day Book Part 2 m – Share invested in institutions | `BS_SHARE_INVESTMENTS` | `DIRECT_PAYMENT` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_2_OTHER` | 7.4.2 | Day Book Part 2 – Others (explicit mapping) | `DAYBOOK_PAYMENT` | `-` | +1 | `ENTRY_HEAD` | 100% |
 | `DB_2_OTHER` | 7.4.2 | Day Book Part 2 – Others (explicit mapping) | `EXPLICIT_MAPPING` | `EXPLICIT_COLUMN` | +1 | `ENTRY_HEAD` | 100% |
 | `BANK_D_CASH_WITHDRAWN` | 7.6 / 7.4.1e | Bank Debit a – Cash withdrawn | `BANK_DEBIT_TOTAL` | `-` | +1 | `ENTRY_HEAD` | 100% |

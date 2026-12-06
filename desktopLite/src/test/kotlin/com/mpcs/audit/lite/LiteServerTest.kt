@@ -123,7 +123,21 @@ class LiteServerTest {
         assertEquals("DENY", rootConn.getHeaderField("X-Frame-Options"))
         assertEquals("no-store", rootConn.getHeaderField("Cache-Control"))
 
-        // 3. Raw TCP socket sends real Origin and Host headers (HttpURLConnection strips restricted headers by default)
+        // 3. Multi-bank accounts, Furnitures/ShareInv O/B, DayBook-to-Bank links & Union <= 5 diff
+        assertTrue(html.contains("FURNITURES_OB") && html.contains("SHARE_INVESTMENT_OB") && html.contains("R1E_BANK_WITHDRAWN") && html.contains("P2K_BANK_CASH_DEPOSIT"))
+        val (addBkCode, addBkBody) = post("/api/bank/account", "nameEn=Canara%20Bank&nameTa=%E0%AE%95%E0%AE%A9%E0%AE%B0%E0%AE%BE")
+        assertEquals(200, addBkCode)
+        val canaraId = Regex("\"id\":\"([^\"]+)\",\"label\":\"Canara Bank").find(addBkBody)!!.groupValues[1]
+        assertEquals(200, post("/api/opening", "kind=BANK_OB&headId=$canaraId&amount=9000").first)
+        assertEquals(200, post("/api/opening", "kind=FURNITURES_OB&amount=4500").first)
+        assertEquals(200, post("/api/opening", "kind=SHARE_INVESTMENT_OB&amount=2500").first)
+        assertEquals(200, post("/api/daybook", "part=RECEIPT&category=R1E_BANK_WITHDRAWN&headId=$canaraId&amount=1500&note=wdCan").first)
+        val (dbDepCode, dbDepBody) = post("/api/daybook", "part=PAYMENT&category=P2K_BANK_CASH_DEPOSIT&headId=$canaraId&amount=700&note=depCan")
+        assertEquals(200, dbDepCode)
+        assertTrue(dbDepBody.contains("\"bankHeadId\":\"$canaraId\"") && dbDepBody.contains("\"autoBankRows\""))
+        assertTrue(dbDepBody.contains("\"name\":\"Canara Bank\""))
+
+        // 4. Raw TCP socket sends real Origin and Host headers (HttpURLConnection strips restricted headers by default)
         val crossOriginStatus = Socket("127.0.0.1", server.port).use { sock ->
             val out = sock.getOutputStream()
             val payload = "part=RECEIPT&category=R1B_DIRECT_INCOME_MISC&amount=1"

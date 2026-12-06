@@ -284,15 +284,25 @@ class DesktopAppController(
         val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
         val cleanNote = note.trim()
         val socId = _state.value.selectedSocietyId ?: error("No society selected")
+        val requiresHead = kind in setOf(
+            OpeningKind.SCH1_LAST_YEAR_DUE_C,
+            OpeningKind.SCH2_LAST_YEAR_DUE_C,
+            OpeningKind.SCH3_LAST_YEAR_DUE_C,
+            OpeningKind.SCH4_CREDITOR_OB,
+            OpeningKind.SCH5_DEBTOR_OB,
+            OpeningKind.SCH6_PAYABLE_OB,
+            OpeningKind.SCH7_RESERVE_OB,
+            OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+        )
         val resolvedHeadId = when {
             isOtherSubHead -> {
                 val sched = openingScheduleForKind(kind)
                 if (sched != null) resolveOrCreateOtherHead(socId, sched, cleanNote).id else null
             }
-            openingScheduleForKind(kind) != null -> {
+            requiresHead -> {
                 headId?.takeIf { it.isNotBlank() } ?: error("Select a sub-heading for ${kind.name}")
             }
-            else -> null
+            else -> headId?.takeIf { it.isNotBlank() }
         }
         val existing = when {
             editingId != null -> null
@@ -327,6 +337,9 @@ class DesktopAppController(
         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
         OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
+        OpeningKind.BANK_OB -> ScheduleId.BANK_ACCOUNT
+        OpeningKind.FURNITURES_OB -> ScheduleId.FURNITURES
+        OpeningKind.SHARE_INVESTMENT_OB -> ScheduleId.SHARE_INVESTMENTS
         else -> null
     }
 
@@ -348,7 +361,8 @@ class DesktopAppController(
             ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
             ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
             ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
-            ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
+            ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS, ScheduleId.FURNITURES, ScheduleId.SHARE_INVESTMENTS -> HeadKind.CAPITAL_OR_ASSET
+            ScheduleId.BANK_ACCOUNT -> HeadKind.BANK_ACCOUNT
             ScheduleId.STOCK_ITEM -> HeadKind.STOCK
         }
         val created = Head(
@@ -405,6 +419,7 @@ class DesktopAppController(
         editingId: String? = null,
         customCounterTarget: MilkSaleCounterTarget? = null,
         customCounterHeadId: String? = null,
+        bankHeadId: String? = null,
     ) = runYearAction { yearId ->
         val litres = Litres.parseOrNull(litresRaw) ?: error("Invalid litres: $litresRaw")
         val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
@@ -426,6 +441,7 @@ class DesktopAppController(
                 customCounterHeadId = resolvedCounterHeadId,
                 litres = litres,
                 amount = money,
+                bankHeadId = if (saleType == MilkSaleType.OTHER && resolvedCounterTarget == MilkSaleCounterTarget.BANK_CREDIT) bankHeadId else null,
             ),
         )
         if (editingId != null) "Milk sale updated." else "Milk sale saved."
@@ -477,7 +493,16 @@ class DesktopAppController(
         "Day Book entry deleted."
     }
 
-    fun addBankEntry(side: BankSide, category: BankCategory, headId: String, amountRaw: String, note: String) =
+    fun addBankEntry(
+        side: BankSide,
+        category: BankCategory,
+        headId: String,
+        amountRaw: String,
+        note: String,
+        bankHeadId: String? = null,
+        customTargetSchedule: ScheduleId? = null,
+        customTargetColumn: ScheduleColumn? = null,
+    ) =
         runYearAction { yearId ->
             val money = Money.parseOrNull(amountRaw) ?: error("Invalid amount: $amountRaw")
             storage.saveBankEntry(
@@ -488,12 +513,18 @@ class DesktopAppController(
                     side = side,
                     category = category,
                     headId = headId,
+                    customTargetSchedule = customTargetSchedule,
+                    customTargetColumn = customTargetColumn,
                     amount = money,
                     note = note.trim(),
+                    bankHeadId = bankHeadId,
                 ),
             )
             "Bank entry saved."
         }
+
+    fun addBankAccount(nameEn: String, nameTa: String = nameEn) =
+        addManualHead(ScheduleId.BANK_ACCOUNT, HeadKind.BANK_ACCOUNT, nameEn.ifBlank { nameTa }, nameTa.ifBlank { nameEn })
 
     fun deleteBankEntry(entryId: String) = runYearAction {
         storage.deleteBankEntry(entryId)

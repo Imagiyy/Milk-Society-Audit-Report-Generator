@@ -25,7 +25,20 @@ enum class PostingTargetArea {
     BANK_UNION_CROSS_CHECK,
     BS_SHARE_CAPITAL,
     BS_FIXED_ASSETS,
+    BS_FURNITURES,
+    BS_SHARE_INVESTMENTS,
 }
+
+@Serializable
+data class BankAccountSummary(
+    val bankHeadId: String,
+    val openingBalance: Money,
+    val debitsTotal: Money,
+    val creditsTotal: Money,
+    val closingBalance: Money,
+    val debitEntryIds: List<String> = emptyList(),
+    val creditEntryIds: List<String> = emptyList(),
+)
 
 @Serializable
 enum class SourceScreen {
@@ -52,6 +65,7 @@ data class PostingLine(
     val headId: String? = null,
     val amount: Money,
     val sign: Int, // +1 or -1
+    val bankHeadId: String? = null,
 ) {
     val signedAmount: Money get() = if (sign >= 0) amount else -amount
 }
@@ -183,7 +197,9 @@ data class AuditResult(
     val bankDebitsTotal: Money,
     val bankCreditsTotal: Money,
     val bankCb: Money,
+    val bankAccounts: List<BankAccountSummary> = emptyList(),
     val unionReconciliation: UnionReconciliationResult,
+    val unionPaymentDifferencePosted: Money = Money.ZERO,
     val checkReport: CheckReport,
 )
 

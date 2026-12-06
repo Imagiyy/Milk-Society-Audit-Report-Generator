@@ -91,6 +91,12 @@ head_members_bonus,head_sch6,"Members' Bonus","உறுப்பினர் �
 
 # Milk Purchase & Sale Heads (Section 7.2 & 7.3)
 head_fixed_deposit,head_sch8,"Fixed Deposit","நிரந்தர வைப்புத் தொகை",false
+head_union_payment_diff,head_sch1,"Union payment difference","ஒன்றிய பில் வேறுபாடு",false
+head_bank_primary,head_bs,"Primary Bank Account","முதன்மை வங்கி கணக்கு",false
+head_furnitures,head_bs,"Furnitures","தளவாடங்கள் (பர்னிச்சர்)",false
+head_share_investments,head_bs,"Share Invested in Institutions","நிறுவனங்களில் பங்கு முதலீடு",false
+head_share_investment_union,head_bs,"Union Share Investment","ஒன்றிய பங்கு முதலீடு",false
+head_share_investment_bank,head_bs,"Bank Share Investment","வங்கி பங்கு முதலீடு",false
 head_cow_milk_purchase,head_milk,"Cow milk purchase","பசும்பால் கொள்முதல்",false
 head_buffalo_milk_purchase,head_milk,"Buffalo milk purchase","எருமைப்பால் கொள்முதல்",false
 head_local_milk_sale,head_milk,"Local milk sales","உள்ளூர் பால் விற்பனை",false
@@ -197,6 +203,16 @@ line_cash_in_hand,line,"Cash in hand","கைரொக்கம்",false
 line_cash_at_bank,line,"Cash at bank","வங்கி ரொக்கம்",false
 line_income_receivable,line,"Income receivable","வரவேண்டிய வருமானம்",false
 line_fixed_assets_net,line,"Fixed Assets (net)","நிரந்தர சொத்துக்கள் (நிகர)",false
+line_furnitures_net,line,"Furnitures (net)","தளவாடங்கள் (நிகர)",false
+line_furnitures_purchased,line,"Furnitures purchased","தளவாடங்கள் வாங்கியது",false
+line_share_investments,line,"Share invested in institutions","நிறுவனங்களில் பங்கு முதலீடு",false
+line_share_investments_paid,line,"Share invested in institutions","நிறுவனங்களில் பங்கு முதலீடு செலுத்தியது",false
+line_share_investments_returned,line,"Share investment realized","பங்கு முதலீடு திரும்பப் பெற்றது",false
+line_bank_withdrawn,line,"Bank Withdrawn","வங்கியிலிருந்து எடுத்தது",false
+line_bank_cash_deposit,line,"Bank Cash Deposit","வங்கியில் ரொக்கம் செலுத்தியது",false
+sch_furnitures,schedule,"Furnitures","தளவாடங்கள்",false
+sch_share_investments,schedule,"Share Invested in Institutions","நிறுவனங்களில் பங்கு முதலீடு",false
+sch_bank_account,schedule,"Bank Accounts","வங்கி கணக்குகள்",false
 line_net_loss_accumulated,line,"Net Loss / Accumulated Loss","நிகர நட்டம் / திரண்ட நட்டம்",false
 
 # Schedule 9 – Non-Statutory Reserves

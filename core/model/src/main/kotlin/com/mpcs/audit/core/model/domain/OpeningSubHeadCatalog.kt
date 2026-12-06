@@ -42,6 +42,9 @@ object OpeningSubHeadCatalog {
                     when (ms.customCounterTarget) {
                         MilkSaleCounterTarget.DEBTOR_SCH5 -> if (schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS) ms.customCounterHeadId?.let(out::add)
                         MilkSaleCounterTarget.EXPENSE_SCH2 -> if (schedule == ScheduleId.SCH_2_EC_EXPENSES) ms.customCounterHeadId?.let(out::add)
+                        MilkSaleCounterTarget.BANK_CREDIT -> if (schedule == ScheduleId.BANK_ACCOUNT) {
+                            (ms.bankHeadId ?: sysId(input, SystemHeadKeys.BANK_PRIMARY))?.let(out::add)
+                        }
                         else -> {}
                     }
                 }
@@ -60,12 +63,18 @@ object OpeningSubHeadCatalog {
                 DayBookCategory.P2F_NET_PROFIT_SHARE_PAID -> ScheduleId.SCH_6_NET_PROFIT_SHARE
                 DayBookCategory.P2I_FUNDS_UTILISED -> ScheduleId.SCH_7_RESERVES_FUNDS
                 DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> ScheduleId.FIXED_ASSETS
+                DayBookCategory.R1E_BANK_WITHDRAWN, DayBookCategory.P2K_BANK_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
+                DayBookCategory.P2L_FURNITURE_PURCHASED -> ScheduleId.FURNITURES
+                DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> ScheduleId.SHARE_INVESTMENTS
                 DayBookCategory.R1_OTHER, DayBookCategory.P2_OTHER -> db.customTargetSchedule ?: headsById[db.headId]?.schedule
             }
             if (targetSched == schedule) out.add(db.headId)
         }
 
         input.bankEntries.forEach { bk ->
+            if (schedule == ScheduleId.BANK_ACCOUNT) {
+                (bk.bankHeadId ?: sysId(input, SystemHeadKeys.BANK_PRIMARY))?.let(out::add)
+            }
             when (bk.category) {
                 BankCategory.D_BANK_COMMISSION -> {
                     if (schedule == ScheduleId.SCH_2_EC_EXPENSES) {
@@ -215,6 +224,9 @@ object OpeningSubHeadCatalog {
                 DayBookCategory.P2F_NET_PROFIT_SHARE_PAID -> ScheduleId.SCH_6_NET_PROFIT_SHARE
                 DayBookCategory.P2I_FUNDS_UTILISED -> ScheduleId.SCH_7_RESERVES_FUNDS
                 DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> ScheduleId.FIXED_ASSETS
+                DayBookCategory.R1E_BANK_WITHDRAWN, DayBookCategory.P2K_BANK_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
+                DayBookCategory.P2L_FURNITURE_PURCHASED -> ScheduleId.FURNITURES
+                DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> ScheduleId.SHARE_INVESTMENTS
                 DayBookCategory.R1A_SHARE_CAPITAL_RECEIVED, DayBookCategory.P2G_SHARE_CAPITAL_RETURNED -> ScheduleId.SHARE_CAPITAL
             }
             val clean = db.note.trim()

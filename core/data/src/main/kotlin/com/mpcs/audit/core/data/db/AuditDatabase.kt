@@ -30,7 +30,7 @@ import com.mpcs.audit.core.model.domain.SystemHeadSeeds
         ManualAdjustmentsEntity::class,
         ValidationConfirmationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AuditDatabase : RoomDatabase() {
@@ -103,6 +103,24 @@ abstract class AuditDatabase : RoomDatabase() {
                         SystemHeadKeys.SCH9_UNION_SHARE_INVESTMENT,
                         SystemHeadKeys.SCH9_LOW_QUALITY_MILK,
                         SystemHeadKeys.SCH9_MILK_SHORTAGE_ALLOWANCE,
+                    ),
+                )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE milk_sales ADD COLUMN bankHeadId TEXT")
+                db.execSQL("ALTER TABLE bank_entries ADD COLUMN bankHeadId TEXT")
+                seedSystemHeads(
+                    db,
+                    setOf(
+                        SystemHeadKeys.SCH1_UNION_PAYMENT_DIFF,
+                        SystemHeadKeys.FURNITURES,
+                        SystemHeadKeys.SHARE_INVESTMENTS,
+                        SystemHeadKeys.SHARE_INVESTMENT_UNION,
+                        SystemHeadKeys.SHARE_INVESTMENT_BANK,
+                        SystemHeadKeys.BANK_PRIMARY,
                     ),
                 )
             }

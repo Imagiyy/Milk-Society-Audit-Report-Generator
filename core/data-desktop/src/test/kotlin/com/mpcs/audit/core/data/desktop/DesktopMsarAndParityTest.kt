@@ -81,5 +81,87 @@ class DesktopMsarAndParityTest {
         assertTrue(DesktopPinHasher.verifyPin("2580", hash))
         assertTrue(!DesktopPinHasher.verifyPin("1234", hash))
     }
+
+    @Test
+    fun `bankHeadId on BankEntry and MilkSale persists in SQLite and survives encrypted msar roundtrip`() = runTest {
+        val dbFile = File.createTempFile("desktop_mb_", ".db")
+        val outMsar = File.createTempFile("desktop_mb_", ".msar")
+        try {
+            val storage = DesktopSqliteStorage(dbFile.absolutePath)
+            val soc = com.mpcs.audit.core.model.domain.Society(
+                id = "soc-mbms",
+                code = "MBMS1",
+                nameEn = "MultiBank MSAR",
+                nameTa = "பல வங்கி",
+                createdAtEpochMs = 1L,
+                updatedAtEpochMs = 1L,
+            )
+            storage.insertSociety(soc)
+            storage.ensureSystemHeads(soc.id)
+            val bank2 = com.mpcs.audit.core.model.domain.Head(
+                id = "bk-custom-2",
+                societyId = soc.id,
+                nameEn = "SBI Branch 2",
+                nameTa = "எஸ்பிஐ 2",
+                schedule = com.mpcs.audit.core.model.domain.ScheduleId.BANK_ACCOUNT,
+                kind = com.mpcs.audit.core.model.domain.HeadKind.BANK_ACCOUNT,
+                isSystem = false,
+                sortOrder = 950,
+                matchKey = "sbi branch 2",
+            )
+            storage.saveHead(bank2)
+            val yr = com.mpcs.audit.core.model.domain.AuditYear(
+                id = "yr-mbms",
+                societyId = soc.id,
+                label = "2024-25",
+                startDateIso = "2024-04-01",
+                endDateIso = "2025-03-31",
+                status = com.mpcs.audit.core.model.domain.AuditYearStatus.DRAFT,
+                createdAtEpochMs = 1L,
+                updatedAtEpochMs = 1L,
+            )
+            storage.insertYear(yr)
+            val bankIntId = storage.getHeads(soc.id).first { it.systemKey == com.mpcs.audit.core.model.domain.SystemHeadKeys.SCH3_BANK_INTEREST }.id
+            val saleOtherHead = storage.getHeads(soc.id).first { it.systemKey == com.mpcs.audit.core.model.domain.SystemHeadKeys.MILK_SALE_LOCAL }.id
+
+            storage.saveBankEntry(
+                yr.id,
+                com.mpcs.audit.core.model.domain.BankEntry(
+                    id = "bk-e2",
+                    yearId = yr.id,
+                    side = com.mpcs.audit.core.model.domain.BankSide.CREDIT,
+                    category = com.mpcs.audit.core.model.domain.BankCategory.C_MISC_INCOME,
+                    headId = bankIntId,
+                    amount = com.mpcs.audit.core.model.types.Money.ofRupees(450),
+                    bankHeadId = bank2.id,
+                ),
+            )
+            storage.saveMilkSale(
+                yr.id,
+                com.mpcs.audit.core.model.domain.MilkSale(
+                    id = "ms-e2",
+                    yearId = yr.id,
+                    saleType = com.mpcs.audit.core.model.domain.MilkSaleType.OTHER,
+                    headId = saleOtherHead,
+                    customCounterTarget = com.mpcs.audit.core.model.assumptions.MilkSaleCounterTarget.BANK_CREDIT,
+                    litres = com.mpcs.audit.core.model.types.Litres(10_00L),
+                    amount = com.mpcs.audit.core.model.types.Money.ofRupees(550),
+                    bankHeadId = bank2.id,
+                ),
+            )
+            val loaded = storage.getAuditInput(yr.id)!!
+            assertEquals(bank2.id, loaded.bankEntries.single().bankHeadId)
+            assertEquals(bank2.id, loaded.milkSales.single().bankHeadId)
+
+            storage.exportYearMsar(yr.id, outMsar, password = "pass-1234")
+            val decoded = MsarDesktopCodec.decodeBundle(outMsar.readBytes(), password = "pass-1234")
+            assertEquals(bank2.id, decoded.input.bankEntries.single().bankHeadId)
+            assertEquals(bank2.id, decoded.input.milkSales.single().bankHeadId)
+            storage.close()
+        } finally {
+            dbFile.delete()
+            outMsar.delete()
+        }
+    }
 }
 

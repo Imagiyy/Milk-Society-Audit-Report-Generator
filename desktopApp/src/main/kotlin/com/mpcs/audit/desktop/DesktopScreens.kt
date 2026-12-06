@@ -32,6 +32,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.mpcs.audit.core.engine.AutoEntryExtractor
+import com.mpcs.audit.core.engine.PostingRuleTable
 import com.mpcs.audit.core.export.AUDIT_SCHEDULE_IDS
 import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.scheduleNumber
@@ -205,7 +207,7 @@ fun DesktopMainShell(
                         }
                         Column {
                             Text("MPCS Audit", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                            Text("Desktop v1.5.0", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
+                            Text("Desktop v1.6.0", color = Color(0xFFC4D3E6), style = MaterialTheme.typography.labelSmall)
                         }
                     }
 
@@ -852,6 +854,9 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
         OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
+        OpeningKind.BANK_OB -> ScheduleId.BANK_ACCOUNT
+        OpeningKind.FURNITURES_OB -> ScheduleId.FURNITURES
+        OpeningKind.SHARE_INVESTMENT_OB -> ScheduleId.SHARE_INVESTMENTS
         else -> null
     }
 
@@ -860,6 +865,8 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         OpeningKind.BANK_OB -> bi("Cash at bank O/B", "வங்கி ரொக்கம் தொடக்க இருப்பு", lang)
         OpeningKind.SHARE_CAPITAL_OB -> bi("Share Capital O/B", "பங்கு மூலதனம் தொடக்க இருப்பு", lang)
         OpeningKind.FIXED_ASSETS_OB -> bi("Fixed Assets (net) O/B", "நிரந்தர சொத்துக்கள் O/B", lang)
+        OpeningKind.FURNITURES_OB -> bi("Furnitures O/B", "தளவாடங்கள் O/B", lang)
+        OpeningKind.SHARE_INVESTMENT_OB -> bi("Share Invested in Institutions O/B", "நிறுவனங்களில் பங்கு முதலீடு O/B", lang)
         OpeningKind.UNDIVIDED_PROFIT_OB -> bi("Undivided Profit O/B", "பிரிக்கப்படாத இலாபம் O/B", lang)
         OpeningKind.PROVISIONS_OB -> bi("Provisions O/B", "ஒதுக்கீடுகள் O/B", lang)
         OpeningKind.OTHER_LIABILITIES_OB -> bi("Other Liabilities O/B", "பிற பொறுப்புகள் O/B", lang)
@@ -873,6 +880,29 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
         OpeningKind.SCH7_RESERVE_OB -> bi("Schedule 7 – Reserves & Funds O/B", "அட்டவணை 7 – காப்பு நிதி", lang)
         OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> bi("Schedule 9 – Non-Statutory Reserves O/B", "அட்டவணை 9 – சட்டப்பூர்வமற்ற காப்பு நிதிகள்", lang)
     }
+
+    val liabilityKinds = setOf(
+        OpeningKind.SHARE_CAPITAL_OB, OpeningKind.SCH7_RESERVE_OB, OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+        OpeningKind.UNDIVIDED_PROFIT_OB, OpeningKind.SCH6_PAYABLE_OB, OpeningKind.SCH4_CREDITOR_OB,
+        OpeningKind.SCH1_LAST_YEAR_DUE_C, OpeningKind.SCH2_LAST_YEAR_DUE_C,
+        OpeningKind.PROVISIONS_OB, OpeningKind.OTHER_LIABILITIES_OB,
+    )
+    val structuredKindsMenu: List<Pair<String, List<OpeningKind>>> = listOf(
+        bi("I. Liabilities – Capital & Reserves", "I. பொறுப்புகள் – மூலதனம் & நிதிகள்", lang) to listOf(
+            OpeningKind.SHARE_CAPITAL_OB, OpeningKind.SCH7_RESERVE_OB, OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB, OpeningKind.UNDIVIDED_PROFIT_OB,
+        ),
+        bi("I. Liabilities – Payables & Provisions", "I. பொறுப்புகள் – கொடுபட வேண்டியவை", lang) to listOf(
+            OpeningKind.SCH6_PAYABLE_OB, OpeningKind.SCH4_CREDITOR_OB, OpeningKind.SCH1_LAST_YEAR_DUE_C,
+            OpeningKind.SCH2_LAST_YEAR_DUE_C, OpeningKind.PROVISIONS_OB, OpeningKind.OTHER_LIABILITIES_OB,
+        ),
+        bi("II. Assets – Cash, Banks & Investments", "II. சொத்துக்கள் – ரொக்கம், வங்கிகள் & முதலீடுகள்", lang) to listOf(
+            OpeningKind.CASH_OB, OpeningKind.BANK_OB, OpeningKind.SHARE_INVESTMENT_OB,
+        ),
+        bi("II. Assets – Debtors, Fixed Assets, Furnitures & Loss", "II. சொத்துக்கள் – வரவேண்டியவை, சொத்து & தளவாடங்கள்", lang) to listOf(
+            OpeningKind.SCH5_DEBTOR_OB, OpeningKind.SCH3_LAST_YEAR_DUE_C,
+            OpeningKind.FIXED_ASSETS_OB, OpeningKind.FURNITURES_OB, OpeningKind.ACCUMULATED_LOSS_OB,
+        ),
+    )
 
     fun subHeadLabel(head: Head): String = when (head.systemKey) {
         SystemHeadKeys.SCH5_UNION_MILK_SALES ->
@@ -937,17 +967,25 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                         Box {
                             OutlinedButton(onClick = { expanded = true }) { Text(kindLabel(selectedKind)) }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                OpeningKind.entries.forEach { k ->
+                                structuredKindsMenu.forEach { (sectionTitle, sectionKinds) ->
                                     DropdownMenuItem(
-                                        text = { Text(kindLabel(k)) },
-                                        onClick = {
-                                            selectedKind = k
-                                            isOtherSubHead = false
-                                            val s = scheduleFor(k)
-                                            selectedHeadId = s?.let { sched -> OpeningSubHeadCatalog.headsForSchedule(input, sched).firstOrNull()?.id }
-                                            expanded = false
-                                        },
+                                        text = { Text(sectionTitle, fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent) },
+                                        onClick = {},
+                                        enabled = false,
                                     )
+                                    sectionKinds.forEach { k ->
+                                        DropdownMenuItem(
+                                            text = { Text("  ${kindLabel(k)}") },
+                                            onClick = {
+                                                selectedKind = k
+                                                isOtherSubHead = false
+                                                val s = scheduleFor(k)
+                                                selectedHeadId = s?.let { sched -> OpeningSubHeadCatalog.headsForSchedule(input, sched).firstOrNull()?.id }
+                                                expanded = false
+                                            },
+                                        )
+                                    }
+                                    HorizontalDivider(color = DesktopPalette.BorderSoft)
                                 }
                             }
                         }
@@ -1077,9 +1115,10 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                             OutlinedButton(onClick = { resetForm() }) { Text(bi("Cancel", "ரத்து", lang)) }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         val unionHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }?.id
                         val milkPayHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }?.id
+                        var newBankName by remember { mutableStateOf("") }
                         if (unionHeadId != null) {
                             OutlinedButton(
                                 onClick = {
@@ -1100,6 +1139,17 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                                 },
                             ) { Text(bi("Milk Purchase: Net payable A (Sundry Creditors)", "பால் கொள்முதல்: Net payable A", lang)) }
                         }
+                        OutlinedTextField(
+                            value = newBankName,
+                            onValueChange = { newBankName = it },
+                            label = { Text(bi("New Bank Name", "புதிய வங்கி பெயர்", lang)) },
+                            singleLine = true,
+                            modifier = Modifier.widthIn(min = 170.dp, max = 240.dp),
+                        )
+                        OutlinedButton(
+                            enabled = !state.isYearLocked && newBankName.isNotBlank(),
+                            onClick = { controller.addBankAccount(newBankName.trim()); selectedKind = OpeningKind.BANK_OB; newBankName = "" },
+                        ) { Text(bi("+ Add Bank", "+ வங்கி சேர்", lang)) }
                     }
                     HorizontalDivider(color = DesktopPalette.BorderSoft)
                     val priorNsrAmt = input.priorYearStatements
@@ -1126,8 +1176,51 @@ private fun OpeningScreen(controller: DesktopAppController, state: DesktopUiStat
                 }
             }
             Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
+                val liabObs = input.openingBalances.filter { it.kind in liabilityKinds }
+                val assetObs = input.openingBalances.filter { it.kind !in liabilityKinds }
                 LazyColumn(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(input.openingBalances, key = { it.id }) { ob ->
+                    item {
+                        Text(bi("I. Liabilities Division (${liabObs.size})", "I. பொறுப்புகள் பிரிவு (${liabObs.size})", lang), fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent)
+                    }
+                    items(liabObs, key = { it.id }) { ob ->
+                        val head = ob.headId?.let { headsById[it] }
+                        val subLbl = head?.let { subHeadLabel(it) } ?: bi("Standard", "இயல்பு", lang)
+                        val noteSuffix = if (ob.note.isNotBlank()) " · [${ob.note}]" else ""
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("${kindLabel(ob.kind)} › $subLbl$noteSuffix", fontWeight = FontWeight.Medium, color = DesktopPalette.DeepNavy, modifier = Modifier.weight(1f))
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(fmtMoney(ob.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
+                                if (!state.isYearLocked) {
+                                    IconButton(
+                                        onClick = {
+                                            editingId = ob.id
+                                            selectedKind = ob.kind
+                                            selectedHeadId = ob.headId
+                                            isOtherSubHead = ob.headId == null && ob.note.isNotBlank()
+                                            noteRaw = ob.note
+                                            amountRaw = ob.amount.toBigDecimal().toPlainString()
+                                        },
+                                    ) { Icon(Icons.Default.Edit, contentDescription = "Edit", tint = DesktopPalette.TealAccent) }
+                                    IconButton(
+                                        onClick = {
+                                            if (editingId == ob.id) resetForm()
+                                            controller.deleteOpeningBalance(ob.id)
+                                        },
+                                    ) { Icon(Icons.Default.Delete, contentDescription = "Delete", tint = DesktopPalette.StatusFailRed) }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = DesktopPalette.BorderSoft)
+                    }
+                    item {
+                        Spacer(Modifier.height(6.dp))
+                        Text(bi("II. Assets Division (${assetObs.size})", "II. சொத்துக்கள் பிரிவு (${assetObs.size})", lang), fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent)
+                    }
+                    items(assetObs, key = { it.id }) { ob ->
                         val head = ob.headId?.let { headsById[it] }
                         val subLbl = head?.let { subHeadLabel(it) } ?: bi("Standard", "இயல்பு", lang)
                         val noteSuffix = if (ob.note.isNotBlank()) " · [${ob.note}]" else ""
@@ -1342,6 +1435,14 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
     }
     val sch5Heads = remember(input.heads) { input.heads.filter { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS } }
     val sch2Heads = remember(input.heads) { input.heads.filter { it.schedule == ScheduleId.SCH_2_EC_EXPENSES } }
+    val bankHeads = remember(input.heads) {
+        input.heads.filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }
+            .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+    }
+    val defaultBankHeadId = remember(bankHeads) {
+        bankHeads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+            ?: bankHeads.firstOrNull()?.id
+    }
 
     var editingPurchaseId by remember { mutableStateOf<String?>(null) }
     var purchaseHeadId by remember(purchaseHeads) { mutableStateOf(purchaseHeads.firstOrNull()?.id.orEmpty()) }
@@ -1359,6 +1460,7 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
     }
     var sCounterTarget by remember { mutableStateOf(input.year.assumptions.defaultExtraMilkSaleCounterTarget) }
     var sCounterHeadId by remember { mutableStateOf<String?>(null) }
+    var sBankHeadId by remember(defaultBankHeadId) { mutableStateOf(defaultBankHeadId) }
     var sLitres by remember { mutableStateOf("") }
     var sAmt by remember { mutableStateOf("") }
 
@@ -1377,6 +1479,7 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
             ?: saleHeads.firstOrNull()?.id.orEmpty()
         sCounterTarget = input.year.assumptions.defaultExtraMilkSaleCounterTarget
         sCounterHeadId = null
+        sBankHeadId = defaultBankHeadId
         sLitres = ""
         sAmt = ""
     }
@@ -1509,7 +1612,7 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
                                 }
                             }
                         }
-                        if (sCounterTarget == MilkSaleCounterTarget.DEBTOR_SCH5 || sCounterTarget == MilkSaleCounterTarget.EXPENSE_SCH2) {
+                                if (sCounterTarget == MilkSaleCounterTarget.DEBTOR_SCH5 || sCounterTarget == MilkSaleCounterTarget.EXPENSE_SCH2) {
                             val cand = if (sCounterTarget == MilkSaleCounterTarget.DEBTOR_SCH5) sch5Heads else sch2Heads
                             var expCHead by remember { mutableStateOf(false) }
                             Box {
@@ -1526,6 +1629,22 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
                                     }
                                 }
                             }
+                        } else if (sCounterTarget == MilkSaleCounterTarget.BANK_CREDIT && bankHeads.isNotEmpty()) {
+                            var expSBank by remember { mutableStateOf(false) }
+                            Box {
+                                val activeSB = headsById[sBankHeadId ?: defaultBankHeadId] ?: bankHeads.first()
+                                OutlinedButton(onClick = { expSBank = true }) {
+                                    Text("${bi("Bank", "வங்கி", lang)}: ${if (lang == AppLanguage.TA) activeSB.nameTa else activeSB.nameEn}")
+                                }
+                                DropdownMenu(expanded = expSBank, onDismissRequest = { expSBank = false }) {
+                                    bankHeads.forEach { bh ->
+                                        DropdownMenuItem(
+                                            text = { Text(if (lang == AppLanguage.TA) bh.nameTa else bh.nameEn) },
+                                            onClick = { sBankHeadId = bh.id; expSBank = false },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     OutlinedTextField(value = sLitres, onValueChange = { sLitres = it }, label = { Text(bi("Litres", "லிட்டர்", lang)) }, modifier = Modifier.widthIn(min = 130.dp, max = 200.dp), singleLine = true)
@@ -1533,7 +1652,7 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
                     Button(
                         colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
                         onClick = {
-                            controller.saveMilkSale(sType, saleHeadId, sLitres, sAmt, editingSaleId, sCounterTarget, sCounterHeadId)
+                            controller.saveMilkSale(sType, saleHeadId, sLitres, sAmt, editingSaleId, sCounterTarget, sCounterHeadId, sBankHeadId)
                             resetSaleForm()
                         },
                         enabled = !state.isYearLocked && saleHeadId.isNotBlank(),
@@ -1556,6 +1675,7 @@ private fun MilkScreen(controller: DesktopAppController, state: DesktopUiState, 
                                         saleHeadId = ms.headId
                                         sCounterTarget = ms.customCounterTarget ?: input.year.assumptions.defaultExtraMilkSaleCounterTarget
                                         sCounterHeadId = ms.customCounterHeadId
+                                        sBankHeadId = ms.bankHeadId ?: defaultBankHeadId
                                         sLitres = ms.litres.toBigDecimal().toPlainString()
                                         sAmt = ms.amount.toBigDecimal().toPlainString()
                                     },
@@ -1590,6 +1710,7 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
             DayBookCategory.R1B_DIRECT_INCOME_MISC,
             DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED,
             DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED,
+            DayBookCategory.R1E_BANK_WITHDRAWN,
             DayBookCategory.R1_OTHER,
         )
     } else {
@@ -1602,6 +1723,9 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
             DayBookCategory.P2G_SHARE_CAPITAL_RETURNED,
             DayBookCategory.P2I_FUNDS_UTILISED,
             DayBookCategory.P2J_FIXED_ASSET_PURCHASED,
+            DayBookCategory.P2K_BANK_CASH_DEPOSIT,
+            DayBookCategory.P2L_FURNITURE_PURCHASED,
+            DayBookCategory.P2M_SHARE_INVESTMENT_PAID,
             DayBookCategory.P2_OTHER,
         )
     }
@@ -1611,11 +1735,14 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
         DayBookCategory.R1B_DIRECT_INCOME_MISC -> ScheduleId.SCH_3_MISC_INCOME
         DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED, DayBookCategory.P2C_SUNDRY_DEBTOR_PAID -> ScheduleId.SCH_5_SUNDRY_DEBTORS
         DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED, DayBookCategory.P2D_SUNDRY_CREDITOR_PAID -> ScheduleId.SCH_4_SUNDRY_CREDITORS
+        DayBookCategory.R1E_BANK_WITHDRAWN, DayBookCategory.P2K_BANK_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
         DayBookCategory.P2A_TRADE_EXPENSE -> ScheduleId.SCH_1_TRADING_EXPENSES
         DayBookCategory.P2B_EC_EXPENSE -> ScheduleId.SCH_2_EC_EXPENSES
         DayBookCategory.P2F_NET_PROFIT_SHARE_PAID -> ScheduleId.SCH_6_NET_PROFIT_SHARE
         DayBookCategory.P2I_FUNDS_UTILISED -> ScheduleId.SCH_7_RESERVES_FUNDS
         DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> ScheduleId.FIXED_ASSETS
+        DayBookCategory.P2L_FURNITURE_PURCHASED -> ScheduleId.FURNITURES
+        DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> ScheduleId.SHARE_INVESTMENTS
         DayBookCategory.R1_OTHER -> ScheduleId.SCH_3_MISC_INCOME
         DayBookCategory.P2_OTHER -> ScheduleId.SCH_1_TRADING_EXPENSES
     }
@@ -1777,6 +1904,12 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
                                 ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
                                 ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
                                 ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
                             )
                             var expTarget by remember { mutableStateOf(false) }
                             Box {
@@ -1895,13 +2028,189 @@ private fun DayBookScreen(controller: DesktopAppController, state: DesktopUiStat
 @Composable
 private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, lang: AppLanguage) {
     val input = state.auditInput ?: return NoYearPrompt(lang)
+    val result = state.auditResult
+    val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
+    val bankHeads = remember(input.heads) {
+        input.heads.filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }
+            .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+    }
+    val defaultBankHeadId = remember(input) { PostingRuleTable.resolveDefaultBankHeadId(input) }
+
+    fun catsForSide(s: BankSide): List<BankCategory> = if (s == BankSide.DEBIT) {
+        listOf(BankCategory.D_CASH_WITHDRAWN, BankCategory.D_BANK_COMMISSION, BankCategory.D_OTHER)
+    } else {
+        listOf(
+            BankCategory.C_UNION_BILL_PAYMENT,
+            BankCategory.C_MISC_INCOME,
+            BankCategory.C_PAYMENT_RETURNED_ERROR,
+            BankCategory.C_CASH_DEPOSIT,
+            BankCategory.C_OTHER,
+        )
+    }
+
+    fun defaultSchedForBankCat(c: BankCategory): ScheduleId = when (c) {
+        BankCategory.D_CASH_WITHDRAWN, BankCategory.C_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
+        BankCategory.D_BANK_COMMISSION -> ScheduleId.SCH_2_EC_EXPENSES
+        BankCategory.C_UNION_BILL_PAYMENT -> ScheduleId.SCH_5_SUNDRY_DEBTORS
+        BankCategory.C_MISC_INCOME -> ScheduleId.SCH_3_MISC_INCOME
+        BankCategory.D_OTHER, BankCategory.C_PAYMENT_RETURNED_ERROR -> ScheduleId.SCH_2_EC_EXPENSES
+        BankCategory.C_OTHER -> ScheduleId.SCH_3_MISC_INCOME
+    }
+
+    fun defaultHeadForBankCat(c: BankCategory, sched: ScheduleId): String {
+        val sysKey = when (c) {
+            BankCategory.D_BANK_COMMISSION -> SystemHeadKeys.SCH2_BANK_COMMISSION
+            BankCategory.C_UNION_BILL_PAYMENT -> SystemHeadKeys.SCH5_UNION_MILK_SALES
+            else -> null
+        }
+        return (sysKey?.let { k -> input.heads.firstOrNull { it.systemKey == k }?.id })
+            ?: input.heads.firstOrNull { it.schedule == sched }?.id
+            ?: input.heads.firstOrNull()?.id.orEmpty()
+    }
+
+    var filterBankHeadId by remember(bankHeads) { mutableStateOf<String?>(null) }
+    val activeFilterBankId = filterBankHeadId?.takeIf { fid -> bankHeads.any { it.id == fid } }
+    var newBankName by remember { mutableStateOf("") }
+
     var side by remember { mutableStateOf(BankSide.CREDIT) }
     var cat by remember { mutableStateOf(BankCategory.C_UNION_BILL_PAYMENT) }
-    var headId by remember(input.heads) { mutableStateOf(input.heads.firstOrNull()?.id.orEmpty()) }
+    var selectedEntryBankId by remember(defaultBankHeadId) { mutableStateOf(defaultBankHeadId) }
+    var customSched by remember { mutableStateOf(ScheduleId.SCH_2_EC_EXPENSES) }
+    var customCol by remember { mutableStateOf(ScheduleColumn.COL_A_PAID_OR_RECEIVED) }
+    var headId by remember(input.heads) { mutableStateOf(defaultHeadForBankCat(BankCategory.C_UNION_BILL_PAYMENT, ScheduleId.SCH_5_SUNDRY_DEBTORS)) }
     var amountRaw by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
+    val needsExplicit = cat == BankCategory.D_OTHER || cat == BankCategory.C_OTHER || cat == BankCategory.C_PAYMENT_RETURNED_ERROR
+    val activeSched = if (needsExplicit) customSched else defaultSchedForBankCat(cat)
+    val candidateHeads = remember(input.heads, activeSched) {
+        input.heads.filter { it.schedule == activeSched }.ifEmpty { input.heads }
+    }
+    val mappableTargets = remember(cat) {
+        if (cat == BankCategory.C_PAYMENT_RETURNED_ERROR) {
+            listOf(
+                ScheduleId.SCH_1_TRADING_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                ScheduleId.SCH_2_EC_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4C_PAID,
+                ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5B_PAID,
+                ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
+                ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
+            )
+        } else {
+            listOf(
+                ScheduleId.SCH_1_TRADING_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                ScheduleId.SCH_2_EC_EXPENSES to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                ScheduleId.SCH_3_MISC_INCOME to ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4B_RECEIVED,
+                ScheduleId.SCH_4_SUNDRY_CREDITORS to ScheduleColumn.COL_4C_PAID,
+                ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5B_PAID,
+                ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
+                ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
+                ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
+            )
+        }
+    }
+
+    val filteredManualEntries = remember(input.bankEntries, activeFilterBankId, defaultBankHeadId) {
+        input.bankEntries.filter {
+            activeFilterBankId == null || (it.bankHeadId ?: defaultBankHeadId) == activeFilterBankId
+        }
+    }
+    val autoDebits = remember(input, result, activeFilterBankId) {
+        if (result == null) emptyList() else AutoEntryExtractor.extractAutoBankRows(input, result, isDebit = true, bankHeadId = activeFilterBankId)
+    }
+    val autoCredits = remember(input, result, activeFilterBankId) {
+        if (result == null) emptyList() else AutoEntryExtractor.extractAutoBankRows(input, result, isDebit = false, bankHeadId = activeFilterBankId)
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+        // Bank account filter strip + inline Add Bank
+        Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = activeFilterBankId == null,
+                        onClick = { filterBankHeadId = null },
+                        label = { Text(bi("All Banks", "அனைத்து வங்கிகள்", lang)) },
+                    )
+                    bankHeads.forEach { bh ->
+                        FilterChip(
+                            selected = activeFilterBankId == bh.id,
+                            onClick = {
+                                filterBankHeadId = bh.id
+                                selectedEntryBankId = bh.id
+                            },
+                            label = { Text(if (lang == AppLanguage.TA) bh.nameTa else bh.nameEn) },
+                        )
+                    }
+                    if (!state.isYearLocked) {
+                        OutlinedTextField(
+                            value = newBankName,
+                            onValueChange = { newBankName = it },
+                            label = { Text(bi("New Bank Name", "புதிய வங்கி பெயர்", lang)) },
+                            modifier = Modifier.widthIn(min = 170.dp, max = 230.dp),
+                            singleLine = true,
+                        )
+                        OutlinedButton(
+                            enabled = newBankName.isNotBlank(),
+                            onClick = {
+                                controller.addBankAccount(newBankName.trim())
+                                newBankName = ""
+                            },
+                        ) { Text(bi("+ Add Bank", "+ வங்கி சேர்", lang)) }
+                    }
+                }
+                if (result != null) {
+                    val activeSummary = activeFilterBankId?.let { fid -> result.bankAccounts.firstOrNull { it.bankHeadId == fid } }
+                    val ob = activeSummary?.openingBalance ?: if (activeFilterBankId == null) result.bankOb else Money.ZERO
+                    val cr = activeSummary?.creditsTotal ?: if (activeFilterBankId == null) result.bankCreditsTotal else Money.ZERO
+                    val dr = activeSummary?.debitsTotal ?: if (activeFilterBankId == null) result.bankDebitsTotal else Money.ZERO
+                    val cb = activeSummary?.closingBalance ?: if (activeFilterBankId == null) result.bankCb else Money.ZERO
+                    val activeBankName = activeSummary?.bankHeadId?.let { headsById[it]?.nameEn } ?: bi("All Banks", "அனைத்து வங்கிகள்", lang)
+                    val u = result.unionReconciliation
+                    val unionAccepted5 = !u.receiptDifference.isZero && u.receiptDifference.abs() <= Money.ofRupees(5) && result.unionPaymentDifferencePosted == u.receiptDifference
+                    val unionOk = u.receiptDifference.isZero || unionAccepted5
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "$activeBankName: O/B ${fmtMoney(ob, showTamilNumerals = state.settings.showTamilNumerals)} + Cr ${fmtMoney(cr, showTamilNumerals = state.settings.showTamilNumerals)} - Dr ${fmtMoney(dr, showTamilNumerals = state.settings.showTamilNumerals)} = C/B ${fmtMoney(cb, showTamilNumerals = state.settings.showTamilNumerals)}",
+                            fontWeight = FontWeight.SemiBold,
+                            color = DesktopPalette.DeepNavy,
+                        )
+                        Surface(
+                            color = if (unionOk) DesktopPalette.StatusPassBg else DesktopPalette.StatusFailBg,
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, if (unionOk) DesktopPalette.StatusPassGreen else DesktopPalette.StatusFailRed),
+                        ) {
+                            val uMsg = if (unionAccepted5) {
+                                bi("Union diff ${fmtMoney(u.receiptDifference.abs())} <= Rs.5 accepted (Sch 1)", "ஒன்றிய வேறுபாடு <= ₹5 ஏற்கப்பட்டது (அட் 1)", lang)
+                            } else {
+                                "${bi("Union Check", "ஒன்றிய சரிபார்ப்பு", lang)}: ${fmtMoney(u.receiptDifference)}"
+                            }
+                            Text(
+                                uMsg,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                color = if (unionOk) DesktopPalette.StatusPassGreen else DesktopPalette.StatusFailRed,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -1910,16 +2219,87 @@ private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, 
                             selected = side == s,
                             onClick = {
                                 side = s
-                                cat = if (s == BankSide.DEBIT) BankCategory.D_CASH_WITHDRAWN else BankCategory.C_UNION_BILL_PAYMENT
+                                val newCat = if (s == BankSide.DEBIT) BankCategory.D_CASH_WITHDRAWN else BankCategory.C_UNION_BILL_PAYMENT
+                                cat = newCat
+                                headId = defaultHeadForBankCat(newCat, defaultSchedForBankCat(newCat))
                             },
                             label = { Text(s.name) },
                         )
+                    }
+                    if (bankHeads.isNotEmpty()) {
+                        var expBank by remember { mutableStateOf(false) }
+                        Box {
+                            val activeB = headsById[selectedEntryBankId] ?: bankHeads.first()
+                            OutlinedButton(onClick = { expBank = true }) {
+                                Text("${bi("Bank", "வங்கி", lang)}: ${if (lang == AppLanguage.TA) activeB.nameTa else activeB.nameEn}")
+                            }
+                            DropdownMenu(expanded = expBank, onDismissRequest = { expBank = false }) {
+                                bankHeads.forEach { bh ->
+                                    DropdownMenuItem(
+                                        text = { Text("${bh.nameEn} (${bh.nameTa})") },
+                                        onClick = { selectedEntryBankId = bh.id; expBank = false },
+                                    )
+                                }
+                            }
+                        }
                     }
                     var expCat by remember { mutableStateOf(false) }
                     Box {
                         OutlinedButton(onClick = { expCat = true }) { Text(cat.name) }
                         DropdownMenu(expanded = expCat, onDismissRequest = { expCat = false }) {
-                            BankCategory.entries.forEach { c -> DropdownMenuItem(text = { Text(c.name) }, onClick = { cat = c; expCat = false }) }
+                            catsForSide(side).forEach { c ->
+                                DropdownMenuItem(
+                                    text = { Text(c.name) },
+                                    onClick = {
+                                        cat = c
+                                        val sched = defaultSchedForBankCat(c)
+                                        if (c == BankCategory.D_OTHER || c == BankCategory.C_OTHER || c == BankCategory.C_PAYMENT_RETURNED_ERROR) {
+                                            customSched = sched
+                                            customCol = ScheduleColumn.COL_A_PAID_OR_RECEIVED
+                                        }
+                                        headId = defaultHeadForBankCat(c, sched)
+                                        expCat = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (needsExplicit) {
+                        var expTarget by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { expTarget = true }) {
+                                Text("${customSched.name} -> ${customCol.name}")
+                            }
+                            DropdownMenu(expanded = expTarget, onDismissRequest = { expTarget = false }) {
+                                mappableTargets.forEach { (sched, col) ->
+                                    DropdownMenuItem(
+                                        text = { Text("${sched.name} · ${col.name}") },
+                                        onClick = {
+                                            customSched = sched
+                                            customCol = col
+                                            headId = input.heads.firstOrNull { it.schedule == sched }?.id ?: headId
+                                            expTarget = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (cat != BankCategory.D_CASH_WITHDRAWN && cat != BankCategory.C_CASH_DEPOSIT) {
+                        var expHead by remember { mutableStateOf(false) }
+                        Box {
+                            val activeH = headsById[headId]
+                            OutlinedButton(onClick = { expHead = true }) {
+                                Text(activeH?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: bi("Head", "தலைப்பு", lang))
+                            }
+                            DropdownMenu(expanded = expHead, onDismissRequest = { expHead = false }) {
+                                candidateHeads.forEach { h ->
+                                    DropdownMenuItem(
+                                        text = { Text("${h.nameEn} (${h.nameTa})") },
+                                        onClick = { headId = h.id; expHead = false },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1928,7 +2308,20 @@ private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, 
                     OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, modifier = Modifier.widthIn(min = 220.dp, max = 380.dp), singleLine = true)
                     Button(
                         colors = ButtonDefaults.buttonColors(containerColor = DesktopPalette.TealAccent),
-                        onClick = { controller.addBankEntry(side, cat, headId, amountRaw, note); amountRaw = ""; note = "" },
+                        onClick = {
+                            controller.addBankEntry(
+                                side = side,
+                                category = cat,
+                                headId = headId,
+                                amountRaw = amountRaw,
+                                note = note,
+                                bankHeadId = selectedEntryBankId,
+                                customTargetSchedule = if (needsExplicit) customSched else null,
+                                customTargetColumn = if (needsExplicit) customCol else null,
+                            )
+                            amountRaw = ""
+                            note = ""
+                        },
                         enabled = !state.isYearLocked,
                     ) { Text(bi("Save Entry", "சேமி", lang)) }
                 }
@@ -1936,9 +2329,11 @@ private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, 
         }
         Card(colors = cardColorsWhite(), border = BorderStroke(1.dp, DesktopPalette.BorderSoft), modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(modifier = Modifier.padding(16.dp)) {
-                items(input.bankEntries, key = { it.id }) { e ->
+                items(filteredManualEntries, key = { it.id }) { e ->
+                    val bName = headsById[e.bankHeadId ?: defaultBankHeadId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: ""
+                    val hName = headsById[e.headId]?.let { if (lang == AppLanguage.TA) it.nameTa else it.nameEn } ?: e.headId
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("${e.side.name} · ${e.category.name} ${if (e.note.isNotBlank()) "(${e.note})" else ""}", modifier = Modifier.weight(1f))
+                        Text("${e.side.name} · ${e.category.name} [$bName] · $hName ${if (e.note.isNotBlank()) "(${e.note})" else ""}", modifier = Modifier.weight(1f))
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(fmtMoney(e.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold)
                             if (!state.isYearLocked) {
@@ -1947,6 +2342,13 @@ private fun BankScreen(controller: DesktopAppController, state: DesktopUiState, 
                                 }
                             }
                         }
+                    }
+                    HorizontalDivider(color = DesktopPalette.BorderSoft)
+                }
+                items(autoCredits + autoDebits, key = { "auto_${it.id}" }) { row ->
+                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("[AUTO · ${row.sourceScreenLabelEn}] ${row.headNameEn}", modifier = Modifier.weight(1f), color = DesktopPalette.TealAccent)
+                        Text(fmtMoney(row.amount, showTamilNumerals = state.settings.showTamilNumerals), fontWeight = FontWeight.Bold, color = DesktopPalette.TealAccent)
                     }
                     HorizontalDivider(color = DesktopPalette.BorderSoft)
                 }
@@ -2109,6 +2511,17 @@ private fun UnionScreen(controller: DesktopAppController, state: DesktopUiState,
                     SummaryRow("Calculated Union Receipt (A+B-C)", u.calculatedUnionReceipt, state.settings.showTamilNumerals, bold = true)
                     SummaryRow("Bank Entered Union Receipt", u.bankEnteredUnionReceipt, state.settings.showTamilNumerals, bold = true)
                     SummaryRow("Receipt Difference", u.receiptDifference, state.settings.showTamilNumerals, bold = true)
+                    if (!u.receiptDifference.isZero && u.receiptDifference.abs() <= Money.ofRupees(5)) {
+                        Text(
+                            bi(
+                                "Difference within ₹5 (${fmtMoney(u.receiptDifference.abs())}) auto-posted to Schedule 1 Trade Expenses ('Union payment difference') and accepted.",
+                                "₹5-க்குள் உள்ள வேறுபாடு வியாபாரச் செலவு ('ஒன்றிய பில் வேறுபாடு') தலைப்பில் சேர்க்கப்பட்டு ஏற்கப்பட்டது.",
+                                lang,
+                            ),
+                            color = DesktopPalette.StatusPassGreen,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
         }

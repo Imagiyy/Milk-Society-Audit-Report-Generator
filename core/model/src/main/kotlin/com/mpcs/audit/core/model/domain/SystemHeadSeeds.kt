@@ -12,6 +12,7 @@ object SystemHeadKeys {
     const val SCH1_LN2 = "sys_sch1_ln2"
     const val SCH1_MPCS_INCENTIVE = "sys_sch1_mpcs_incentive"
     const val SCH1_OTHER_EXPENSES = "sys_sch1_other_expenses"
+    const val SCH1_UNION_PAYMENT_DIFF = "sys_sch1_union_payment_diff"
 
     // Schedule 2
     const val SCH2_FREE_MILK_EMPLOYEES = "sys_sch2_free_milk_employees"
@@ -111,6 +112,11 @@ object SystemHeadKeys {
     const val MILK_SALE_STAFF_FREE = "sys_milk_sale_staff_free"
     const val SHARE_CAPITAL = "sys_share_capital"
     const val FIXED_ASSETS = "sys_fixed_assets"
+    const val FURNITURES = "sys_furnitures"
+    const val SHARE_INVESTMENTS = "sys_share_investments"
+    const val SHARE_INVESTMENT_UNION = "sys_share_investment_union"
+    const val SHARE_INVESTMENT_BANK = "sys_share_investment_bank"
+    const val BANK_PRIMARY = "sys_bank_primary"
 }
 
 object SystemHeadSeeds {
@@ -131,6 +137,7 @@ object SystemHeadSeeds {
         SeedSpec(SystemHeadKeys.SCH1_FLAG_DAY, "head_flag_day", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 3),
         SeedSpec(SystemHeadKeys.SCH1_LN2, "head_ln2", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 4),
         SeedSpec(SystemHeadKeys.SCH1_MPCS_INCENTIVE, "head_mpcs_incentive", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 5),
+        SeedSpec(SystemHeadKeys.SCH1_UNION_PAYMENT_DIFF, "head_union_payment_diff", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 6),
         SeedSpec(SystemHeadKeys.SCH1_OTHER_EXPENSES, "head_sch1_other_expenses", ScheduleId.SCH_1_TRADING_EXPENSES, HeadKind.EXPENSE, 90, aliases = listOf("Sch_1_Other Expesnes", "other expenses")),
 
         // Schedule 2
@@ -231,6 +238,11 @@ object SystemHeadSeeds {
         SeedSpec(SystemHeadKeys.MILK_SALE_STAFF_FREE, "head_free_milk_employees", ScheduleId.MILK_SALE, HeadKind.MILK_SALE, 4),
         SeedSpec(SystemHeadKeys.SHARE_CAPITAL, "head_share_capital", ScheduleId.SHARE_CAPITAL, HeadKind.CAPITAL_OR_ASSET, 1),
         SeedSpec(SystemHeadKeys.FIXED_ASSETS, "line_fixed_assets_net", ScheduleId.FIXED_ASSETS, HeadKind.CAPITAL_OR_ASSET, 1),
+        SeedSpec(SystemHeadKeys.FURNITURES, "head_furnitures", ScheduleId.FURNITURES, HeadKind.CAPITAL_OR_ASSET, 1),
+        SeedSpec(SystemHeadKeys.SHARE_INVESTMENTS, "head_share_investments", ScheduleId.SHARE_INVESTMENTS, HeadKind.CAPITAL_OR_ASSET, 1),
+        SeedSpec(SystemHeadKeys.SHARE_INVESTMENT_UNION, "head_share_investment_union", ScheduleId.SHARE_INVESTMENTS, HeadKind.CAPITAL_OR_ASSET, 2),
+        SeedSpec(SystemHeadKeys.SHARE_INVESTMENT_BANK, "head_share_investment_bank", ScheduleId.SHARE_INVESTMENTS, HeadKind.CAPITAL_OR_ASSET, 3),
+        SeedSpec(SystemHeadKeys.BANK_PRIMARY, "head_bank_primary", ScheduleId.BANK_ACCOUNT, HeadKind.BANK_ACCOUNT, 1),
     )
 
     fun createForSociety(societyId: String): List<Head> = specs.map { spec ->

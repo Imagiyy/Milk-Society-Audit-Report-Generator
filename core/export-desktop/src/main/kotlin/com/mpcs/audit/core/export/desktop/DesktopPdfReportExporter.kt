@@ -5,6 +5,7 @@ import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.Sch6HeadType
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.UnionSection
+import com.mpcs.audit.core.model.types.Money
 import org.apache.fop.apps.FOUserAgent
 import org.apache.fop.apps.FopFactory
 import org.apache.fop.apps.MimeConstants
@@ -275,7 +276,7 @@ object DesktopPdfReportExporter {
         }
 
         val portraitBody = when (doc.scope) {
-            ExportScope.FullBundle -> statusBannerBlock + renderChecksSection(doc, ff) + renderUnionSection(doc, ff)
+            ExportScope.FullBundle -> statusBannerBlock + renderChecksSection(doc, ff) + renderUnionSection(doc, ff) + renderBankAccountsSection(doc, ff)
             ExportScope.UnionSheet -> statusBannerBlock + renderUnionSection(doc, ff)
             else -> ""
         }
@@ -448,7 +449,11 @@ object DesktopPdfReportExporter {
             "Calculated Union Receipt (A + B - C)" to u.calculatedUnionReceipt,
             "Bank-Entered Union Receipt" to u.bankEnteredUnionReceipt,
             "Receipt Difference" to u.receiptDifference,
-        ).joinToString("\n") { (label, amt) ->
+        ).let { base ->
+            if (!doc.unionPaymentDifferencePosted.isZero) {
+                base + ("Trade Expense: Union payment difference" to doc.unionPaymentDifferencePosted)
+            } else base
+        }.joinToString("\n") { (label, amt) ->
             """
             <fo:table-row keep-together.within-page="always">
               <fo:table-cell padding="1.3mm" border="0.3pt solid #CFD8DC"><fo:block wrap-option="wrap" line-height="1.2">${escapeXml(label)}</fo:block></fo:table-cell>
@@ -500,6 +505,54 @@ object DesktopPdfReportExporter {
               <fo:table-body>$summaryRows</fo:table-body>
             </fo:table>
         """.trimIndent() + linesTable
+    }
+
+    private fun renderBankAccountsSection(doc: AuditReportDocument, ff: String): String {
+        if (doc.bankAccounts.isEmpty()) return ""
+        val totalOb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.openingBalance }
+        val totalCr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.creditsTotal }
+        val totalDr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.debitsTotal }
+        val totalCb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.closingBalance }
+        val rowsXml = doc.bankAccounts.joinToString("\n") { b ->
+            """
+            <fo:table-row keep-together.within-page="always">
+              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC">${foBlocks(b.bankLabel)}</fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block>${escapeXml(doc.fmt(b.openingBalance))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block>${escapeXml(doc.fmt(b.creditsTotal))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block>${escapeXml(doc.fmt(b.debitsTotal))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.2mm" border="0.3pt solid #CFD8DC" text-align="right"><fo:block font-weight="bold">${escapeXml(doc.fmt(b.closingBalance))}</fo:block></fo:table-cell>
+            </fo:table-row>
+            """.trimIndent()
+        }
+        val totalXml = """
+            <fo:table-row background-color="#E3F2FD" font-weight="bold" keep-together.within-page="always">
+              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66"><fo:block>Total</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(totalOb))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(totalCr))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(totalDr))}</fo:block></fo:table-cell>
+              <fo:table-cell padding="1.3mm" border="0.4pt solid #0D3B66" text-align="right"><fo:block>${escapeXml(doc.fmt(totalCb))}</fo:block></fo:table-cell>
+            </fo:table-row>
+        """.trimIndent()
+        val title = AuditReportDocumentBuilder.label("Bank Accounts Statement", "வங்கி கணக்குகள் விவரம்", doc.language, singleLine = true)
+        return sectionTitle(title, ff) + """
+            <fo:table table-layout="fixed" width="188mm" border-collapse="collapse" space-after="4mm" font-size="8pt">
+              <fo:table-column column-width="64mm"/>
+              <fo:table-column column-width="31mm"/>
+              <fo:table-column column-width="31mm"/>
+              <fo:table-column column-width="31mm"/>
+              <fo:table-column column-width="31mm"/>
+              <fo:table-header>
+                <fo:table-row background-color="#0D3B66" color="#FFFFFF" font-weight="bold">
+                  <fo:table-cell padding="1.4mm"><fo:block>Bank Account / வங்கி கணக்கு</fo:block></fo:table-cell>
+                  <fo:table-cell padding="1.4mm" text-align="right"><fo:block>Opening</fo:block></fo:table-cell>
+                  <fo:table-cell padding="1.4mm" text-align="right"><fo:block>Credits (+)</fo:block></fo:table-cell>
+                  <fo:table-cell padding="1.4mm" text-align="right"><fo:block>Debits (-)</fo:block></fo:table-cell>
+                  <fo:table-cell padding="1.4mm" text-align="right"><fo:block>Closing</fo:block></fo:table-cell>
+                </fo:table-row>
+              </fo:table-header>
+              <fo:table-body>$rowsXml$totalXml</fo:table-body>
+            </fo:table>
+        """.trimIndent()
     }
 
     private fun renderComparativeSection(

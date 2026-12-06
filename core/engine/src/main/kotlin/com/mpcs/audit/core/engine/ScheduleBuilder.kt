@@ -162,54 +162,10 @@ internal object ScheduleBuilder {
         val sch5B = linesFor(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID)
         val sch5C = linesFor(PostingTargetArea.SCH_5, ScheduleColumn.COL_5C_RECEIVED)
 
-        val unionOb = unionHeadId?.let { sch5Ob[it] } ?: Money.ZERO
         val unionSalesLines = unionHeadId?.let { sch5B[it].orEmpty() }.orEmpty()
         val unionSalesTotal = unionSalesLines.sumSigned()
-
-        fun sumUnionLines(section: UnionSection, dir: UnionDirection): Money =
-            input.unionLines
-                .filter { it.section == section && it.direction == dir }
-                .fold(Money.ZERO) { acc, ul -> acc + ul.amount }
-
-        val dLy = sumUnionLines(UnionSection.LAST_YEAR, UnionDirection.DEDUCTION)
-        val aLy = sumUnionLines(UnionSection.LAST_YEAR, UnionDirection.ADDITION)
-        val dCy = sumUnionLines(UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION)
-        val aCy = sumUnionLines(UnionSection.CURRENT_YEAR, UnionDirection.ADDITION)
-        val dPd = sumUnionLines(UnionSection.PENDING, UnionDirection.DEDUCTION)
-        val aPd = sumUnionLines(UnionSection.PENDING, UnionDirection.ADDITION)
-
-        val netLastYearA = unionOb - dLy + aLy
-        val netCurrentYearB = unionSalesTotal - dCy + aCy
-        val netPendingC = input.unionPendingDue - dPd + aPd
-        val calculatedUnionReceipt = netLastYearA + netCurrentYearB - netPendingC
-
-        val bankEnteredUnionReceipt = input.bankEntries
-            .filter { it.category == BankCategory.C_UNION_BILL_PAYMENT }
-            .fold(Money.ZERO) { acc, bk -> acc + bk.amount }
-
-        val netSettledDed = dLy + dCy - dPd
-        val netSettledAdd = aLy + aCy - aPd
-        val grossUnionDueCleared = calculatedUnionReceipt + netSettledDed - netSettledAdd
-        val unionReconciliation = UnionReconciliationResult(
-            lastYearOb = unionOb,
-            lastYearDeductions = dLy,
-            lastYearAdditions = aLy,
-            netLastYearReceivableA = netLastYearA,
-            currentYearUnionSales = unionSalesTotal,
-            currentYearDeductions = dCy,
-            currentYearAdditions = aCy,
-            netCurrentYearReceivableB = netCurrentYearB,
-            pendingDueGross = input.unionPendingDue,
-            pendingDeductions = dPd,
-            pendingAdditions = aPd,
-            netPendingDueC = netPendingC,
-            calculatedUnionReceipt = calculatedUnionReceipt,
-            bankEnteredUnionReceipt = bankEnteredUnionReceipt,
-            receiptDifference = calculatedUnionReceipt - bankEnteredUnionReceipt,
-            netSettledDeductions = netSettledDed,
-            netSettledAdditions = netSettledAdd,
-            grossUnionDueCleared = grossUnionDueCleared,
-        )
+        val unionReconciliation = PostingRuleTable.computeUnionReconciliation(input, unionSalesTotal)
+        val grossUnionDueCleared = unionReconciliation.grossUnionDueCleared
 
         // Schedule 5 – Sundry Debtors (Union milk sales first; C = grossUnionDueCleared)
         val sch5Rows = mutableListOf<ScheduleRowResult>()

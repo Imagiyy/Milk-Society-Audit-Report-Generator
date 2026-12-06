@@ -410,6 +410,7 @@ fun MilkDataScreen(
             val saleHeads = input.heads.filter { it.schedule == ScheduleId.MILK_SALE }
             val sch5Heads = input.heads.filter { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }
             val sch2Heads = input.heads.filter { it.schedule == ScheduleId.SCH_2_EC_EXPENSES }
+            val bankHeads = input.heads.filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == com.mpcs.audit.core.model.domain.HeadKind.BANK_ACCOUNT }
             var saleType by rememberSaveable(editingSale?.id) {
                 mutableStateOf(editingSale?.saleType ?: MilkSaleType.LOCAL)
             }
@@ -421,6 +422,9 @@ fun MilkDataScreen(
             }
             var counterHeadId by rememberSaveable(editingSale?.id) {
                 mutableStateOf(editingSale?.customCounterHeadId)
+            }
+            var saleBankHeadId by rememberSaveable(editingSale?.id) {
+                mutableStateOf(editingSale?.bankHeadId ?: bankHeads.firstOrNull()?.id)
             }
             var litresText by rememberSaveable(editingSale?.id) {
                 mutableStateOf(editingSale?.litres?.toBigDecimal()?.toPlainString() ?: "")
@@ -506,6 +510,19 @@ fun MilkDataScreen(
                                     },
                                     primarySchedule = targetSched,
                                 )
+                            } else if (counterTarget == MilkSaleCounterTarget.BANK_CREDIT && bankHeads.isNotEmpty()) {
+                                HeadPickerField(
+                                    heads = bankHeads,
+                                    selectedHeadId = saleBankHeadId,
+                                    onSelectHead = { saleBankHeadId = it.id; showErr = false },
+                                    onCreateManualHead = { en, ta, extras, s6 ->
+                                        scope.launch {
+                                            val c = viewModel.createManualHead(en, ta, ScheduleId.BANK_ACCOUNT, extras, s6)
+                                            if (c != null) saleBankHeadId = c.id
+                                        }
+                                    },
+                                    primarySchedule = ScheduleId.BANK_ACCOUNT,
+                                )
                             }
                         }
                         OutlinedTextField(
@@ -540,7 +557,7 @@ fun MilkDataScreen(
                             if (hid == null || l == null || m == null || (needsCounterHead && counterHeadId == null)) {
                                 showErr = true
                             } else {
-                                viewModel.saveSale(editingSale?.id, saleType, hid, counterTarget, counterHeadId, l, m)
+                                viewModel.saveSale(editingSale?.id, saleType, hid, counterTarget, counterHeadId, l, m, saleBankHeadId)
                                 showSaleDialog = false
                             }
                         },

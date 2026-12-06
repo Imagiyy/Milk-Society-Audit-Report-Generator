@@ -99,13 +99,13 @@ interface HeadDao {
     @Query("SELECT COUNT(*) FROM milk_purchases WHERE headId = :headId OR targetCreditorHeadId = :headId")
     suspend fun countMilkPurchaseDeps(headId: String): Int
 
-    @Query("SELECT COUNT(*) FROM milk_sales WHERE headId = :headId OR customCounterHeadId = :headId")
+    @Query("SELECT COUNT(*) FROM milk_sales WHERE headId = :headId OR customCounterHeadId = :headId OR bankHeadId = :headId")
     suspend fun countMilkSaleDeps(headId: String): Int
 
     @Query("SELECT COUNT(*) FROM day_book_entries WHERE headId = :headId")
     suspend fun countDayBookDeps(headId: String): Int
 
-    @Query("SELECT COUNT(*) FROM bank_entries WHERE headId = :headId")
+    @Query("SELECT COUNT(*) FROM bank_entries WHERE headId = :headId OR bankHeadId = :headId")
     suspend fun countBankDeps(headId: String): Int
 
     @Query("SELECT COUNT(*) FROM union_lines WHERE headId = :headId OR memberHeadId = :headId OR societyHeadId = :headId OR customTargetHeadId = :headId")

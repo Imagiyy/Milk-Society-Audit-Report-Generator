@@ -1,6 +1,7 @@
 package com.mpcs.audit.feature.bank
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,14 +22,17 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarDuration
@@ -105,6 +109,8 @@ fun BankScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var dialogSideName by rememberSaveable { mutableStateOf<String?>(null) }
     var editingEntryId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedBankHeadId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAddBankDialog by rememberSaveable { mutableStateOf(false) }
     var activeTrace by remember { mutableStateOf<TraceDialogPayload?>(null) }
 
     val undoLabel = stringResource(R.string.undo)
@@ -154,9 +160,29 @@ fun BankScreen(
         }
         val isLocked = input.year.isLocked
         val headsById = remember(input.heads) { input.heads.associateBy { it.id } }
+        val bankHeads = remember(input.heads) {
+            input.heads
+                .filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == com.mpcs.audit.core.model.domain.HeadKind.BANK_ACCOUNT }
+                .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+        }
+        val defaultBankHeadId = remember(bankHeads) {
+            bankHeads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                ?: bankHeads.firstOrNull()?.id
+                ?: "__primary_bank__"
+        }
+        val activeFilterBankId = selectedBankHeadId?.takeIf { fid -> bankHeads.any { it.id == fid } }
+        val autoDebits = remember(input, result, activeFilterBankId) {
+            viewModel.autoRows(isDebit = true, bankHeadId = activeFilterBankId)
+        }
+        val autoCredits = remember(input, result, activeFilterBankId) {
+            viewModel.autoRows(isDebit = false, bankHeadId = activeFilterBankId)
+        }
 
         val debitPane: @Composable () -> Unit = {
-            val debits = input.bankEntries.filter { it.side == BankSide.DEBIT }
+            val debits = input.bankEntries.filter {
+                it.side == BankSide.DEBIT &&
+                    (activeFilterBankId == null || (it.bankHeadId ?: defaultBankHeadId) == activeFilterBankId)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -174,6 +200,7 @@ fun BankScreen(
                 }
                 items(debits, key = { it.id }) { item ->
                     val head = headsById[item.headId]
+                    val bankHead = headsById[item.bankHeadId ?: defaultBankHeadId]
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable(enabled = !isLocked) {
                             editingEntryId = item.id; dialogSideName = BankSide.DEBIT.name
@@ -185,6 +212,9 @@ fun BankScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = bankCategoryLabel(item.category), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                if (bankHeads.size > 1 && bankHead != null) {
+                                    Text(text = "${bankHead.nameEn} / ${bankHead.nameTa}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 BilingualLabel(textEn = head?.nameEn ?: item.headId, textTa = head?.nameTa ?: item.headId)
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
@@ -196,11 +226,37 @@ fun BankScreen(
                         }
                     }
                 }
+                items(autoDebits, key = { "auto_dr_${it.id}" }) { row ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val traces = viewModel.tracesForIds(row.tracePostingLineIds)
+                            activeTrace = TraceDialogPayload(row.headNameEn, row.headNameTa, IndianNumberFormatter.formatMoney(row.amount), traces)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text = stringResource(R.string.locked_auto_badge), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Text(text = row.sourceScreenLabelEn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                BilingualLabel(textEn = row.headNameEn, textTa = row.headNameTa)
+                            }
+                            Text(text = IndianNumberFormatter.formatMoney(row.amount), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
 
         val creditPane: @Composable () -> Unit = {
-            val credits = input.bankEntries.filter { it.side == BankSide.CREDIT }
+            val credits = input.bankEntries.filter {
+                it.side == BankSide.CREDIT &&
+                    (activeFilterBankId == null || (it.bankHeadId ?: defaultBankHeadId) == activeFilterBankId)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
@@ -218,6 +274,7 @@ fun BankScreen(
                 }
                 items(credits, key = { it.id }) { item ->
                     val head = headsById[item.headId]
+                    val bankHead = headsById[item.bankHeadId ?: defaultBankHeadId]
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable(enabled = !isLocked) {
                             editingEntryId = item.id; dialogSideName = BankSide.CREDIT.name
@@ -229,6 +286,9 @@ fun BankScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(text = bankCategoryLabel(item.category), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                if (bankHeads.size > 1 && bankHead != null) {
+                                    Text(text = "${bankHead.nameEn} / ${bankHead.nameTa}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 BilingualLabel(textEn = head?.nameEn ?: item.headId, textTa = head?.nameTa ?: item.headId)
                             }
                             Text(text = IndianNumberFormatter.formatMoney(item.amount), fontWeight = FontWeight.Bold)
@@ -240,23 +300,87 @@ fun BankScreen(
                         }
                     }
                 }
+                items(autoCredits, key = { "auto_cr_${it.id}" }) { row ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val traces = viewModel.tracesForIds(row.tracePostingLineIds)
+                            activeTrace = TraceDialogPayload(row.headNameEn, row.headNameTa, IndianNumberFormatter.formatMoney(row.amount), traces)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(text = stringResource(R.string.locked_auto_badge), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    Text(text = row.sourceScreenLabelEn, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                BilingualLabel(textEn = row.headNameEn, textTa = row.headNameTa)
+                            }
+                            Text(text = IndianNumberFormatter.formatMoney(row.amount), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
-            // Live Bank C/B card (tappable for Posting Trace)
+            // Bank Account Selector & Add Bank strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = activeFilterBankId == null,
+                        onClick = { selectedBankHeadId = null },
+                        label = { Text(text = stringResource(R.string.bank_all_accounts), maxLines = 1) },
+                    )
+                    bankHeads.forEach { bh ->
+                        FilterChip(
+                            selected = activeFilterBankId == bh.id,
+                            onClick = { selectedBankHeadId = bh.id },
+                            label = { Text(text = bh.nameEn, maxLines = 1) },
+                        )
+                    }
+                }
+                if (!isLocked) {
+                    OutlinedButton(onClick = { showAddBankDialog = true }) {
+                        Icon(Icons.Default.Add, contentDescription = null)
+                        Text(text = stringResource(R.string.add_bank_account), maxLines = 1)
+                    }
+                }
+            }
+
+            // Live Bank C/B card (either selected Bank or combined across Banks)
+            val activeSummary = activeFilterBankId?.let { fid -> result.bankAccounts.firstOrNull { it.bankHeadId == fid } }
+            val dispOb = activeSummary?.openingBalance ?: if (activeFilterBankId == null) result.bankOb else Money.ZERO
+            val dispCr = activeSummary?.creditsTotal ?: if (activeFilterBankId == null) result.bankCreditsTotal else Money.ZERO
+            val dispDr = activeSummary?.debitsTotal ?: if (activeFilterBankId == null) result.bankDebitsTotal else Money.ZERO
+            val dispCb = activeSummary?.closingBalance ?: if (activeFilterBankId == null) result.bankCb else Money.ZERO
+            val dispBankName = activeFilterBankId?.let { headsById[it]?.nameEn }
+            val titlePrefix = if (dispBankName != null) "$dispBankName C/B" else "Bank C/B"
             ComputedTraceCard(
-                titleEn = "Bank C/B = O/B (${IndianNumberFormatter.formatMoney(result.bankOb)}) + Credits (${IndianNumberFormatter.formatMoney(result.bankCreditsTotal)}) - Debits (${IndianNumberFormatter.formatMoney(result.bankDebitsTotal)})",
+                titleEn = "$titlePrefix = O/B (${IndianNumberFormatter.formatMoney(dispOb)}) + Credits (${IndianNumberFormatter.formatMoney(dispCr)}) - Debits (${IndianNumberFormatter.formatMoney(dispDr)})",
                 titleTa = "வங்கி இறுதி இருப்பு = தொடக்கம் + வரவு - பற்று",
-                formattedAmount = IndianNumberFormatter.formatMoney(result.bankCb),
+                formattedAmount = IndianNumberFormatter.formatMoney(dispCb),
                 onClickTrace = {
                     val lines = result.postingLines.filter {
-                        it.targetArea == PostingTargetArea.BANK_DEBIT_TOTAL || it.targetArea == PostingTargetArea.BANK_CREDIT_TOTAL
+                        (it.targetArea == PostingTargetArea.BANK_DEBIT_TOTAL || it.targetArea == PostingTargetArea.BANK_CREDIT_TOTAL) &&
+                            (activeFilterBankId == null || (it.bankHeadId ?: defaultBankHeadId) == activeFilterBankId)
                     }
                     activeTrace = TraceDialogPayload(
                         "Bank Closing Balance",
                         "வங்கி இறுதி இருப்பு",
-                        IndianNumberFormatter.formatMoney(result.bankCb),
+                        IndianNumberFormatter.formatMoney(dispCb),
                         lines,
                     )
                 },
@@ -265,11 +389,15 @@ fun BankScreen(
 
             // Live Union Cross-Check Banner
             val union = result.unionReconciliation
+            val unionNegligibleAccepted = !union.receiptDifference.isZero &&
+                union.receiptDifference.abs() <= Money.ofRupees(5) &&
+                result.unionPaymentDifferencePosted == union.receiptDifference
+            val unionGreen = union.receiptDifference.isZero || unionNegligibleAccepted
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                color = if (union.receiptDifference.isZero) AuditPalette.StatusPassGreen else AuditPalette.StatusFailRed,
+                color = if (unionGreen) AuditPalette.StatusPassGreen else AuditPalette.StatusFailRed,
                 shape = MaterialTheme.shapes.small,
             ) {
                 Row(
@@ -289,6 +417,13 @@ fun BankScreen(
                             color = Color.White,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                        if (unionNegligibleAccepted) {
+                            Text(
+                                text = stringResource(R.string.union_diff_within_5_ok, IndianNumberFormatter.formatMoney(union.receiptDifference.abs())),
+                                color = Color.White.copy(alpha = 0.92f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                     Text(
                         text = IndianNumberFormatter.formatMoney(union.receiptDifference),
@@ -329,13 +464,57 @@ fun BankScreen(
                 side = side,
                 editing = editingEntry,
                 allHeads = input.heads,
+                bankHeads = bankHeads,
+                defaultBankHeadId = activeFilterBankId ?: defaultBankHeadId,
                 onDismiss = { dialogSideName = null },
                 onCreateManualHead = { en, ta, prim, extras, s6 ->
                     viewModel.createManualHead(en, ta, prim, extras, s6)
                 },
-                onSave = { cat, hid, sched, col, amt, note ->
-                    viewModel.saveEntry(editingEntry?.id, side, cat, hid, sched, col, amt, note)
+                onSave = { cat, hid, sched, col, amt, note, bkHeadId ->
+                    viewModel.saveEntry(editingEntry?.id, side, cat, hid, sched, col, amt, note, bkHeadId)
                     dialogSideName = null
+                },
+            )
+        }
+
+        if (showAddBankDialog) {
+            var nameEn by rememberSaveable { mutableStateOf("") }
+            var nameTa by rememberSaveable { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showAddBankDialog = false },
+                title = { Text(text = stringResource(R.string.add_bank_account)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = nameEn,
+                            onValueChange = { nameEn = it },
+                            label = { Text(text = stringResource(R.string.bank_account_name_en)) },
+                            singleLine = true,
+                        )
+                        TamilSafeTextField(
+                            value = nameTa,
+                            onValueChange = { nameTa = it },
+                            label = stringResource(R.string.bank_account_name_ta),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = nameEn.isNotBlank() || nameTa.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                val created = viewModel.createBankAccount(
+                                    nameEn.ifBlank { nameTa }.trim(),
+                                    nameTa.ifBlank { nameEn }.trim(),
+                                )
+                                if (created != null) selectedBankHeadId = created.id
+                                showAddBankDialog = false
+                            }
+                        },
+                    ) { Text(text = stringResource(R.string.save)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAddBankDialog = false }) { Text(text = stringResource(R.string.cancel)) }
                 },
             )
         }
@@ -352,9 +531,11 @@ private fun BankEntryDialog(
     side: BankSide,
     editing: BankEntry?,
     allHeads: List<com.mpcs.audit.core.model.domain.Head>,
+    bankHeads: List<com.mpcs.audit.core.model.domain.Head>,
+    defaultBankHeadId: String,
     onDismiss: () -> Unit,
     onCreateManualHead: suspend (String, String, ScheduleId, List<ScheduleId>, com.mpcs.audit.core.model.domain.Sch6HeadType?) -> com.mpcs.audit.core.model.domain.Head?,
-    onSave: (BankCategory, String, ScheduleId?, ScheduleColumn?, Money, String) -> Unit,
+    onSave: (BankCategory, String, ScheduleId?, ScheduleColumn?, Money, String, String?) -> Unit,
 ) {
     val categories = remember(side) {
         if (side == BankSide.DEBIT) {
@@ -405,6 +586,10 @@ private fun BankEntryDialog(
     var noteText by rememberSaveable(editing?.id) {
         mutableStateOf(editing?.note.orEmpty())
     }
+    var selectedBankId by rememberSaveable(editing?.id) {
+        mutableStateOf(editing?.bankHeadId ?: defaultBankHeadId)
+    }
+    var bankExpanded by remember { mutableStateOf(false) }
     var showErr by rememberSaveable { mutableStateOf(false) }
     var catExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -419,6 +604,27 @@ private fun BankEntryDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (bankHeads.isNotEmpty()) {
+                    val activeBankObj = bankHeads.firstOrNull { it.id == selectedBankId } ?: bankHeads.first()
+                    ExposedDropdownMenuBox(expanded = bankExpanded, onExpandedChange = { bankExpanded = !bankExpanded }) {
+                        OutlinedTextField(
+                            value = "${activeBankObj.nameEn} (${activeBankObj.nameTa})",
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(text = stringResource(R.string.bank_select_label)) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(bankExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        )
+                        ExposedDropdownMenu(expanded = bankExpanded, onDismissRequest = { bankExpanded = false }) {
+                            bankHeads.forEach { bh ->
+                                DropdownMenuItem(
+                                    text = { Text(text = "${bh.nameEn} (${bh.nameTa})") },
+                                    onClick = { selectedBankId = bh.id; bankExpanded = false },
+                                )
+                            }
+                        }
+                    }
+                }
                 ExposedDropdownMenuBox(expanded = catExpanded, onExpandedChange = { catExpanded = !catExpanded }) {
                     OutlinedTextField(
                         value = bankCategoryLabel(selectedCat),
@@ -451,6 +657,12 @@ private fun BankEntryDialog(
                             ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5B_PAID,
                             ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
                             ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
                         )
                     } else {
                         listOf(
@@ -463,6 +675,12 @@ private fun BankEntryDialog(
                             ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
                             ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
                             ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
                         )
                     }
                     var targetExpanded by remember { mutableStateOf(false) }
@@ -538,6 +756,7 @@ private fun BankEntryDialog(
                             if (needsExplicit) ScheduleColumn.valueOf(customColName) else null,
                             amt,
                             noteText,
+                            selectedBankId,
                         )
                     }
                 },

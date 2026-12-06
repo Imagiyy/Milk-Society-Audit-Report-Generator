@@ -95,6 +95,7 @@ class MilkViewModel @Inject constructor(
         counterHeadId: String?,
         litres: Litres,
         amount: Money,
+        bankHeadId: String? = null,
     ) {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
@@ -108,6 +109,7 @@ class MilkViewModel @Inject constructor(
                     customCounterHeadId = if (saleType == MilkSaleType.OTHER) counterHeadId else null,
                     litres = litres,
                     amount = amount,
+                    bankHeadId = if (saleType == MilkSaleType.OTHER && counterTarget == MilkSaleCounterTarget.BANK_CREDIT) bankHeadId else null,
                 ),
             )
         }

@@ -18,6 +18,7 @@ import com.mpcs.audit.core.model.bilingual.AppLanguage
 import com.mpcs.audit.core.model.domain.Sch6HeadType
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.UnionSection
+import com.mpcs.audit.core.model.types.Money
 import com.mpcs.audit.core.ui.R as UiR
 import java.io.File
 import java.io.FileOutputStream
@@ -435,6 +436,15 @@ object PdfAuditReportExporter {
                 add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Calculated Union Receipt (A + B - C)", "கணக்கிடப்பட்ட ஒன்றிய வரவு (A + B - C)", lang, true), doc.fmt(u.calculatedUnionReceipt)) to true)
                 add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Bank-Entered Union Receipt", "வங்கி ஒன்றிய வரவு", lang, true), doc.fmt(u.bankEnteredUnionReceipt)) to false)
                 add(listOf(AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true), AuditReportDocumentBuilder.label("Receipt Difference", "வேறுபாடு", lang, true), doc.fmt(u.receiptDifference)) to true)
+                if (!doc.unionPaymentDifferencePosted.isZero) {
+                    add(
+                        listOf(
+                            AuditReportDocumentBuilder.label("Summary", "சுருக்கம்", lang, true),
+                            AuditReportDocumentBuilder.label("Trade Expense: Union payment difference", "வியாபாரச் செலவு: ஒன்றிய பில் வேறுபாடு", lang, true),
+                            doc.fmt(doc.unionPaymentDifferencePosted),
+                        ) to false,
+                    )
+                }
             }
             emitTable(
                 sectionTitle = uTitle,
@@ -601,10 +611,52 @@ object PdfAuditReportExporter {
             }
         }
 
+        fun emitBankStatements() {
+            if (doc.bankAccounts.isEmpty()) return
+            val title = AuditReportDocumentBuilder.label("Bank Accounts Statement", "வங்கி கணக்குகள் விவரம்", lang, singleLine = true)
+            startPage(PORTRAIT_W, PORTRAIT_H, title)
+            val bankCols = listOf(
+                portraitContentW * 0.32f,
+                portraitContentW * 0.17f,
+                portraitContentW * 0.17f,
+                portraitContentW * 0.17f,
+                portraitContentW * 0.17f,
+            )
+            val bankAlign = listOf(
+                Layout.Alignment.ALIGN_NORMAL,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+                Layout.Alignment.ALIGN_OPPOSITE,
+            )
+            val totalOb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.openingBalance }
+            val totalCr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.creditsTotal }
+            val totalDr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.debitsTotal }
+            val totalCb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.closingBalance }
+            val rows = doc.bankAccounts.map { b ->
+                listOf(b.bankLabel, doc.fmt(b.openingBalance), doc.fmt(b.creditsTotal), doc.fmt(b.debitsTotal), doc.fmt(b.closingBalance)) to false
+            } + (listOf(totalLbl, doc.fmt(totalOb), doc.fmt(totalCr), doc.fmt(totalDr), doc.fmt(totalCb)) to true)
+            emitTable(
+                sectionTitle = title,
+                subTitle = AuditReportDocumentBuilder.label("Bank-wise Opening, Credits, Debits & Closing Balance", "வங்கி வாரியான தொடக்க, வரவு, பற்று மற்றும் இறுதி இருப்பு", lang, true),
+                headerCells = listOf(
+                    AuditReportDocumentBuilder.label("Bank Account", "வங்கி கணக்கு", lang, true),
+                    AuditReportDocumentBuilder.label("Opening", "தொடக்கம்", lang, true),
+                    AuditReportDocumentBuilder.label("Credits (+)", "வரவு (+)", lang, true),
+                    AuditReportDocumentBuilder.label("Debits (-)", "பற்று (-)", lang, true),
+                    AuditReportDocumentBuilder.label("Closing", "இறுதி இருப்பு", lang, true),
+                ),
+                colWidths = bankCols,
+                alignments = bankAlign,
+                rows = rows,
+            )
+        }
+
         when (doc.scope) {
             ExportScope.FullBundle -> {
                 emitChecksSummary()
                 emitUnionSheet(includeBanner = false)
+                emitBankStatements()
                 emitComparativeStatement(doc.rcStatement)
                 emitComparativeStatement(doc.tradingStatement)
                 emitComparativeStatement(doc.plStatement)

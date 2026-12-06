@@ -397,6 +397,7 @@ private fun DayBookEntryDialog(
                 DayBookCategory.R1B_DIRECT_INCOME_MISC,
                 DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED,
                 DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED,
+                DayBookCategory.R1E_BANK_WITHDRAWN,
                 DayBookCategory.R1_OTHER,
             )
         } else {
@@ -409,6 +410,9 @@ private fun DayBookEntryDialog(
                 DayBookCategory.P2G_SHARE_CAPITAL_RETURNED,
                 DayBookCategory.P2I_FUNDS_UTILISED,
                 DayBookCategory.P2J_FIXED_ASSET_PURCHASED,
+                DayBookCategory.P2K_BANK_CASH_DEPOSIT,
+                DayBookCategory.P2L_FURNITURE_PURCHASED,
+                DayBookCategory.P2M_SHARE_INVESTMENT_PAID,
                 DayBookCategory.P2_OTHER,
             )
         }
@@ -619,6 +623,12 @@ private fun DayBookEntryDialog(
                             ScheduleId.SCH_5_SUNDRY_DEBTORS to ScheduleColumn.COL_5C_RECEIVED,
                             ScheduleId.SCH_6_NET_PROFIT_SHARE to ScheduleColumn.COL_6C_PAID,
                             ScheduleId.SCH_7_RESERVES_FUNDS to ScheduleColumn.COL_7C_UTILISED,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
+                            ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT,
                         )
                         var targetExpanded by remember { mutableStateOf(false) }
                         ExposedDropdownMenuBox(expanded = targetExpanded, onExpandedChange = { targetExpanded = !targetExpanded }) {
@@ -721,11 +731,14 @@ private fun scheduleForDayBookCategory(cat: DayBookCategory): ScheduleId = when 
     DayBookCategory.R1B_DIRECT_INCOME_MISC -> ScheduleId.SCH_3_MISC_INCOME
     DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED, DayBookCategory.P2C_SUNDRY_DEBTOR_PAID -> ScheduleId.SCH_5_SUNDRY_DEBTORS
     DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED, DayBookCategory.P2D_SUNDRY_CREDITOR_PAID -> ScheduleId.SCH_4_SUNDRY_CREDITORS
+    DayBookCategory.R1E_BANK_WITHDRAWN, DayBookCategory.P2K_BANK_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
     DayBookCategory.P2A_TRADE_EXPENSE -> ScheduleId.SCH_1_TRADING_EXPENSES
     DayBookCategory.P2B_EC_EXPENSE -> ScheduleId.SCH_2_EC_EXPENSES
     DayBookCategory.P2F_NET_PROFIT_SHARE_PAID -> ScheduleId.SCH_6_NET_PROFIT_SHARE
     DayBookCategory.P2I_FUNDS_UTILISED -> ScheduleId.SCH_7_RESERVES_FUNDS
     DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> ScheduleId.FIXED_ASSETS
+    DayBookCategory.P2L_FURNITURE_PURCHASED -> ScheduleId.FURNITURES
+    DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> ScheduleId.SHARE_INVESTMENTS
     DayBookCategory.R1_OTHER -> ScheduleId.SCH_3_MISC_INCOME
     DayBookCategory.P2_OTHER -> ScheduleId.SCH_2_EC_EXPENSES
 }
@@ -736,6 +749,7 @@ private fun categoryLabel(cat: DayBookCategory): String = when (cat) {
     DayBookCategory.R1B_DIRECT_INCOME_MISC -> stringResource(R.string.glossary_sch_3_title)
     DayBookCategory.R1C_SUNDRY_DEBTOR_RECEIVED -> stringResource(R.string.glossary_sch_5_title)
     DayBookCategory.R1D_SUNDRY_CREDITOR_RECEIVED -> stringResource(R.string.glossary_sch_4_title)
+    DayBookCategory.R1E_BANK_WITHDRAWN -> stringResource(R.string.bank_withdrawn_cat)
     DayBookCategory.R1_OTHER -> "${stringResource(R.string.glossary_lbl_others_add_manually)} (R1_OTHER)"
     DayBookCategory.P2A_TRADE_EXPENSE -> stringResource(R.string.glossary_sch_1_title)
     DayBookCategory.P2B_EC_EXPENSE -> stringResource(R.string.glossary_sch_2_title)
@@ -745,5 +759,8 @@ private fun categoryLabel(cat: DayBookCategory): String = when (cat) {
     DayBookCategory.P2G_SHARE_CAPITAL_RETURNED -> stringResource(R.string.glossary_head_share_capital)
     DayBookCategory.P2I_FUNDS_UTILISED -> stringResource(R.string.glossary_sch_7_title)
     DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> stringResource(R.string.glossary_line_fixed_assets_purchased)
+    DayBookCategory.P2K_BANK_CASH_DEPOSIT -> stringResource(R.string.bank_cash_deposit_cat)
+    DayBookCategory.P2L_FURNITURE_PURCHASED -> stringResource(R.string.furniture_purchased_cat)
+    DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> stringResource(R.string.share_investment_paid_cat)
     DayBookCategory.P2_OTHER -> "${stringResource(R.string.glossary_lbl_others_add_manually)} (P2_OTHER)"
 }

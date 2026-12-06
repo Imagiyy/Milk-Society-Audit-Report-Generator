@@ -300,6 +300,7 @@ data class MilkSaleEntity(
     val customCounterHeadId: String?,
     val centiLitres: Long,
     val amountPaise: Long,
+    val bankHeadId: String? = null,
 )
 
 @Entity(
@@ -368,6 +369,7 @@ data class BankEntryEntity(
     val customTargetColumn: String?,
     val amountPaise: Long,
     val note: String,
+    val bankHeadId: String? = null,
 )
 
 @Entity(

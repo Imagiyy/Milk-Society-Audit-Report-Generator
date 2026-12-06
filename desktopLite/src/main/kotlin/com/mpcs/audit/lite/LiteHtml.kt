@@ -103,7 +103,7 @@ internal fun liteHtmlPage(token: String): String = """
   </div>
   <div class="header-actions">
     <button class="btn-outline-light" onclick="toggleGuide()">How It Works / வழிகாட்டி</button>
-    <span class="badge">v1.5.0 · Offline Vault</span>
+    <span class="badge">v1.6.0 · Offline Vault</span>
   </div>
 </header>
 
@@ -173,6 +173,14 @@ internal fun liteHtmlPage(token: String): String = """
             <option value="OTHER">OTHER</option>
           </select>
           <select id="msHead"></select>
+          <select id="msTarget" onchange="syncSaleCounterUi()" style="display:none">
+            <option value="CASH_DAYBOOK">Counter: Cash (Day Book Receipt)</option>
+            <option value="BANK_CREDIT">Counter: Bank Credit</option>
+            <option value="DEBTOR_SCH5">Counter: Debtor (Sch 5)</option>
+            <option value="EXPENSE_SCH2">Counter: Expense (Sch 2)</option>
+          </select>
+          <select id="msTargetHead" style="display:none"></select>
+          <select id="msBank" style="display:none"></select>
           <input id="msLit" placeholder="Litres (L)"/>
           <input id="msAmt" placeholder="Amount (₹)"/>
           <button class="shu" id="msBtn" onclick="saveMilkSale()">Save Sale</button>
@@ -204,23 +212,33 @@ internal fun liteHtmlPage(token: String): String = """
       <div id="tab-ob" style="display:none">
         <div class="row">
           <select id="obKind" onchange="syncObSubHeads()">
-            <option value="CASH_OB">Cash in hand O/B</option>
-            <option value="BANK_OB">Cash at bank O/B</option>
-            <option value="SHARE_CAPITAL_OB">Share Capital O/B</option>
-            <option value="FIXED_ASSETS_OB">Fixed Assets O/B</option>
-            <option value="UNDIVIDED_PROFIT_OB">Undivided Profit O/B</option>
-            <option value="PROVISIONS_OB">Provisions O/B</option>
-            <option value="OTHER_LIABILITIES_OB">Other Liabilities O/B</option>
-            <option value="ACCUMULATED_LOSS_OB">Accumulated Loss O/B</option>
-            <option value="SCH1_LAST_YEAR_DUE_C">Schedule 1 – Trading Due</option>
-            <option value="SCH2_LAST_YEAR_DUE_C">Schedule 2 – E&amp;C Due</option>
-            <option value="SCH3_LAST_YEAR_DUE_C">Schedule 3 – Misc Income Due</option>
-            <option value="SCH4_CREDITOR_OB">Sundry Creditors O/B (Sch 4)</option>
-            <option value="SCH5_DEBTOR_OB">Sundry Debtors O/B (Sch 5)</option>
-            <option value="SCH6_PAYABLE_OB">Schedule 6 – Payable O/B</option>
-            <option value="SCH7_RESERVE_OB">Schedule 7 – Reserves O/B</option>
-            <option value="SCH9_NON_STATUTORY_RESERVE_OB">Schedule 9 – Non-Statutory Reserves O/B</option>
+            <optgroup label="I. Liabilities Division / பொறுப்புகள்">
+              <option value="SHARE_CAPITAL_OB">Share Capital O/B</option>
+              <option value="UNDIVIDED_PROFIT_OB">Undivided Profit O/B</option>
+              <option value="PROVISIONS_OB">Provisions O/B</option>
+              <option value="OTHER_LIABILITIES_OB">Other Liabilities O/B</option>
+              <option value="SCH4_CREDITOR_OB">Sundry Creditors O/B (Sch 4)</option>
+              <option value="SCH6_PAYABLE_OB">Schedule 6 – Payable O/B</option>
+              <option value="SCH7_RESERVE_OB">Schedule 7 – Reserves O/B</option>
+              <option value="SCH9_NON_STATUTORY_RESERVE_OB">Schedule 9 – Non-Statutory Reserves O/B</option>
+              <option value="SCH3_LAST_YEAR_DUE_C">Schedule 3 – Misc Income Due (Last Yr)</option>
+            </optgroup>
+            <optgroup label="II. Assets Division / சொத்துக்கள்">
+              <option value="CASH_OB">Cash in hand O/B</option>
+              <option value="BANK_OB">Cash in Bank O/B (Multi-Bank)</option>
+              <option value="FURNITURES_OB">Furnitures O/B</option>
+              <option value="FIXED_ASSETS_OB">Fixed Assets (net) O/B</option>
+              <option value="SHARE_INVESTMENT_OB">Share Invested in Institutions O/B</option>
+              <option value="SCH5_DEBTOR_OB">Sundry Debtors O/B (Sch 5)</option>
+              <option value="SCH1_LAST_YEAR_DUE_C">Schedule 1 – Trading Due</option>
+              <option value="SCH2_LAST_YEAR_DUE_C">Schedule 2 – E&amp;C Due</option>
+              <option value="ACCUMULATED_LOSS_OB">Accumulated Loss O/B</option>
+            </optgroup>
           </select>
+        </div>
+        <div class="row">
+          <input id="newObBankName" placeholder="Add Bank Account (e.g. DCCB Main)"/>
+          <button class="ghost" onclick="addBankAccountFrom('newObBankName')">+ Add Bank</button>
         </div>
         <div class="row">
           <select id="obSubHead"></select>
@@ -264,22 +282,43 @@ internal fun liteHtmlPage(token: String): String = """
       </div>
       <div id="tab-bk" style="display:none">
         <div class="row">
-          <select id="bkSide">
+          <select id="bkFilter" onchange="renderBankList()"></select>
+          <input id="bkNewBank" placeholder="New Bank Account Name"/>
+          <button class="ghost" onclick="addBankAccountFrom('bkNewBank')">+ Add Bank</button>
+        </div>
+        <div id="bkKpis" style="margin-bottom:6px"></div>
+        <div class="row">
+          <select id="bkSide" onchange="syncBankCats()">
             <option value="CREDIT">CREDIT / வரவு</option>
             <option value="DEBIT">DEBIT / பற்று</option>
           </select>
-          <select id="bkCat">
-            <option value="C_UNION_BILL_PAYMENT">Union Bill Payment</option>
-            <option value="C_CASH_DEPOSIT">Cash Deposit</option>
-            <option value="D_CASH_WITHDRAWN">Cash Withdrawn</option>
-            <option value="D_BANK_COMMISSION">Bank Charges</option>
-          </select>
+          <select id="bkAccount"></select>
+          <select id="bkCat" onchange="syncBankTargetUi()"></select>
         </div>
         <div class="row">
+          <select id="bkTarget" onchange="syncBankHeads()" style="display:none">
+            <option value="SCH_1_TRADING_EXPENSES|COL_A_PAID_OR_RECEIVED">Sch 1 – Trading Expenses</option>
+            <option value="SCH_2_EC_EXPENSES|COL_A_PAID_OR_RECEIVED">Sch 2 – E&amp;C Expenses</option>
+            <option value="SCH_3_MISC_INCOME|COL_A_PAID_OR_RECEIVED">Sch 3 – Misc Income</option>
+            <option value="SCH_4_SUNDRY_CREDITORS|COL_4B_RECEIVED">Sch 4B – Creditors Received</option>
+            <option value="SCH_4_SUNDRY_CREDITORS|COL_4C_PAID">Sch 4C – Creditors Paid</option>
+            <option value="SCH_5_SUNDRY_DEBTORS|COL_5B_PAID">Sch 5B – Debtors Paid</option>
+            <option value="SCH_5_SUNDRY_DEBTORS|COL_5C_RECEIVED">Sch 5C – Debtors Received</option>
+            <option value="SCH_6_NET_PROFIT_SHARE|COL_6C_PAID">Sch 6C – Profit Share Paid</option>
+            <option value="SCH_7_RESERVES_FUNDS|COL_7C_UTILISED">Sch 7C – Funds Utilised</option>
+            <option value="FIXED_ASSETS|DIRECT_PAYMENT">Fixed Assets – Purchased (BS)</option>
+            <option value="FIXED_ASSETS|DIRECT_RECEIPT">Fixed Assets – Sold (BS)</option>
+            <option value="FURNITURES|DIRECT_PAYMENT">Furnitures – Purchased (BS)</option>
+            <option value="FURNITURES|DIRECT_RECEIPT">Furnitures – Sold (BS)</option>
+            <option value="SHARE_INVESTMENTS|DIRECT_PAYMENT">Share Investments – Paid (BS)</option>
+            <option value="SHARE_INVESTMENTS|DIRECT_RECEIPT">Share Investments – Returned (BS)</option>
+          </select>
+          <select id="bkHead"></select>
           <input id="bkAmt" placeholder="Bank Amount (₹)"/>
           <input id="bkNote" placeholder="Note"/>
           <button class="shu" onclick="addBank()">Save Bank</button>
         </div>
+        <div id="bkList" style="max-height:150px;overflow:auto;margin-top:6px"></div>
       </div>
       <div id="tab-un" style="display:none">
         <div class="row">
@@ -367,6 +406,7 @@ const DB_CATS = {
     ['R1A_SHARE_CAPITAL_RECEIVED','Share Capital Received'],
     ['R1C_SUNDRY_DEBTOR_RECEIVED','Sundry Debtor Received (Sch 5C)'],
     ['R1D_SUNDRY_CREDITOR_RECEIVED','Sundry Creditor Received (Sch 4B)'],
+    ['R1E_BANK_WITHDRAWN','Bank Withdrawn (→ Bank D_cash_withdrawn)'],
     ['R1_OTHER','R1_OTHER (Sch_3_Other Incomes / Custom)']
   ],
   PAYMENT: [
@@ -378,6 +418,9 @@ const DB_CATS = {
     ['P2G_SHARE_CAPITAL_RETURNED','Share Capital Returned'],
     ['P2I_FUNDS_UTILISED','Funds Utilised (Sch 7C)'],
     ['P2J_FIXED_ASSET_PURCHASED','Fixed Asset Purchased'],
+    ['P2K_BANK_CASH_DEPOSIT','Bank Cash Deposit (→ Bank C_cash_deposit)'],
+    ['P2L_FURNITURE_PURCHASED','Furnitures Purchased'],
+    ['P2M_SHARE_INVESTMENT_PAID','Share Investment Paid'],
     ['P2_OTHER','P2_OTHER (Sch_1 / Sch_2 Other Expenses)']
   ]
 };
@@ -389,17 +432,23 @@ const OB_SCHED_MAP = {
   SCH5_DEBTOR_OB:'SCH_5_SUNDRY_DEBTORS',
   SCH6_PAYABLE_OB:'SCH_6_NET_PROFIT_SHARE',
   SCH7_RESERVE_OB:'SCH_7_RESERVES_FUNDS',
-  SCH9_NON_STATUTORY_RESERVE_OB:'SCH_9_NON_STATUTORY_RESERVES'
+  SCH9_NON_STATUTORY_RESERVE_OB:'SCH_9_NON_STATUTORY_RESERVES',
+  BANK_OB:'BANK_ACCOUNT',
+  FURNITURES_OB:'FURNITURES',
+  FIXED_ASSETS_OB:'FIXED_ASSETS',
+  SHARE_INVESTMENT_OB:'SHARE_INVESTMENTS'
 };
+const OB_OPTIONAL_SCALAR_KINDS = new Set(['FURNITURES_OB','FIXED_ASSETS_OB','SHARE_INVESTMENT_OB']);
 function dbSchedFor(c) {
   return ({
     R1A_SHARE_CAPITAL_RECEIVED:'SHARE_CAPITAL', P2G_SHARE_CAPITAL_RETURNED:'SHARE_CAPITAL',
     R1B_DIRECT_INCOME_MISC:'SCH_3_MISC_INCOME',
     R1C_SUNDRY_DEBTOR_RECEIVED:'SCH_5_SUNDRY_DEBTORS', P2C_SUNDRY_DEBTOR_PAID:'SCH_5_SUNDRY_DEBTORS',
     R1D_SUNDRY_CREDITOR_RECEIVED:'SCH_4_SUNDRY_CREDITORS', P2D_SUNDRY_CREDITOR_PAID:'SCH_4_SUNDRY_CREDITORS',
+    R1E_BANK_WITHDRAWN:'BANK_ACCOUNT', P2K_BANK_CASH_DEPOSIT:'BANK_ACCOUNT',
     P2A_TRADE_EXPENSE:'SCH_1_TRADING_EXPENSES', P2B_EC_EXPENSE:'SCH_2_EC_EXPENSES',
     P2F_NET_PROFIT_SHARE_PAID:'SCH_6_NET_PROFIT_SHARE', P2I_FUNDS_UTILISED:'SCH_7_RESERVES_FUNDS',
-    P2J_FIXED_ASSET_PURCHASED:'FIXED_ASSETS',
+    P2J_FIXED_ASSET_PURCHASED:'FIXED_ASSETS', P2L_FURNITURE_PURCHASED:'FURNITURES', P2M_SHARE_INVESTMENT_PAID:'SHARE_INVESTMENTS',
     R1_OTHER:'SCH_3_MISC_INCOME', P2_OTHER:'SCH_1_TRADING_EXPENSES'
   })[c] || 'SCH_2_EC_EXPENSES';
 }
@@ -439,10 +488,15 @@ function render(s) {
   document.getElementById('unPendCur').textContent = 'Current C: ' + (s.unionPendingDue || '0.00');
   if (!editingUnId && !unPend.value) unPend.value = s.rawUnionPendingDue || '';
   document.getElementById('unKpis').innerHTML = s.unionSummary ? (
-    `<div class="kpi"><span>A: ${'$'}{esc(s.unionSummary.lastA)} · B: ${'$'}{esc(s.unionSummary.curB)} · C: ${'$'}{esc(s.unionSummary.pendC)}</span><b>A+B-C: ${'$'}{esc(s.unionSummary.calcReceipt)} (Diff: ${'$'}{esc(s.unionSummary.diff)})</b></div>`
+    `<div class="kpi"><span>A: ${'$'}{esc(s.unionSummary.lastA)} · B: ${'$'}{esc(s.unionSummary.curB)} · C: ${'$'}{esc(s.unionSummary.pendC)}</span><b>A+B-C: ${'$'}{esc(s.unionSummary.calcReceipt)} (Diff: ${'$'}{esc(s.unionSummary.diff)})</b></div>` +
+    (s.unionSummary.within5Accepted ? `<div class="kpi"><span class="pill pass">Diff ${'$'}{esc(s.unionSummary.diffAbs)} ≤ ₹5 accepted · Auto-posted to Sch 1 Trade Expenses ('Union payment difference')</span></div>` : '')
   ) : '';
   if (!document.getElementById('cat').innerHTML) syncDbCategories(); else syncDbHeads();
   if (!document.getElementById('unCat').innerHTML) syncUnionCats(); else syncUnionHeads(true);
+  if (!document.getElementById('bkCat').innerHTML) syncBankCats(); else syncBankHeads(true);
+  syncSaleCounterUi(true);
+  syncBankAccountDropdowns(s);
+  renderBankList();
   syncObSubHeads(true);
   syncFdHeads(true);
   syncStockHeads(true);
@@ -481,8 +535,8 @@ function syncDbHeadingUi() {
   note.style.display = isO ? 'none' : 'block';
   if (isO) {
     const opts = (c === 'P2_OTHER')
-      ? [['SCH1_OTHER','Sch_1_Other Expenses (→ Sch 1)'], ['SCH2_OTHER','Sch_2_Other Expenses (→ Sch 2)']]
-      : [['SCH3_OTHER','Sch_3_Other Incomes (→ Sch 3)']];
+      ? [['SCH1_OTHER','Sch_1_Other Expenses (→ Sch 1)'], ['SCH2_OTHER','Sch_2_Other Expenses (→ Sch 2)'], ['FIXED_ASSETS','Fixed Assets Purchased'], ['FURNITURES','Furnitures Purchased'], ['SHARE_INVESTMENTS','Share Investments Paid']]
+      : [['SCH3_OTHER','Sch_3_Other Incomes (→ Sch 3)'], ['FIXED_ASSETS','Fixed Assets Sold'], ['FURNITURES','Furnitures Sold'], ['SHARE_INVESTMENTS','Share Investments Returned']];
     const prev = dbOtherHead.value;
     dbOtherHead.innerHTML = opts.map(([k,l]) => `<option value="${'$'}{k}">${'$'}{l}</option>`).join('');
     if ([...dbOtherHead.options].some(o => o.value===prev)) dbOtherHead.value = prev;
@@ -494,38 +548,53 @@ function syncDbHeads() {
   const heads = lastLiteState?.allHeads || [];
   let sched = dbSchedFor(cat.value);
   let preferKey = null;
-  if (cat.value === 'P2_OTHER') {
-    if (dbOtherHead.value === 'SCH2_OTHER') { sched = 'SCH_2_EC_EXPENSES'; preferKey = 'sys_sch2_other_expenses'; }
-    else { sched = 'SCH_1_TRADING_EXPENSES'; preferKey = 'sys_sch1_other_expenses'; }
-  } else if (cat.value === 'R1_OTHER') {
-    sched = 'SCH_3_MISC_INCOME'; preferKey = 'sys_sch3_other_incomes';
+  if (cat.value === 'P2_OTHER' || cat.value === 'R1_OTHER') {
+    const ov = dbOtherHead.value;
+    if (ov === 'SCH2_OTHER') { sched = 'SCH_2_EC_EXPENSES'; preferKey = 'sys_sch2_other_expenses'; }
+    else if (ov === 'SCH1_OTHER') { sched = 'SCH_1_TRADING_EXPENSES'; preferKey = 'sys_sch1_other_expenses'; }
+    else if (ov === 'SCH3_OTHER') { sched = 'SCH_3_MISC_INCOME'; preferKey = 'sys_sch3_other_incomes'; }
+    else if (ov === 'FIXED_ASSETS' || ov === 'FURNITURES' || ov === 'SHARE_INVESTMENTS') { sched = ov; }
+  } else if (cat.value === 'R1E_BANK_WITHDRAWN' || cat.value === 'P2K_BANK_CASH_DEPOSIT') {
+    sched = 'BANK_ACCOUNT';
+    preferKey = 'sys_bank_primary';
   }
   const filtered = heads.filter(h => h.schedule === sched);
   const prevH = dbHead.value;
   dbHead.innerHTML = (filtered.length ? filtered : heads).map(h => `<option value="${'$'}{esc(h.id)}">${'$'}{esc(h.label)}</option>`).join('');
-  if (preferKey) {
+  if (prevH && filtered.some(h => h.id === prevH)) {
+    dbHead.value = prevH;
+  } else if (preferKey) {
     const found = filtered.find(h => h.systemKey === preferKey);
     if (found) dbHead.value = found.id;
-  } else if (prevH && [...dbHead.options].some(o => o.value===prevH)) {
-    dbHead.value = prevH;
   }
 }
 function resetDb() { editingDbId=''; amt.value=''; note.value=''; dbOtherNote.value=''; dbBtn.textContent='Save'; dbCancel.style.display='none'; }
 function editDb(id) {
   const e = (lastLiteState?.dayBookEntries||[]).find(x => x.id===id); if (!e) return;
   editingDbId = e.id; part.value = e.part; syncDbCategories(); cat.value = e.category;
-  if (e.category === 'P2_OTHER') dbOtherHead.value = (e.customTargetSchedule==='SCH_2_EC_EXPENSES') ? 'SCH2_OTHER' : 'SCH1_OTHER';
-  if (e.category === 'R1_OTHER') dbOtherHead.value = 'SCH3_OTHER';
+  if (e.category === 'P2_OTHER') {
+    dbOtherHead.value = (e.customTargetSchedule==='FIXED_ASSETS'||e.customTargetSchedule==='FURNITURES'||e.customTargetSchedule==='SHARE_INVESTMENTS') ? e.customTargetSchedule : ((e.customTargetSchedule==='SCH_2_EC_EXPENSES') ? 'SCH2_OTHER' : 'SCH1_OTHER');
+  }
+  if (e.category === 'R1_OTHER') {
+    dbOtherHead.value = (e.customTargetSchedule==='FIXED_ASSETS'||e.customTargetSchedule==='FURNITURES'||e.customTargetSchedule==='SHARE_INVESTMENTS') ? e.customTargetSchedule : 'SCH3_OTHER';
+  }
   syncDbHeadingUi(); dbHead.value = e.headId; amt.value = e.rawAmount;
   if (e.category==='P2_OTHER'||e.category==='R1_OTHER') dbOtherNote.value = e.note; else note.value = e.note;
   dbBtn.textContent='Update'; dbCancel.style.display='inline-block';
 }
 async function addDayBook() {
   const isO = (cat.value==='P2_OTHER'||cat.value==='R1_OTHER');
+  const ov = isO ? dbOtherHead.value : '';
+  let customSched = '', customCol = '';
+  if (isO && (ov==='FIXED_ASSETS'||ov==='FURNITURES'||ov==='SHARE_INVESTMENTS')) {
+    customSched = ov;
+    customCol = (part.value === 'RECEIPT') ? 'DIRECT_RECEIPT' : 'DIRECT_PAYMENT';
+  }
   const d = await api('/api/daybook', {
     id: editingDbId, part: part.value, category: cat.value, headId: dbHead.value,
-    otherHeading: isO ? dbOtherHead.value : '', amount: amt.value,
-    note: isO ? dbOtherNote.value : note.value
+    otherHeading: (ov==='SCH1_OTHER'||ov==='SCH2_OTHER'||ov==='SCH3_OTHER') ? ov : '',
+    customTargetSchedule: customSched, customTargetColumn: customCol,
+    amount: amt.value, note: isO ? dbOtherNote.value : note.value
   });
   if (d) { resetDb(); render(d); showMsg('Day Book entry saved.'); }
 }
@@ -562,7 +631,11 @@ function syncObSubHeads(preserve) {
   }
   const heads = all.filter(h => h.schedule === sched || (h.activeSchedules || []).includes(sched));
   heads.sort((a, b) => ((b.activeSchedules || []).includes(sched) ? 1 : 0) - ((a.activeSchedules || []).includes(sched) ? 1 : 0));
-  let html = heads.map(h => {
+  let html = '';
+  if (OB_OPTIONAL_SCALAR_KINDS.has(obKind.value)) {
+    html += '<option value="">Standard / Total</option>';
+  }
+  html += heads.map(h => {
     const isCy = (h.activeSchedules || []).includes(sched);
     const lbl = isCy ? '★ ' + h.label + ' (Current Year)' : h.label;
     return '<option value="' + esc(h.id) + '">' + esc(lbl) + '</option>';
@@ -570,9 +643,18 @@ function syncObSubHeads(preserve) {
   (cyNotes[sched] || []).forEach(n => {
     html += '<option value="__CY_NOTE__:' + esc(n) + '">★ ' + esc(n) + ' (Current Year)</option>';
   });
-  html += '<option value="__OTHER__">Other (with Notes)</option>';
+  if (obKind.value !== 'BANK_OB') {
+    html += '<option value="__OTHER__">Other (with Notes)</option>';
+  }
   obSubHead.innerHTML = html;
   if (prev && [...obSubHead.options].some(o => o.value===prev)) obSubHead.value = prev;
+}
+async function addBankAccountFrom(inputId) {
+  const el = document.getElementById(inputId);
+  const name = (el?.value || '').trim();
+  if (!name) { showMsg('Enter a bank account name', true); return; }
+  const d = await api('/api/bank/account', {nameEn: name, nameTa: name});
+  if (d) { el.value=''; render(d); showMsg('Bank account added: ' + name); }
 }
 function quickObPreset(k, sysKey) {
   editingObId=''; obKind.value = k; syncObSubHeads(false);
@@ -714,7 +796,87 @@ async function saveUnionPending() {
   const d = await api('/api/union/pending', {amount: unPend.value});
   if (d) { render(d); showMsg('Union pending due updated.'); }
 }
-async function addBank() { const d = await api('/api/bank', {side: bkSide.value, category: bkCat.value, amount: bkAmt.value, note: bkNote.value}); if (d) { bkAmt.value=''; bkNote.value=''; render(d); showMsg('Bank entry saved.'); } }
+const BANK_CATS = {
+  CREDIT: [
+    ['C_UNION_BILL_PAYMENT','Union Bill Payment (Sch 5C)'],
+    ['C_MISC_INCOME','Bank Interest / Misc Income (Sch 3A)'],
+    ['C_CASH_DEPOSIT','Cash Deposit (↔ Day Book)'],
+    ['C_PAYMENT_RETURNED_ERROR','Payment Returned / Error'],
+    ['C_OTHER','Other Bank Credit']
+  ],
+  DEBIT: [
+    ['D_CASH_WITHDRAWN','Cash Withdrawn (↔ Day Book)'],
+    ['D_BANK_COMMISSION','Bank Charges / Commission (Sch 2A)'],
+    ['D_OTHER','Other Bank Debit']
+  ]
+};
+function syncBankAccountDropdowns(s) {
+  const banks = (s.allHeads || []).filter(h => h.schedule === 'BANK_ACCOUNT');
+  const prevF = bkFilter.value, prevA = bkAccount.value;
+  bkFilter.innerHTML = '<option value="">All Banks (' + banks.length + ')</option>' + banks.map(b => '<option value="' + esc(b.id) + '">' + esc(b.label) + '</option>').join('');
+  if (prevF && banks.some(b => b.id===prevF)) bkFilter.value = prevF;
+  bkAccount.innerHTML = banks.map(b => '<option value="' + esc(b.id) + '">' + esc(b.label) + '</option>').join('');
+  if (prevA && banks.some(b => b.id===prevA)) bkAccount.value = prevA;
+  else { const defB = banks.find(b => b.systemKey==='sys_bank_primary') || banks[0]; if (defB) bkAccount.value = defB.id; }
+}
+function syncBankCats() {
+  const prev = bkCat.value;
+  bkCat.innerHTML = (BANK_CATS[bkSide.value] || []).map(([k,l]) => '<option value="' + k + '">' + l + '</option>').join('');
+  if ([...bkCat.options].some(o => o.value===prev)) bkCat.value = prev;
+  syncBankTargetUi();
+}
+function syncBankTargetUi() {
+  const needs = (bkCat.value==='D_OTHER'||bkCat.value==='C_OTHER'||bkCat.value==='C_PAYMENT_RETURNED_ERROR');
+  bkTarget.style.display = needs ? 'inline-block' : 'none';
+  bkHead.style.display = (bkCat.value==='D_CASH_WITHDRAWN'||bkCat.value==='C_CASH_DEPOSIT') ? 'none' : 'inline-block';
+  syncBankHeads(false);
+}
+function syncBankHeads(preserve) {
+  const heads = lastLiteState?.allHeads || [];
+  let sched = 'SCH_2_EC_EXPENSES', prefKey = null;
+  if (bkCat.value==='D_OTHER'||bkCat.value==='C_OTHER'||bkCat.value==='C_PAYMENT_RETURNED_ERROR') {
+    sched = (bkTarget.value || 'SCH_2_EC_EXPENSES|').split('|')[0];
+  } else if (bkCat.value==='D_BANK_COMMISSION') { sched='SCH_2_EC_EXPENSES'; prefKey='sys_sch2_bank_commission'; }
+  else if (bkCat.value==='C_UNION_BILL_PAYMENT') { sched='SCH_5_SUNDRY_DEBTORS'; prefKey='sys_sch5_union_milk_sales'; }
+  else if (bkCat.value==='C_MISC_INCOME') { sched='SCH_3_MISC_INCOME'; }
+  else { sched='BANK_ACCOUNT'; }
+  const filtered = heads.filter(h => h.schedule===sched);
+  const prev = preserve ? bkHead.value : '';
+  bkHead.innerHTML = (filtered.length ? filtered : heads).map(h => '<option value="' + esc(h.id) + '">' + esc(h.label) + '</option>').join('');
+  if (prev && [...bkHead.options].some(o => o.value===prev)) bkHead.value = prev;
+  else if (prefKey) { const f = filtered.find(h => h.systemKey===prefKey); if (f) bkHead.value = f.id; }
+}
+function renderBankList() {
+  const s = lastLiteState; if (!s) return;
+  const fId = bkFilter.value || '';
+  const acctCards = (s.bankAccounts || []).filter(a => !fId || a.bankHeadId===fId).map(a =>
+    `<div class="kpi"><span><b>${'$'}{esc(a.name)}</b> · O/B ${'$'}{esc(a.ob)} + Cr ${'$'}{esc(a.credits)} − Dr ${'$'}{esc(a.debits)}</span><b>C/B ${'$'}{esc(a.cb)}</b></div>`
+  ).join('');
+  const u = s.unionSummary;
+  const uBanner = u ? `<div class="kpi"><span>Union Check (${'$'}{esc(u.calcReceipt)} vs ${'$'}{esc(u.bankReceipt)})</span><span class="pill ${'$'}{(u.diff==='₹ 0.00'||u.within5Accepted)?'pass':'fail'}">${'$'}{u.within5Accepted?('Diff '+esc(u.diffAbs)+' ≤ ₹5 accepted (Sch 1)'):('Diff: '+esc(u.diff))}</span></div>` : '';
+  bkKpis.innerHTML = acctCards + uBanner;
+  const manuals = (s.bankEntries || []).filter(e => !fId || e.bankHeadId===fId).map(e =>
+    `<div class="kpi"><span>${'$'}{esc(e.label)} ${'$'}{e.note?'('+esc(e.note)+')':''}</span><span><b>${'$'}{esc(e.amount)}</b> <button class="ghost" style="padding:2px 6px;min-height:24px;color:var(--fail);border-color:var(--fail)" onclick="delBank('${'$'}{esc(e.id)}')">Del</button></span></div>`
+  ).join('');
+  const autos = (s.autoBankRows || []).filter(r => !fId || r.bankHeadId===fId).map(r =>
+    `<div class="kpi"><span><span class="pill warn">AUTO · ${'$'}{esc(r.sourceLabel)}</span> ${'$'}{esc(r.label)}</span><b>${'$'}{esc(r.amount)}</b></div>`
+  ).join('');
+  bkList.innerHTML = manuals + autos;
+}
+async function addBank() {
+  const needs = (bkCat.value==='D_OTHER'||bkCat.value==='C_OTHER'||bkCat.value==='C_PAYMENT_RETURNED_ERROR');
+  const [tSched, tCol] = (needs && bkTarget.value) ? bkTarget.value.split('|') : ['',''];
+  const d = await api('/api/bank', {
+    side: bkSide.value, category: bkCat.value, bankHeadId: bkAccount.value,
+    headId: (bkCat.value==='D_CASH_WITHDRAWN'||bkCat.value==='C_CASH_DEPOSIT') ? bkAccount.value : bkHead.value,
+    customTargetSchedule: tSched, customTargetColumn: tCol, amount: bkAmt.value, note: bkNote.value
+  });
+  if (d) { bkAmt.value=''; bkNote.value=''; render(d); showMsg('Bank entry saved.'); }
+}
+async function delBank(id) {
+  const d = await api('/api/bank/delete', {id});
+  if (d) { render(d); showMsg('Bank entry deleted.'); }
+}
 function resetMilkPurchase() { editingMpId=''; mpLit.value=''; mpAmt.value=''; mpBtn.textContent='Save Purchase'; mpCancel.style.display='none'; }
 function editMilkPurchase(id) {
   const p = (lastLiteState?.milkPurchases||[]).find(x => x.id===id); if (!p) return;
@@ -733,15 +895,54 @@ function syncSaleHeadForType() {
   const map = {LOCAL:'sys_milk_sale_local',UNION_COW:'sys_milk_sale_union_cow',UNION_BUFFALO:'sys_milk_sale_union_buffalo',STAFF_FREE:'sys_milk_sale_staff_free'};
   const k = map[msType.value]; const found = (lastLiteState?.milkSaleHeads||[]).find(h => h.systemKey===k);
   if (found) msHead.value = found.id;
+  syncSaleCounterUi(false);
 }
-function resetMilkSale() { editingMsId=''; msLit.value=''; msAmt.value=''; msBtn.textContent='Save Sale'; msCancel.style.display='none'; }
+function syncSaleCounterUi(preserve) {
+  const isO = (msType.value === 'OTHER');
+  msTarget.style.display = isO ? 'inline-block' : 'none';
+  if (!isO) { msTargetHead.style.display='none'; msBank.style.display='none'; return; }
+  const tgt = msTarget.value;
+  const heads = lastLiteState?.allHeads || [];
+  if (tgt === 'DEBTOR_SCH5' || tgt === 'EXPENSE_SCH2') {
+    const sched = (tgt === 'DEBTOR_SCH5') ? 'SCH_5_SUNDRY_DEBTORS' : 'SCH_2_EC_EXPENSES';
+    const prev = preserve ? msTargetHead.value : '';
+    msTargetHead.innerHTML = heads.filter(h => h.schedule === sched).map(h => '<option value="' + esc(h.id) + '">' + esc(h.label) + '</option>').join('');
+    if (prev && [...msTargetHead.options].some(o => o.value===prev)) msTargetHead.value = prev;
+    msTargetHead.style.display = 'inline-block';
+    msBank.style.display = 'none';
+  } else if (tgt === 'BANK_CREDIT') {
+    const banks = heads.filter(h => h.schedule === 'BANK_ACCOUNT');
+    const prev = preserve ? msBank.value : '';
+    msBank.innerHTML = banks.map(b => '<option value="' + esc(b.id) + '">' + esc(b.label) + '</option>').join('');
+    if (prev && banks.some(b => b.id===prev)) msBank.value = prev;
+    else { const defB = banks.find(b => b.systemKey==='sys_bank_primary') || banks[0]; if (defB) msBank.value = defB.id; }
+    msBank.style.display = banks.length ? 'inline-block' : 'none';
+    msTargetHead.style.display = 'none';
+  } else {
+    msTargetHead.style.display = 'none';
+    msBank.style.display = 'none';
+  }
+}
+function resetMilkSale() { editingMsId=''; msLit.value=''; msAmt.value=''; msBtn.textContent='Save Sale'; msCancel.style.display='none'; syncSaleCounterUi(false); }
 function editMilkSale(id) {
   const x = (lastLiteState?.milkSales||[]).find(item => item.id===id); if (!x) return;
-  editingMsId = x.id; msType.value = x.saleType; msHead.value = x.headId; msLit.value = x.rawLitres; msAmt.value = x.rawAmount;
+  editingMsId = x.id; msType.value = x.saleType; msHead.value = x.headId;
+  if (x.customCounterTarget) msTarget.value = x.customCounterTarget;
+  syncSaleCounterUi(false);
+  if (x.customCounterHeadId) msTargetHead.value = x.customCounterHeadId;
+  if (x.bankHeadId) msBank.value = x.bankHeadId;
+  msLit.value = x.rawLitres; msAmt.value = x.rawAmount;
   msBtn.textContent='Update Sale'; msCancel.style.display='inline-block';
 }
 async function saveMilkSale() {
-  const d = await api('/api/milk/sale', {id: editingMsId, saleType: msType.value, headId: msHead.value, litres: msLit.value, amount: msAmt.value});
+  const isO = (msType.value === 'OTHER');
+  const d = await api('/api/milk/sale', {
+    id: editingMsId, saleType: msType.value, headId: msHead.value,
+    counterTarget: isO ? msTarget.value : '',
+    counterHeadId: (isO && (msTarget.value==='DEBTOR_SCH5'||msTarget.value==='EXPENSE_SCH2')) ? msTargetHead.value : '',
+    bankHeadId: (isO && msTarget.value==='BANK_CREDIT') ? msBank.value : '',
+    litres: msLit.value, amount: msAmt.value
+  });
   if (d) { resetMilkSale(); render(d); showMsg('Milk sale saved.'); }
 }
 async function delMilkSale(id) {

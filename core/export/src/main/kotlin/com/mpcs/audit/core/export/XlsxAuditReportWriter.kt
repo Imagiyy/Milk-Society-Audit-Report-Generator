@@ -144,6 +144,9 @@ object XlsxAuditReportWriter {
             add(listOf(XCell.Str("Reconciliation"), XCell.Str(t("Calculated Union Receipt (A + B - C)", "கணக்கிடப்பட்ட ஒன்றிய வரவு (A + B - C)", lang), STYLE_TOTAL_TEXT), XCell.Formula("C8+C12-C16", u.calculatedUnionReceipt.toRupeesBigDecimal(), STYLE_TOTAL_MONEY))) // row 17
             add(listOf(XCell.Str("Reconciliation"), XCell.Str(t("Bank-Entered Union Receipt", "வங்கியில் பதிந்த ஒன்றிய வரவு", lang)), XCell.Num(u.bankEnteredUnionReceipt.toRupeesBigDecimal()))) // row 18
             add(listOf(XCell.Str("Reconciliation"), XCell.Str(t("Receipt Difference", "வரவு வேறுபாடு", lang), STYLE_TOTAL_TEXT), XCell.Formula("C17-C18", u.receiptDifference.toRupeesBigDecimal(), STYLE_TOTAL_MONEY))) // row 19
+            if (!doc.unionPaymentDifferencePosted.isZero) {
+                add(listOf(XCell.Str("Reconciliation"), XCell.Str(t("Trade Expense: Union payment difference", "வியாபாரச் செலவு: ஒன்றிய பில் வேறுபாடு", lang)), XCell.Num(doc.unionPaymentDifferencePosted.toRupeesBigDecimal())))
+            }
 
             if (u.rows.isNotEmpty()) {
                 add(listOf(XCell.Str(""), XCell.Str(""), XCell.Str("")))
@@ -189,6 +192,48 @@ object XlsxAuditReportWriter {
             statements = listOf(doc.balanceSheet),
             lang = lang,
         )
+        val bankSheet = if (doc.bankAccounts.isNotEmpty()) {
+            val bankRows = buildList {
+                addAll(headerRows(t("Bank Accounts Statement", "வங்கி கணக்குகள் விவரம்", lang)))
+                add(
+                    listOf(
+                        XCell.Str(t("Bank Account", "வங்கி கணக்கு", lang), STYLE_HEADER_BLUE),
+                        XCell.Str(t("Opening Balance", "தொடக்க இருப்பு", lang), STYLE_HEADER_BLUE),
+                        XCell.Str(t("Credits (+)", "வரவு (+)", lang), STYLE_HEADER_BLUE),
+                        XCell.Str(t("Debits (-)", "பற்று (-)", lang), STYLE_HEADER_BLUE),
+                        XCell.Str(t("Closing Balance", "இறுதி இருப்பு", lang), STYLE_HEADER_BLUE),
+                    ),
+                )
+                val startRow = size + 1
+                doc.bankAccounts.forEach { b ->
+                    val r = size + 1
+                    add(
+                        listOf(
+                            XCell.Str(b.bankLabel),
+                            XCell.Num(b.openingBalance.toRupeesBigDecimal()),
+                            XCell.Num(b.creditsTotal.toRupeesBigDecimal()),
+                            XCell.Num(b.debitsTotal.toRupeesBigDecimal()),
+                            XCell.Formula("B$r+C$r-D$r", b.closingBalance.toRupeesBigDecimal()),
+                        ),
+                    )
+                }
+                val endRow = size
+                val totalOb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.openingBalance }
+                val totalCr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.creditsTotal }
+                val totalDr = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.debitsTotal }
+                val totalCb = doc.bankAccounts.fold(Money.ZERO) { a, b -> a + b.closingBalance }
+                add(
+                    listOf(
+                        XCell.Str(t("Total", "மொத்தம்", lang), STYLE_TOTAL_TEXT),
+                        XCell.Formula("SUM(B$startRow:B$endRow)", totalOb.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
+                        XCell.Formula("SUM(C$startRow:C$endRow)", totalCr.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
+                        XCell.Formula("SUM(D$startRow:D$endRow)", totalDr.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
+                        XCell.Formula("SUM(E$startRow:E$endRow)", totalCb.toRupeesBigDecimal(), STYLE_TOTAL_MONEY),
+                    ),
+                )
+            }
+            SheetDef("Bank_Statements", freezeRows = 4, colWidths = listOf(38, 20, 20, 20, 20), rows = bankRows)
+        } else null
 
         // Sheet 6: Schedules 1 to 9 (or individual schedule) with A+B, Closing formulas, SUM totals
         fun buildSchedulesSheet(
@@ -294,13 +339,14 @@ object XlsxAuditReportWriter {
         }
 
         return when (doc.scope) {
-            ExportScope.FullBundle -> listOf(
+            ExportScope.FullBundle -> listOfNotNull(
                 sheet1,
                 sheet2,
                 rcSheet,
                 tradingPlSheet,
                 bsSheet,
                 buildSchedulesSheet("Schedules_1_9", t("Schedules 1 to 9", "அட்டவணைகள் 1 முதல் 9", lang), doc.schedules),
+                bankSheet,
             )
             ExportScope.UnionSheet -> listOf(sheet2)
             ExportScope.ReceiptsAndCharges -> listOf(rcSheet)

@@ -73,6 +73,9 @@ enum class ScheduleId {
     // Non-schedule balance sheet / trading heads
     SHARE_CAPITAL,
     FIXED_ASSETS,
+    FURNITURES,
+    SHARE_INVESTMENTS,
+    BANK_ACCOUNT,
     MILK_PURCHASE,
     MILK_SALE,
     STOCK_ITEM,
@@ -131,6 +134,7 @@ enum class HeadKind {
     MILK_PURCHASE,
     MILK_SALE,
     CAPITAL_OR_ASSET,
+    BANK_ACCOUNT,
     STOCK,
 }
 
@@ -179,6 +183,8 @@ enum class OpeningKind {
     SCH6_PAYABLE_OB,
     SCH7_RESERVE_OB,
     SCH9_NON_STATUTORY_RESERVE_OB,
+    FURNITURES_OB,
+    SHARE_INVESTMENT_OB,
 }
 
 @Serializable
@@ -245,6 +251,7 @@ data class MilkSale(
     val customCounterHeadId: String? = null,
     val litres: Litres,
     val amount: Money,
+    val bankHeadId: String? = null,
 )
 
 @Serializable
@@ -260,6 +267,7 @@ enum class DayBookCategory {
     R1B_DIRECT_INCOME_MISC,        // Paisa varavu, Admission fees, Others -> Sch 3(A)
     R1C_SUNDRY_DEBTOR_RECEIVED,    // -> Sch 5(C)
     R1D_SUNDRY_CREDITOR_RECEIVED,  // -> Sch 4(B)
+    R1E_BANK_WITHDRAWN,            // -> Bank D_CASH_WITHDRAWN
     R1_OTHER,                      // Explicit targetSchedule + targetColumn
     // Part 2: Payments
     P2A_TRADE_EXPENSE,             // -> Sch 1(A)
@@ -270,6 +278,9 @@ enum class DayBookCategory {
     P2G_SHARE_CAPITAL_RETURNED,
     P2I_FUNDS_UTILISED,            // -> Sch 7(C)
     P2J_FIXED_ASSET_PURCHASED,
+    P2K_BANK_CASH_DEPOSIT,         // -> Bank C_CASH_DEPOSIT
+    P2L_FURNITURE_PURCHASED,       // -> BS Furnitures
+    P2M_SHARE_INVESTMENT_PAID,     // -> BS Share Invested in Institutions
     P2_OTHER,                      // Explicit targetSchedule + targetColumn
 }
 
@@ -317,6 +328,7 @@ data class BankEntry(
     val customTargetColumn: ScheduleColumn? = null,
     val amount: Money,
     val note: String = "",
+    val bankHeadId: String? = null,
 )
 
 @Serializable

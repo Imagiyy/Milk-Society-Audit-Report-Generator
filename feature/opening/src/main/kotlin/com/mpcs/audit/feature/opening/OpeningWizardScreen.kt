@@ -220,11 +220,13 @@ fun OpeningWizardScreen(
                 0 -> ScalarAndStockOpeningTab(
                     input = input,
                     isLocked = isLocked,
-                    onSaveScalar = { kind, raw, note -> viewModel.saveScalar(kind, raw, note) },
+                    onSaveScalar = { kind, raw, note, headId -> viewModel.saveScalar(kind, raw, note, headId) },
                     onSaveHeadQuickDue = { id, kind, headId, amt, note ->
                         viewModel.saveHeadOpening(id, kind, headId, amt, note)
                     },
                     onDeleteOpening = { id, label -> viewModel.deleteHeadOpening(id, label) },
+                    onCreateBankAccount = { en, ta -> viewModel.createBankAccount(en, ta) },
+                    onDeleteBankAccount = { headId -> viewModel.deleteBankAccount(headId) },
                     onSaveStock = { id, headId, en, ta, qty, rate, value ->
                         viewModel.saveOpeningStock(headId, en, ta, qty, rate, value, editingId = id)
                     },
@@ -273,25 +275,38 @@ fun OpeningWizardScreen(
 private fun ScalarAndStockOpeningTab(
     input: com.mpcs.audit.core.model.domain.AuditInput,
     isLocked: Boolean,
-    onSaveScalar: (OpeningKind, String, String) -> Unit,
+    onSaveScalar: (OpeningKind, String, String, String?) -> Unit,
     onSaveHeadQuickDue: (id: String?, kind: OpeningKind, headId: String, amount: Money, note: String) -> Unit,
     onDeleteOpening: (String, String) -> Unit,
+    onCreateBankAccount: suspend (String, String) -> com.mpcs.audit.core.model.domain.Head?,
+    onDeleteBankAccount: suspend (String) -> String?,
     onSaveStock: (id: String?, headId: String, en: String, ta: String, qtyScaled: Long, rate: Money, value: Money) -> Unit,
     onDeleteStock: (String, String) -> Unit,
     onSaveFd: (id: String?, headId: String?, bank: String, fdNo: String, ob: Money) -> Unit,
     onDeleteFd: (String, String) -> Unit,
     onCreateManualHead: suspend (String, String, ScheduleId, List<ScheduleId>, com.mpcs.audit.core.model.domain.Sch6HeadType?) -> com.mpcs.audit.core.model.domain.Head?,
 ) {
-    val scalarItems = listOf(
-        Triple(OpeningKind.CASH_OB, "Cash in hand O/B", "கைரொக்கம் தொடக்க இருப்பு"),
-        Triple(OpeningKind.BANK_OB, "Cash at bank O/B", "வங்கி ரொக்கம் தொடக்க இருப்பு"),
+    val liabilityCapitalItems = listOf(
         Triple(OpeningKind.SHARE_CAPITAL_OB, "Share Capital O/B", "பங்கு மூலதனம் தொடக்க இருப்பு"),
-        Triple(OpeningKind.FIXED_ASSETS_OB, "Fixed Assets (net) O/B", "நிரந்தர சொத்துக்கள் (நிகர) தொடக்க இருப்பு"),
         Triple(OpeningKind.UNDIVIDED_PROFIT_OB, "Undivided Profit O/B", "பிரிக்கப்படாத இலாபம் தொடக்க இருப்பு"),
+    )
+    val liabilityPayableItems = listOf(
         Triple(OpeningKind.PROVISIONS_OB, "Provisions O/B", "ஒதுக்கீடுகள் தொடக்க இருப்பு"),
         Triple(OpeningKind.OTHER_LIABILITIES_OB, "Other Liabilities O/B", "பிற பொறுப்புகள் தொடக்க இருப்பு"),
-        Triple(OpeningKind.ACCUMULATED_LOSS_OB, "Accumulated Loss O/B", "திரண்ட நட்டம் தொடக்க இருப்பு"),
     )
+    val assetCashItem = Triple(OpeningKind.CASH_OB, "Cash in hand O/B", "கைரொக்கம் தொடக்க இருப்பு")
+    val assetShareInvItem = Triple(OpeningKind.SHARE_INVESTMENT_OB, "Share Invested in Institutions O/B", "நிறுவனங்களில் பங்கு முதலீடு தொடக்க இருப்பு")
+    val assetLossItem = Triple(OpeningKind.ACCUMULATED_LOSS_OB, "Accumulated Loss O/B", "திரண்ட நட்டம் தொடக்க இருப்பு")
+    val assetFixedAndFurnItems = listOf(
+        Triple(OpeningKind.FIXED_ASSETS_OB, "Fixed Assets (net) O/B", "நிரந்தர சொத்துக்கள் (நிகர) தொடக்க இருப்பு"),
+        Triple(OpeningKind.FURNITURES_OB, "Furnitures O/B", "தளவாடங்கள் தொடக்க இருப்பு"),
+    )
+
+    var showAddBank by rememberSaveable { mutableStateOf(false) }
+    var newBankEn by rememberSaveable { mutableStateOf("") }
+    var newBankTa by rememberSaveable { mutableStateOf("") }
+    var bankDeleteErr by rememberSaveable { mutableStateOf<String?>(null) }
+
     var showAddStock by rememberSaveable { mutableStateOf(false) }
     var editingStockId by rememberSaveable { mutableStateOf<String?>(null) }
     var stockHeadId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -318,46 +333,93 @@ private fun ScalarAndStockOpeningTab(
     val milkCreditorHead = remember(input.heads) {
         input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH4_MILK_PURCHASE_PAYABLE }
     }
+    val bankHeads = remember(input.heads) {
+        input.heads
+            .filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == com.mpcs.audit.core.model.domain.HeadKind.BANK_ACCOUNT }
+            .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+    }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag("scalar_list"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    @Composable
+    fun DivisionBanner(titleRes: Int) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        ) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
+    }
+
+    @Composable
+    fun ScalarOpeningCard(
+        kind: OpeningKind,
+        en: String,
+        ta: String,
+        headId: String? = null,
+        isPrimaryBankFallback: Boolean = false,
+        tag: String = "scalar_${kind.name}",
+        canDeleteBankHead: Boolean = false,
     ) {
-        items(scalarItems, key = { it.first.name }) { (kind, en, ta) ->
-            val currentOb = input.openingBalances.firstOrNull { it.kind == kind && it.headId == null }
-            val currentVal = currentOb?.amount?.toBigDecimal()?.toPlainString() ?: ""
-            val currentNote = currentOb?.note.orEmpty()
-            var draftText by rememberSaveable(kind.name, currentVal) { mutableStateOf(currentVal) }
-            var subMode by rememberSaveable(kind.name, currentNote) {
-                mutableStateOf(if (currentNote.isNotBlank()) "OTHER" else "STD")
-            }
-            var noteText by rememberSaveable(kind.name, currentNote) { mutableStateOf(currentNote) }
-            var subExpanded by remember { mutableStateOf(false) }
-            val amountFocus = remember { FocusRequester() }
-            val scalarSchedule = when (kind) {
-                OpeningKind.SHARE_CAPITAL_OB -> ScheduleId.SHARE_CAPITAL
-                OpeningKind.FIXED_ASSETS_OB -> ScheduleId.FIXED_ASSETS
-                else -> null
-            }
-            val scalarHeads = remember(input, scalarSchedule) {
-                scalarSchedule?.let { OpeningSubHeadCatalog.headsForSchedule(input, it) }.orEmpty()
-            }
-            val scalarActiveIds = remember(input, scalarSchedule) {
-                scalarSchedule?.let { OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, it) }.orEmpty()
-            }
-            val scalarCurrentNotes = remember(input, scalarSchedule) {
-                scalarSchedule?.let { OpeningSubHeadCatalog.currentYearNotesForSchedule(input, it) }.orEmpty()
-            }
-            val subLabel = when {
-                subMode == "STD" -> stringResource(R.string.opening_subheading_standard)
-                noteText.isNotBlank() && (scalarHeads.any { it.nameEn.equals(noteText, true) || it.nameTa.equals(noteText, true) } ||
-                    scalarCurrentNotes.any { it.equals(noteText, true) }) -> noteText
-                else -> stringResource(R.string.opening_subheading_other)
-            }
-            Card(modifier = Modifier.fillMaxWidth().testTag("scalar_${kind.name}")) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BilingualLabel(textEn = en, textTa = ta, language = appLang)
+        val currentOb = input.openingBalances.firstOrNull { it.kind == kind && it.headId == headId }
+            ?: if (isPrimaryBankFallback) input.openingBalances.firstOrNull { it.kind == kind && it.headId == null } else null
+        val currentVal = currentOb?.amount?.toBigDecimal()?.toPlainString() ?: ""
+        val currentNote = currentOb?.note.orEmpty()
+        var draftText by rememberSaveable("${kind.name}_${headId ?: "scalar"}", currentVal) { mutableStateOf(currentVal) }
+        var subMode by rememberSaveable("${kind.name}_${headId ?: "scalar"}_mode", currentNote) {
+            mutableStateOf(if (currentNote.isNotBlank()) "OTHER" else "STD")
+        }
+        var noteText by rememberSaveable("${kind.name}_${headId ?: "scalar"}_note", currentNote) { mutableStateOf(currentNote) }
+        var subExpanded by remember { mutableStateOf(false) }
+        val amountFocus = remember { FocusRequester() }
+        val scalarSchedule = when (kind) {
+            OpeningKind.SHARE_CAPITAL_OB -> ScheduleId.SHARE_CAPITAL
+            OpeningKind.FIXED_ASSETS_OB -> ScheduleId.FIXED_ASSETS
+            OpeningKind.FURNITURES_OB -> ScheduleId.FURNITURES
+            OpeningKind.SHARE_INVESTMENT_OB -> ScheduleId.SHARE_INVESTMENTS
+            else -> null
+        }
+        val scalarHeads = remember(input, scalarSchedule) {
+            scalarSchedule?.let { OpeningSubHeadCatalog.headsForSchedule(input, it) }.orEmpty()
+        }
+        val scalarActiveIds = remember(input, scalarSchedule) {
+            scalarSchedule?.let { OpeningSubHeadCatalog.activeCurrentYearHeadIds(input, it) }.orEmpty()
+        }
+        val scalarCurrentNotes = remember(input, scalarSchedule) {
+            scalarSchedule?.let { OpeningSubHeadCatalog.currentYearNotesForSchedule(input, it) }.orEmpty()
+        }
+        val subLabel = when {
+            subMode == "STD" -> stringResource(R.string.opening_subheading_standard)
+            noteText.isNotBlank() && (scalarHeads.any { it.nameEn.equals(noteText, true) || it.nameTa.equals(noteText, true) } ||
+                scalarCurrentNotes.any { it.equals(noteText, true) }) -> noteText
+            else -> stringResource(R.string.opening_subheading_other)
+        }
+        Card(modifier = Modifier.fillMaxWidth().testTag(tag)) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BilingualLabel(textEn = en, textTa = ta, language = appLang, modifier = Modifier.weight(1f))
+                    if (!isLocked && canDeleteBankHead && headId != null) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    bankDeleteErr = onDeleteBankAccount(headId)
+                                }
+                            },
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        }
+                    }
+                }
+                if (kind != OpeningKind.BANK_OB) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -386,23 +448,16 @@ private fun ScalarAndStockOpeningTab(
                                     val display = if (head.id in scalarActiveIds) "★ $title ($currentYearTag)" else title
                                     DropdownMenuItem(
                                         text = { Text(text = display) },
-                                        onClick = {
-                                            subMode = "OTHER"
-                                            noteText = title
-                                            subExpanded = false
-                                        },
+                                        onClick = { subMode = "OTHER"; noteText = title; subExpanded = false },
                                     )
                                 }
                                 if (scalarCurrentNotes.isNotEmpty()) {
                                     HorizontalDivider()
                                     scalarCurrentNotes.forEach { cyNote ->
+                                        val cyDisplay = "★ $cyNote ($currentYearTag)"
                                         DropdownMenuItem(
-                                            text = { Text(text = "★ $cyNote ($currentYearTag)") },
-                                            onClick = {
-                                                subMode = "OTHER"
-                                                noteText = cyNote
-                                                subExpanded = false
-                                            },
+                                            text = { Text(text = cyDisplay) },
+                                            onClick = { subMode = "OTHER"; noteText = cyNote; subExpanded = false },
                                         )
                                     }
                                 }
@@ -420,42 +475,191 @@ private fun ScalarAndStockOpeningTab(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MoneyAmountField(
+                        rawText = draftText,
+                        onRawTextChange = { if (!isLocked) draftText = it },
+                        label = stringResource(R.string.milk_amount_label),
+                        enabled = !isLocked,
+                        modifier = Modifier.weight(1f).focusRequester(amountFocus),
+                    )
+                    Button(
+                        enabled = !isLocked && (draftText.isBlank() || Money.parseOrNull(draftText) != null),
+                        onClick = {
+                            val resolvedHeadId = if (currentOb?.headId == null && isPrimaryBankFallback) null else headId
+                            onSaveScalar(kind, draftText, noteText, resolvedHeadId)
+                        },
                     ) {
-                        MoneyAmountField(
-                            rawText = draftText,
-                            onRawTextChange = { if (!isLocked) draftText = it },
-                            label = stringResource(R.string.milk_amount_label),
-                            enabled = !isLocked,
-                            modifier = Modifier.weight(1f).focusRequester(amountFocus),
-                        )
-                        Button(
-                            enabled = !isLocked && (draftText.isBlank() || Money.parseOrNull(draftText) != null),
-                            onClick = { onSaveScalar(kind, draftText, noteText) },
+                        Text(text = stringResource(R.string.save))
+                    }
+                    if (!isLocked && currentOb != null) {
+                        IconButton(
+                            onClick = {
+                                draftText = currentVal
+                                noteText = currentNote
+                                subMode = if (currentNote.isNotBlank()) "OTHER" else "STD"
+                                amountFocus.requestFocus()
+                            },
                         ) {
-                            Text(text = stringResource(R.string.save))
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
                         }
-                        if (!isLocked && currentOb != null) {
-                            IconButton(
+                        IconButton(onClick = { onDeleteOpening(currentOb.id, en) }) {
+                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().testTag("scalar_list"),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        // I. LIABILITIES DIVISION
+        item(key = "div_liabilities") { DivisionBanner(R.string.opening_division_liabilities) }
+        item(key = "sec_liab_capital") {
+            Text(text = stringResource(R.string.opening_sec_capital_reserves), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        items(liabilityCapitalItems, key = { "liab_${it.first.name}" }) { (kind, en, ta) ->
+            ScalarOpeningCard(kind = kind, en = en, ta = ta)
+        }
+        item(key = "sec_liab_payables") {
+            Text(text = stringResource(R.string.opening_sec_payables_creditors), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        if (milkCreditorHead != null) {
+            item(key = "quick_milk_net_payable_a") {
+                val existing = input.openingBalances.firstOrNull {
+                    it.kind == OpeningKind.SCH4_CREDITOR_OB && it.headId == milkCreditorHead.id
+                }
+                val initAmt = existing?.amount?.toBigDecimal()?.toPlainString() ?: ""
+                val initNote = existing?.note.orEmpty()
+                var amtDraft by rememberSaveable("quick_milk_a", initAmt) { mutableStateOf(initAmt) }
+                var noteDraft by rememberSaveable("quick_milk_note", initNote) { mutableStateOf(initNote) }
+                val milkFocus = remember { FocusRequester() }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "${stringResource(R.string.opening_milk_net_payable_a)} · ${stringResource(R.string.glossary_sch_4_title)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            MoneyAmountField(
+                                rawText = amtDraft,
+                                onRawTextChange = { if (!isLocked) amtDraft = it },
+                                label = stringResource(R.string.milk_amount_label),
+                                enabled = !isLocked,
+                                modifier = Modifier.weight(1f).focusRequester(milkFocus),
+                            )
+                            TamilSafeTextField(
+                                value = noteDraft,
+                                onValueChange = { if (!isLocked) noteDraft = it },
+                                label = stringResource(R.string.opening_notes_label),
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = !isLocked && Money.parseOrNull(amtDraft) != null,
                                 onClick = {
-                                    draftText = currentVal
-                                    noteText = currentNote
-                                    subMode = if (currentNote.isNotBlank()) "OTHER" else "STD"
-                                    amountFocus.requestFocus()
+                                    val m = Money.parseOrNull(amtDraft) ?: return@Button
+                                    onSaveHeadQuickDue(existing?.id, OpeningKind.SCH4_CREDITOR_OB, milkCreditorHead.id, m, noteDraft)
                                 },
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                Text(text = stringResource(R.string.save))
                             }
-                            IconButton(onClick = { onDeleteOpening(currentOb.id, en) }) {
-                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                            if (!isLocked && existing != null) {
+                                IconButton(
+                                    onClick = {
+                                        amtDraft = initAmt
+                                        noteDraft = initNote
+                                        milkFocus.requestFocus()
+                                    },
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
+                                }
+                                IconButton(onClick = { onDeleteOpening(existing.id, milkCreditorHead.nameEn) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        items(liabilityPayableItems, key = { "liab_${it.first.name}" }) { (kind, en, ta) ->
+            ScalarOpeningCard(kind = kind, en = en, ta = ta)
+        }
+
+        // II. ASSETS DIVISION
+        item(key = "div_assets") { DivisionBanner(R.string.opening_division_assets) }
+        item(key = "sec_asset_cash_banks") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = stringResource(R.string.opening_sec_cash_banks), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                OutlinedButton(
+                    enabled = !isLocked,
+                    onClick = { newBankEn = ""; newBankTa = ""; bankDeleteErr = null; showAddBank = true },
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Text(text = stringResource(R.string.add_bank_account))
+                }
+            }
+            bankDeleteErr?.let { msg ->
+                Text(text = msg, color = AuditPalette.StatusFailRed, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item(key = "asset_cash_ob") {
+            ScalarOpeningCard(kind = assetCashItem.first, en = assetCashItem.second, ta = assetCashItem.third)
+        }
+        if (bankHeads.isEmpty()) {
+            item(key = "asset_bank_fallback") {
+                ScalarOpeningCard(kind = OpeningKind.BANK_OB, en = "Cash at bank O/B", ta = "வங்கி ரொக்கம் தொடக்க இருப்பு")
+            }
+        } else {
+            items(bankHeads, key = { "bank_${it.id}" }) { bh ->
+                val isPrimary = bh.systemKey == SystemHeadKeys.BANK_PRIMARY || bankHeads.firstOrNull()?.id == bh.id
+                ScalarOpeningCard(
+                    kind = OpeningKind.BANK_OB,
+                    en = "Cash at bank – ${bh.nameEn}",
+                    ta = "வங்கி ரொக்கம் – ${bh.nameTa}",
+                    headId = bh.id,
+                    isPrimaryBankFallback = isPrimary,
+                    tag = if (isPrimary) "scalar_BANK_OB" else "scalar_BANK_OB_${bh.id}",
+                    canDeleteBankHead = !bh.isSystem,
+                )
+            }
+        }
+        item(key = "sec_asset_investments") {
+            Text(text = stringResource(R.string.opening_sec_investments_deposits), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        item(key = "asset_share_inv") {
+            ScalarOpeningCard(kind = assetShareInvItem.first, en = assetShareInvItem.second, ta = assetShareInvItem.third)
+        }
+        item(key = "sec_asset_fixed_furn") {
+            Text(text = stringResource(R.string.opening_sec_fixed_furnitures), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        items(assetFixedAndFurnItems, key = { "asset_${it.first.name}" }) { (kind, en, ta) ->
+            ScalarOpeningCard(kind = kind, en = en, ta = ta)
+        }
+        item(key = "sec_asset_debtors_loss") {
+            Text(text = stringResource(R.string.opening_sec_receivables_stock), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        item(key = "asset_acc_loss") {
+            ScalarOpeningCard(kind = assetLossItem.first, en = assetLossItem.second, ta = assetLossItem.third)
         }
 
         if (unionHead != null) {
@@ -523,70 +727,7 @@ private fun ScalarAndStockOpeningTab(
             }
         }
 
-        if (milkCreditorHead != null) {
-            item(key = "quick_milk_net_payable_a") {
-                val existing = input.openingBalances.firstOrNull {
-                    it.kind == OpeningKind.SCH4_CREDITOR_OB && it.headId == milkCreditorHead.id
-                }
-                val initAmt = existing?.amount?.toBigDecimal()?.toPlainString() ?: ""
-                val initNote = existing?.note.orEmpty()
-                var amtDraft by rememberSaveable("quick_milk_a", initAmt) { mutableStateOf(initAmt) }
-                var noteDraft by rememberSaveable("quick_milk_note", initNote) { mutableStateOf(initNote) }
-                val milkFocus = remember { FocusRequester() }
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "${stringResource(R.string.opening_milk_net_payable_a)} · ${stringResource(R.string.glossary_sch_4_title)}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MoneyAmountField(
-                                rawText = amtDraft,
-                                onRawTextChange = { if (!isLocked) amtDraft = it },
-                                label = stringResource(R.string.milk_amount_label),
-                                enabled = !isLocked,
-                                modifier = Modifier.weight(1f).focusRequester(milkFocus),
-                            )
-                            TamilSafeTextField(
-                                value = noteDraft,
-                                onValueChange = { if (!isLocked) noteDraft = it },
-                                label = stringResource(R.string.opening_notes_label),
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                enabled = !isLocked && Money.parseOrNull(amtDraft) != null,
-                                onClick = {
-                                    val m = Money.parseOrNull(amtDraft) ?: return@Button
-                                    onSaveHeadQuickDue(existing?.id, OpeningKind.SCH4_CREDITOR_OB, milkCreditorHead.id, m, noteDraft)
-                                },
-                            ) {
-                                Text(text = stringResource(R.string.save))
-                            }
-                            if (!isLocked && existing != null) {
-                                IconButton(
-                                    onClick = {
-                                        amtDraft = initAmt
-                                        noteDraft = initNote
-                                        milkFocus.requestFocus()
-                                    },
-                                ) {
-                                    Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.edit))
-                                }
-                                IconButton(onClick = { onDeleteOpening(existing.id, milkCreditorHead.nameEn) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // Quick milk payable card moved into Liabilities division above; keep Asset sections right below
 
         // Opening Stock section
         item {
@@ -722,6 +863,42 @@ private fun ScalarAndStockOpeningTab(
         }
     }
 
+    if (showAddBank) {
+        AlertDialog(
+            onDismissRequest = { showAddBank = false },
+            title = { Text(text = stringResource(R.string.add_bank_account)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = newBankEn,
+                        onValueChange = { newBankEn = it },
+                        label = { Text(text = stringResource(R.string.bank_account_name_en)) },
+                        singleLine = true,
+                    )
+                    TamilSafeTextField(
+                        value = newBankTa,
+                        onValueChange = { newBankTa = it },
+                        label = stringResource(R.string.bank_account_name_ta),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = newBankEn.isNotBlank() || newBankTa.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            onCreateBankAccount(newBankEn.ifBlank { newBankTa }.trim(), newBankTa.ifBlank { newBankEn }.trim())
+                            showAddBank = false
+                        }
+                    },
+                ) { Text(text = stringResource(R.string.save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddBank = false }) { Text(text = stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
     if (showAddStock) {
         val stockHeads = remember(input) {
             OpeningSubHeadCatalog.headsForSchedule(input, ScheduleId.SCH_5_SUNDRY_DEBTORS)
@@ -839,8 +1016,9 @@ private fun ScalarAndStockOpeningTab(
                             if (sch8CurrentNotes.isNotEmpty()) {
                                 HorizontalDivider()
                                 sch8CurrentNotes.forEach { cyNote ->
+                                    val cyFdText = "★ $cyNote ($currentYearTag)"
                                     DropdownMenuItem(
-                                        text = { Text(text = "★ $cyNote ($currentYearTag)") },
+                                        text = { Text(text = cyFdText) },
                                         onClick = {
                                             fdIsOther = true
                                             fdHeadId = null
@@ -909,14 +1087,16 @@ private fun ScheduleDuesOpeningTab(
 ) {
     val kindToSchedule = remember {
         listOf(
-            OpeningKind.SCH1_LAST_YEAR_DUE_C to ScheduleId.SCH_1_TRADING_EXPENSES,
-            OpeningKind.SCH2_LAST_YEAR_DUE_C to ScheduleId.SCH_2_EC_EXPENSES,
-            OpeningKind.SCH3_LAST_YEAR_DUE_C to ScheduleId.SCH_3_MISC_INCOME,
-            OpeningKind.SCH4_CREDITOR_OB to ScheduleId.SCH_4_SUNDRY_CREDITORS,
-            OpeningKind.SCH5_DEBTOR_OB to ScheduleId.SCH_5_SUNDRY_DEBTORS,
-            OpeningKind.SCH6_PAYABLE_OB to ScheduleId.SCH_6_NET_PROFIT_SHARE,
             OpeningKind.SCH7_RESERVE_OB to ScheduleId.SCH_7_RESERVES_FUNDS,
             OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB to ScheduleId.SCH_9_NON_STATUTORY_RESERVES,
+            OpeningKind.SCH6_PAYABLE_OB to ScheduleId.SCH_6_NET_PROFIT_SHARE,
+            OpeningKind.SCH4_CREDITOR_OB to ScheduleId.SCH_4_SUNDRY_CREDITORS,
+            OpeningKind.SCH1_LAST_YEAR_DUE_C to ScheduleId.SCH_1_TRADING_EXPENSES,
+            OpeningKind.SCH2_LAST_YEAR_DUE_C to ScheduleId.SCH_2_EC_EXPENSES,
+            OpeningKind.SHARE_INVESTMENT_OB to ScheduleId.SHARE_INVESTMENTS,
+            OpeningKind.SCH5_DEBTOR_OB to ScheduleId.SCH_5_SUNDRY_DEBTORS,
+            OpeningKind.SCH3_LAST_YEAR_DUE_C to ScheduleId.SCH_3_MISC_INCOME,
+            OpeningKind.FURNITURES_OB to ScheduleId.FURNITURES,
         )
     }
     var showAddDialog by rememberSaveable { mutableStateOf(false) }
@@ -1144,8 +1324,9 @@ private fun ScheduleDuesOpeningTab(
                                 if (currentYearNotes.isNotEmpty()) {
                                     HorizontalDivider()
                                     currentYearNotes.forEach { cyNote ->
+                                        val cyNoteText = "★ $cyNote ($currentYearTag)"
                                         DropdownMenuItem(
-                                            text = { Text(text = "★ $cyNote ($currentYearTag)") },
+                                            text = { Text(text = cyNoteText) },
                                             onClick = {
                                                 isOtherSelected = true
                                                 selectedHeadId = null
@@ -1483,10 +1664,12 @@ private fun computeOpeningAssetsTotal(input: com.mpcs.audit.core.model.domain.Au
     return sum(OpeningKind.CASH_OB) +
         sum(OpeningKind.BANK_OB) +
         fdOb +
+        sum(OpeningKind.SHARE_INVESTMENT_OB) +
         sum(OpeningKind.SCH5_DEBTOR_OB) +
         sum(OpeningKind.SCH3_LAST_YEAR_DUE_C) +
         stkOb +
         sum(OpeningKind.FIXED_ASSETS_OB) +
+        sum(OpeningKind.FURNITURES_OB) +
         sum(OpeningKind.ACCUMULATED_LOSS_OB)
 }
 

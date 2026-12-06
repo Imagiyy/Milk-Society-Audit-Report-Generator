@@ -6,6 +6,7 @@ import com.mpcs.audit.core.model.domain.BankCategory
 import com.mpcs.audit.core.model.domain.CheckReport
 import com.mpcs.audit.core.model.domain.CheckStatus
 import com.mpcs.audit.core.model.domain.DayBookCategory
+import com.mpcs.audit.core.model.domain.HeadKind
 import com.mpcs.audit.core.model.domain.OpeningKind
 import com.mpcs.audit.core.model.domain.PriorStatementType
 import com.mpcs.audit.core.model.domain.ScheduleId
@@ -107,10 +108,16 @@ internal object CheckEngine {
             ),
         )
 
-        // 4. Bank C/B = O/B + credits - debits = Balance Sheet Cash at bank
+        // 4. Bank C/B = O/B + credits - debits = Balance Sheet Cash at bank (across all active banks)
         val expectedBankCb = result.bankOb + result.bankCreditsTotal - result.bankDebitsTotal
-        val bsBank = result.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_CASH_AT_BANK }?.currentAmount ?: Money.ZERO
-        val bankDiff = (result.bankCb - expectedBankCb).abs() + (result.bankCb - bsBank).abs()
+        val bsBank = result.bsAssets
+            .filter { it.lineKey == StatementLineKeys.BS_ASSET_CASH_AT_BANK || it.lineKey.startsWith(StatementLineKeys.BS_ASSET_BANK_PREFIX) }
+            .fold(Money.ZERO) { acc, line -> acc + line.currentAmount }
+        val perBankMismatch = result.bankAccounts.fold(Money.ZERO) { acc, acct ->
+            val expectedAcctCb = acct.openingBalance + acct.creditsTotal - acct.debitsTotal
+            acc + (acct.closingBalance - expectedAcctCb).abs()
+        }
+        val bankDiff = (result.bankCb - expectedBankCb).abs() + (result.bankCb - bsBank).abs() + perBankMismatch
         items.add(
             ValidationCheckItem(
                 checkId = CheckIds.CHK_4_BANK_CB,
@@ -133,24 +140,29 @@ internal object CheckEngine {
         )
 
         // 5. Calculated Union receipt (A + B - C) = Bank entry "Union bill payment received"
+        // Negligible differences within Rs 5 are auto-posted to Trade Expenses ("Union payment difference")
         val unionDiff = result.unionReconciliation.receiptDifference
+        val unionDiffNegligible = !unionDiff.isZero &&
+            unionDiff.abs() <= PostingRuleTable.UNION_NEGLIGIBLE_DIFF_LIMIT &&
+            result.unionPaymentDifferencePosted == unionDiff
+        val unionPass = unionDiff.isZero || unionDiffNegligible
         items.add(
             ValidationCheckItem(
                 checkId = CheckIds.CHK_5_UNION_RECEIPT,
                 titleKey = "chk_union_diff_title",
-                status = if (unionDiff.isZero) CheckStatus.PASS else CheckStatus.FAIL,
+                status = if (unionPass) CheckStatus.PASS else CheckStatus.FAIL,
                 isBlocking = true,
                 difference = unionDiff,
                 targetScreen = SourceScreen.UNION,
-                messageEn = if (unionDiff.isZero) {
-                    "Union receipt matches Bank entry (${fmt(result.unionReconciliation.calculatedUnionReceipt)})."
-                } else {
-                    "Calculated Union receipt differs from Bank entry by ${fmt(unionDiff.abs())}. Fix: Union Calculation › Bank."
+                messageEn = when {
+                    unionDiff.isZero -> "Union receipt matches Bank entry (${fmt(result.unionReconciliation.calculatedUnionReceipt)})."
+                    unionDiffNegligible -> "Union difference of ${fmt(unionDiff.abs())} is within ₹5 and accepted in Trade Expenses ('Union payment difference')."
+                    else -> "Calculated Union receipt differs from Bank entry by ${fmt(unionDiff.abs())}. Fix: Union Calculation › Bank."
                 },
-                messageTa = if (unionDiff.isZero) {
-                    "ஒன்றிய பில் வரவு வங்கிப் பதிவுடன் ஒத்திசைகிறது (${fmt(result.unionReconciliation.calculatedUnionReceipt)})."
-                } else {
-                    "கணக்கிட்ட ஒன்றிய வரவு வங்கிப் பதிவிலிருந்து ${fmt(unionDiff.abs())} வேறுபடுகிறது. சரிசெய்க: ஒன்றிய கணக்கீடு › வங்கி."
+                messageTa = when {
+                    unionDiff.isZero -> "ஒன்றிய பில் வரவு வங்கிப் பதிவுடன் ஒத்திசைகிறது (${fmt(result.unionReconciliation.calculatedUnionReceipt)})."
+                    unionDiffNegligible -> "ஒன்றிய வரவுக்கும் வங்கிப் பதிவிற்கும் உள்ள ${fmt(unionDiff.abs())} வேறுபாடு ₹5-க்குள் உள்ளதால் வியாபாரச் செலவில் ('ஒன்றிய பில் வேறுபாடு') ஏற்கப்பட்டது."
+                    else -> "கணக்கிட்ட ஒன்றிய வரவு வங்கிப் பதிவிலிருந்து ${fmt(unionDiff.abs())} வேறுபடுகிறது. சரிசெய்க: ஒன்றிய கணக்கீடு › வங்கி."
                 },
             ),
         )
@@ -253,9 +265,21 @@ internal object CheckEngine {
             }
             input.milkSales.forEach { ms ->
                 if (ms.headId !in headsById) add("MilkSale:${ms.id}")
+                if (ms.bankHeadId != null) {
+                    val bHead = headsById[ms.bankHeadId]
+                    if (bHead == null || (bHead.kind != HeadKind.BANK_ACCOUNT && bHead.schedule != ScheduleId.BANK_ACCOUNT)) {
+                        add("MilkSaleBank:${ms.id}")
+                    }
+                }
             }
             input.dayBookEntries.forEach { db ->
-                if (db.headId !in headsById) add("DayBook:${db.id}")
+                val head = headsById[db.headId]
+                if (head == null) add("DayBook:${db.id}")
+                if ((db.category == DayBookCategory.R1E_BANK_WITHDRAWN || db.category == DayBookCategory.P2K_BANK_CASH_DEPOSIT) &&
+                    head != null && head.kind != HeadKind.BANK_ACCOUNT && head.schedule != ScheduleId.BANK_ACCOUNT
+                ) {
+                    add("DayBookBank:${db.id}")
+                }
                 val isOther = db.category == DayBookCategory.R1_OTHER || db.category == DayBookCategory.P2_OTHER
                 if (isOther && (db.customTargetSchedule == null || db.customTargetColumn == null)) {
                     add("DayBookOtherUnmapped:${db.id}")
@@ -263,6 +287,12 @@ internal object CheckEngine {
             }
             input.bankEntries.forEach { bk ->
                 if (bk.headId !in headsById) add("Bank:${bk.id}")
+                if (bk.bankHeadId != null) {
+                    val bHead = headsById[bk.bankHeadId]
+                    if (bHead == null || (bHead.kind != HeadKind.BANK_ACCOUNT && bHead.schedule != ScheduleId.BANK_ACCOUNT)) {
+                        add("BankAccount:${bk.id}")
+                    }
+                }
                 val needsExplicit = bk.category == BankCategory.D_OTHER ||
                     bk.category == BankCategory.C_OTHER ||
                     bk.category == BankCategory.C_PAYMENT_RETURNED_ERROR
@@ -342,6 +372,8 @@ internal object CheckEngine {
         val incomeRecOb = openSum(OpeningKind.SCH3_LAST_YEAR_DUE_C)
         val stockOb = input.stockItems.filter { it.isOpening }.fold(Money.ZERO) { a, s -> a + s.value }
         val faOb = openSum(OpeningKind.FIXED_ASSETS_OB)
+        val furnOb = openSum(OpeningKind.FURNITURES_OB)
+        val shareInvOb = openSum(OpeningKind.SHARE_INVESTMENT_OB)
         val accLossOb = openSum(OpeningKind.ACCUMULATED_LOSS_OB)
 
         val scOb = openSum(OpeningKind.SHARE_CAPITAL_OB)
@@ -358,7 +390,7 @@ internal object CheckEngine {
         val otherLiabOb = openSum(OpeningKind.OTHER_LIABILITIES_OB)
         val undividedProfitOb = openSum(OpeningKind.UNDIVIDED_PROFIT_OB)
 
-        val openingAssets = cashOb + bankOb + fdOb + debtorsOb + incomeRecOb + stockOb + faOb + accLossOb
+        val openingAssets = cashOb + bankOb + fdOb + shareInvOb + debtorsOb + incomeRecOb + stockOb + faOb + furnOb + accLossOb
         val openingLiabilities = scOb + resOb + sch6PayOb + creditorsOb + outExpOb + provOb + nonStatResOb + otherLiabOb + undividedProfitOb
         val internalDiff = openingLiabilities - openingAssets
 
@@ -407,12 +439,15 @@ internal object CheckEngine {
         val priorNetProfit = sumPrior(priorLiabLines, exactKey = StatementLineKeys.BS_LIAB_NET_PROFIT_YEAR)
 
         val priorCash = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_CASH_IN_HAND)
-        val priorBank = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_CASH_AT_BANK)
+        val priorBank = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_CASH_AT_BANK) +
+            sumPrior(priorAssetLines, prefix = StatementLineKeys.BS_ASSET_BANK_PREFIX)
         val priorFd = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_FIXED_DEPOSITS)
+        val priorShareInv = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS)
         val priorDebt = sumPrior(priorAssetLines, prefix = StatementLineKeys.BS_ASSET_DEBTOR_PREFIX)
         val priorIncRec = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_INCOME_RECEIVABLE)
         val priorStock = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_CLOSING_STOCK)
         val priorFa = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET)
+        val priorFurn = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_FURNITURES_NET)
         val priorAccLoss = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS)
         val priorNetLoss = sumPrior(priorAssetLines, exactKey = StatementLineKeys.BS_ASSET_NET_LOSS_YEAR)
 
@@ -420,10 +455,12 @@ internal object CheckEngine {
             "Cash" to (cashOb - priorCash),
             "Bank" to (bankOb - priorBank),
             "Fixed Deposits" to (fdOb - priorFd),
+            "Share Invested in Institutions" to (shareInvOb - priorShareInv),
             "Sundry Debtors" to (debtorsOb - priorDebt),
             "Income Receivable" to (incomeRecOb - priorIncRec),
             "Opening Stock" to (stockOb - priorStock),
             "Fixed Assets" to (faOb - priorFa),
+            "Furnitures" to (furnOb - priorFurn),
             "Share Capital" to (scOb - priorSc),
             "Reserves & Funds" to (resOb - priorRes),
             "Net Profit Share Payable" to (sch6PayOb - priorSch6Pay),

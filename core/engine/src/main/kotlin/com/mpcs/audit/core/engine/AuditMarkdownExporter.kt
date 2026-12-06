@@ -128,7 +128,24 @@ object AuditMarkdownExporter {
         sb.appendLine("| **Calculated Union Receipt (A + B - C)** | **${m(u.calculatedUnionReceipt)}** |")
         sb.appendLine("| Bank Entered Union Receipt | ${m(u.bankEnteredUnionReceipt)} |")
         sb.appendLine("| Difference | ${m(u.receiptDifference)} |")
+        if (!result.unionPaymentDifferencePosted.isZero) {
+            sb.appendLine("| Auto-Posted Trade Expense ('Union payment difference') | ${m(result.unionPaymentDifferencePosted)} |")
+        }
         sb.appendLine("| Gross Union Due Cleared (Sch 5 Union C) | ${m(u.grossUnionDueCleared)} |")
+
+        if (result.bankAccounts.isNotEmpty()) {
+            val headsById = input.heads.associateBy { it.id }
+            sb.appendLine()
+            sb.appendLine("## 6. Bank Accounts Statement Summary")
+            sb.appendLine("| Bank Account | Opening Balance (₹) | Bank Credits / Deposits (₹) | Bank Debits / Withdrawals (₹) | Closing Balance (₹) |")
+            sb.appendLine("|---|---:|---:|---:|---:|")
+            result.bankAccounts.forEach { acct ->
+                val bankHead = headsById[acct.bankHeadId]
+                val name = bankHead?.nameEn ?: acct.bankHeadId
+                sb.appendLine("| $name | ${m(acct.openingBalance)} | ${m(acct.creditsTotal)} | ${m(acct.debitsTotal)} | ${m(acct.closingBalance)} |")
+            }
+            sb.appendLine("| **Total All Banks** | **${m(result.bankOb)}** | **${m(result.bankCreditsTotal)}** | **${m(result.bankDebitsTotal)}** | **${m(result.bankCb)}** |")
+        }
 
         return sb.toString()
     }

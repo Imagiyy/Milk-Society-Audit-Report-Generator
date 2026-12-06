@@ -3,6 +3,8 @@ package com.mpcs.audit.lite
 import com.mpcs.audit.core.data.desktop.DesktopFileSecurity
 import com.mpcs.audit.core.data.desktop.DesktopSqliteStorage
 import com.mpcs.audit.core.engine.AuditEngine
+import com.mpcs.audit.core.engine.AutoEntryExtractor
+import com.mpcs.audit.core.engine.PostingRuleTable
 import com.mpcs.audit.core.export.ExportScope
 import com.mpcs.audit.core.export.ReportExportRequest
 import com.mpcs.audit.core.export.desktop.DesktopPdfReportExporter
@@ -46,6 +48,13 @@ data class LiteStateDto(
     val checks: List<LiteCheckDto>,
     val dayBookCount: Int,
     val bankCount: Int,
+    val bankEntries: List<LiteBankEntryDto> = emptyList(),
+    val autoBankRows: List<LiteAutoBankDto> = emptyList(),
+    val bankAccounts: List<LiteBankAccountDto> = emptyList(),
+    val bankOb: String = "0.00",
+    val bankCredits: String = "0.00",
+    val bankDebits: String = "0.00",
+    val bankCb: String = "0.00",
     val milkPurchases: List<LiteMilkPurchaseDto> = emptyList(),
     val milkSales: List<LiteMilkSaleDto> = emptyList(),
     val milkPurchaseHeads: List<LiteHeadOptionDto> = emptyList(),
@@ -76,11 +85,46 @@ data class LiteStateDto(
     val activeSchedules: List<String> = emptyList(),
 )
 @Serializable data class LiteMilkPurchaseDto(val id: String, val headId: String, val creditorHeadId: String, val label: String, val litres: String, val rawLitres: String, val amount: String, val rawAmount: String)
-@Serializable data class LiteMilkSaleDto(val id: String, val saleType: String, val headId: String, val label: String, val litres: String, val rawLitres: String, val amount: String, val rawAmount: String)
+@Serializable data class LiteMilkSaleDto(
+    val id: String,
+    val saleType: String,
+    val headId: String,
+    val label: String,
+    val litres: String,
+    val rawLitres: String,
+    val amount: String,
+    val rawAmount: String,
+    val customCounterTarget: String? = null,
+    val customCounterHeadId: String? = null,
+    val bankHeadId: String? = null,
+)
 @Serializable data class LiteDayBookDto(val id: String, val part: String, val category: String, val headId: String, val label: String, val amount: String, val rawAmount: String, val note: String, val customTargetSchedule: String? = null, val customTargetColumn: String? = null)
 @Serializable data class LiteOpeningDto(val id: String, val kind: String, val headId: String? = null, val label: String, val amount: String, val rawAmount: String, val note: String = "")
 @Serializable data class LiteUnionLineDto(val id: String, val section: String, val direction: String, val category: String, val headId: String, val label: String, val amount: String, val rawAmount: String)
-@Serializable data class LiteUnionSummaryDto(val lastA: String, val curB: String, val pendC: String, val calcReceipt: String, val bankReceipt: String, val diff: String)
+@Serializable data class LiteUnionSummaryDto(
+    val lastA: String,
+    val curB: String,
+    val pendC: String,
+    val calcReceipt: String,
+    val bankReceipt: String,
+    val diff: String,
+    val diffAbs: String = "0.00",
+    val within5Accepted: Boolean = false,
+)
+@Serializable data class LiteBankAccountDto(val bankHeadId: String, val name: String, val ob: String, val credits: String, val debits: String, val cb: String)
+@Serializable data class LiteBankEntryDto(
+    val id: String,
+    val side: String,
+    val category: String,
+    val bankHeadId: String,
+    val bankName: String,
+    val headId: String,
+    val label: String,
+    val amount: String,
+    val rawAmount: String,
+    val note: String,
+)
+@Serializable data class LiteAutoBankDto(val id: String, val isDebit: Boolean, val bankHeadId: String, val sourceLabel: String, val label: String, val amount: String)
 @Serializable data class LiteFdDto(val id: String, val headId: String, val label: String, val bankName: String, val fdNumber: String, val ob: String, val rawOb: String)
 @Serializable data class LiteStockDto(val id: String, val headId: String, val isOpening: Boolean, val label: String, val qty: String, val rawQty: String, val rate: String, val rawRate: String, val value: String)
 @Serializable data class LiteSch9RowDto(val headId: String, val label: String, val obA: String, val rawObA: String, val madeB: String, val rawMadeB: String, val releasedC: String, val rawReleasedC: String, val balance: String)
@@ -238,9 +282,24 @@ class LiteServer(
                     val counterHeadId = if (saleType == MilkSaleType.OTHER) {
                         params["counterHeadId"]?.takeIf { it.isNotBlank() }
                     } else null
+                    val bankHeadId = if (saleType == MilkSaleType.OTHER && counterTarget == MilkSaleCounterTarget.BANK_CREDIT) {
+                        params["bankHeadId"]?.takeIf { it.isNotBlank() }
+                            ?: heads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                            ?: heads.firstOrNull { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }?.id
+                    } else null
                     storage.saveMilkSale(
                         yrId,
-                        MilkSale(editId, yrId, saleType, headId, counterTarget, counterHeadId, litres, amt),
+                        MilkSale(
+                            id = editId,
+                            yearId = yrId,
+                            saleType = saleType,
+                            headId = headId,
+                            customCounterTarget = counterTarget,
+                            customCounterHeadId = counterHeadId,
+                            litres = litres,
+                            amount = amt,
+                            bankHeadId = bankHeadId,
+                        ),
                     )
                 }
                 stateCache = null
@@ -297,9 +356,20 @@ class LiteServer(
                         targetSched = if (cat == DayBookCategory.P2_OTHER) ScheduleId.SCH_1_TRADING_EXPENSES else ScheduleId.SCH_3_MISC_INCOME
                         targetCol = ScheduleColumn.COL_A_PAID_OR_RECEIVED
                     }
+                    val catDefaultSched = when (cat) {
+                        DayBookCategory.R1E_BANK_WITHDRAWN, DayBookCategory.P2K_BANK_CASH_DEPOSIT -> ScheduleId.BANK_ACCOUNT
+                        DayBookCategory.P2J_FIXED_ASSET_PURCHASED -> ScheduleId.FIXED_ASSETS
+                        DayBookCategory.P2L_FURNITURE_PURCHASED -> ScheduleId.FURNITURES
+                        DayBookCategory.P2M_SHARE_INVESTMENT_PAID -> ScheduleId.SHARE_INVESTMENTS
+                        else -> null
+                    }
                     val headId = params["headId"]?.takeIf { it.isNotBlank() }
                         ?: defaultSysKey?.let { key -> heads.firstOrNull { it.systemKey == key }?.id }
                         ?: targetSched?.let { s -> heads.firstOrNull { it.schedule == s }?.id }
+                        ?: catDefaultSched?.let { s ->
+                            heads.firstOrNull { it.schedule == s && it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                                ?: heads.firstOrNull { it.schedule == s }?.id
+                        }
                         ?: heads.firstOrNull()?.id
                         ?: "sys"
                     storage.saveDayBookEntry(
@@ -343,14 +413,38 @@ class LiteServer(
                         OpeningKind.SCH6_PAYABLE_OB -> ScheduleId.SCH_6_NET_PROFIT_SHARE
                         OpeningKind.SCH7_RESERVE_OB -> ScheduleId.SCH_7_RESERVES_FUNDS
                         OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB -> ScheduleId.SCH_9_NON_STATUTORY_RESERVES
+                        OpeningKind.BANK_OB -> ScheduleId.BANK_ACCOUNT
+                        OpeningKind.FURNITURES_OB -> ScheduleId.FURNITURES
+                        OpeningKind.FIXED_ASSETS_OB -> ScheduleId.FIXED_ASSETS
+                        OpeningKind.SHARE_INVESTMENT_OB -> ScheduleId.SHARE_INVESTMENTS
                         else -> null
                     }
+                    val strictRequiresHead = kind in setOf(
+                        OpeningKind.SCH1_LAST_YEAR_DUE_C,
+                        OpeningKind.SCH2_LAST_YEAR_DUE_C,
+                        OpeningKind.SCH3_LAST_YEAR_DUE_C,
+                        OpeningKind.SCH4_CREDITOR_OB,
+                        OpeningKind.SCH5_DEBTOR_OB,
+                        OpeningKind.SCH6_PAYABLE_OB,
+                        OpeningKind.SCH7_RESERVE_OB,
+                        OpeningKind.SCH9_NON_STATUTORY_RESERVE_OB,
+                    )
                     val resolvedHeadId = when {
                         sched == null -> null
                         isOtherSub -> resolveOrCreateLiteOtherHead(socId, sched, note).id
-                        else -> params["headId"]?.takeIf { it.isNotBlank() }
-                            ?: storage.getHeads(socId).firstOrNull { it.schedule == sched }?.id
-                            ?: error("Sub-heading required for ${kind.name}")
+                        else -> {
+                            val explicitHead = params["headId"]?.takeIf { it.isNotBlank() }
+                            when {
+                                explicitHead != null -> explicitHead
+                                kind == OpeningKind.BANK_OB -> {
+                                    storage.getHeads(socId).firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                                        ?: storage.getHeads(socId).firstOrNull { it.schedule == ScheduleId.BANK_ACCOUNT }?.id
+                                }
+                                strictRequiresHead -> storage.getHeads(socId).firstOrNull { it.schedule == sched }?.id
+                                    ?: error("Sub-heading required for ${kind.name}")
+                                else -> null
+                            }
+                        }
                     }
                     val existingMatchId = if (editId == null) {
                         storage.getAuditInput(yrId)?.openingBalances
@@ -630,6 +724,32 @@ class LiteServer(
                 buildStateJson()
             }
         }
+        server.createContext("/api/bank/account") { ex ->
+            handlePost(ex) { params ->
+                val socId = selectedSocietyId ?: error("Select a society first")
+                val nameEn = params["nameEn"]?.trim()?.takeIf { it.isNotBlank() } ?: error("Bank name required")
+                val nameTa = params["nameTa"]?.trim()?.takeIf { it.isNotBlank() } ?: nameEn
+                runBlocking {
+                    storage.ensureSystemHeads(socId)
+                    rules.createManualHead(
+                        socId,
+                        Head(
+                            id = UUID.randomUUID().toString(),
+                            societyId = socId,
+                            nameEn = nameEn,
+                            nameTa = nameTa,
+                            schedule = ScheduleId.BANK_ACCOUNT,
+                            kind = HeadKind.BANK_ACCOUNT,
+                            isSystem = false,
+                            sortOrder = 950,
+                            matchKey = nameEn.lowercase(),
+                        ),
+                    )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
         server.createContext("/api/bank") { ex ->
             handlePost(ex) { params ->
                 val yrId = selectedYearId ?: error("Select a year first")
@@ -638,13 +758,54 @@ class LiteServer(
                 val cat = BankCategory.valueOf(params["category"] ?: "C_UNION_BILL_PAYMENT")
                 val amt = Money.parseOrNull(params["amount"] ?: "0") ?: error("Invalid amount")
                 val note = params["note"]?.take(200).orEmpty()
+                val editId = params["id"]?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
+                val customSched = params["customTargetSchedule"]?.takeIf { it.isNotBlank() }?.let { ScheduleId.valueOf(it) }
+                val customCol = params["customTargetColumn"]?.takeIf { it.isNotBlank() }?.let { ScheduleColumn.valueOf(it) }
                 runBlocking {
                     rules.assertYearEditable(yrId)
-                    val headId = storage.getHeads(socId).firstOrNull()?.id ?: "sys"
+                    storage.ensureSystemHeads(socId)
+                    val heads = storage.getHeads(socId)
+                    val bankHeadId = params["bankHeadId"]?.takeIf { it.isNotBlank() }
+                        ?: heads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                        ?: heads.firstOrNull { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }?.id
+                    val defaultHead = when {
+                        customSched != null -> heads.firstOrNull { it.schedule == customSched }?.id
+                        cat == BankCategory.D_BANK_COMMISSION -> heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH2_BANK_COMMISSION }?.id
+                            ?: heads.firstOrNull { it.schedule == ScheduleId.SCH_2_EC_EXPENSES }?.id
+                        cat == BankCategory.C_UNION_BILL_PAYMENT -> heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }?.id
+                            ?: heads.firstOrNull { it.schedule == ScheduleId.SCH_5_SUNDRY_DEBTORS }?.id
+                        cat == BankCategory.C_MISC_INCOME -> heads.firstOrNull { it.schedule == ScheduleId.SCH_3_MISC_INCOME }?.id
+                        cat == BankCategory.D_CASH_WITHDRAWN || cat == BankCategory.C_CASH_DEPOSIT -> bankHeadId
+                        else -> null
+                    }
+                    val headId = params["headId"]?.takeIf { it.isNotBlank() } ?: defaultHead ?: heads.firstOrNull()?.id ?: "sys"
                     storage.saveBankEntry(
                         yrId,
-                        BankEntry(UUID.randomUUID().toString(), yrId, side, cat, headId, amount = amt, note = note),
+                        BankEntry(
+                            id = editId,
+                            yearId = yrId,
+                            side = side,
+                            category = cat,
+                            headId = headId,
+                            customTargetSchedule = customSched,
+                            customTargetColumn = customCol,
+                            amount = amt,
+                            note = note,
+                            bankHeadId = bankHeadId,
+                        ),
                     )
+                }
+                stateCache = null
+                buildStateJson()
+            }
+        }
+        server.createContext("/api/bank/delete") { ex ->
+            handlePost(ex) { params ->
+                val yrId = selectedYearId ?: error("Select a year first")
+                val id = params["id"]?.takeIf { it.isNotBlank() } ?: error("Bank entry id required")
+                runBlocking {
+                    rules.assertYearEditable(yrId)
+                    storage.deleteBankEntry(id)
                 }
                 stateCache = null
                 buildStateJson()
@@ -734,6 +895,51 @@ class LiteServer(
             checks = result?.checkReport?.items?.map { LiteCheckDto(it.checkId, it.status.name, it.messageEn) } ?: emptyList(),
             dayBookCount = input?.dayBookEntries?.size ?: 0,
             bankCount = input?.bankEntries?.size ?: 0,
+            bankEntries = run {
+                val defBankId = input?.let { PostingRuleTable.resolveDefaultBankHeadId(it) }.orEmpty()
+                input?.bankEntries?.map { be ->
+                    val bId = be.bankHeadId ?: defBankId
+                    val bName = headsById[bId]?.nameEn ?: "Primary Bank"
+                    val hLbl = headsById[be.headId]?.nameEn ?: be.headId
+                    val tgt = be.customTargetSchedule?.let { " → ${it.name}" }.orEmpty()
+                    LiteBankEntryDto(
+                        id = be.id,
+                        side = be.side.name,
+                        category = be.category.name,
+                        bankHeadId = bId,
+                        bankName = bName,
+                        headId = be.headId,
+                        label = "${be.side.name} · [$bName] · ${be.category.name} · $hLbl$tgt",
+                        amount = f(be.amount),
+                        rawAmount = be.amount.toBigDecimal().toPlainString(),
+                        note = be.note,
+                    )
+                }.orEmpty()
+            },
+            autoBankRows = if (input != null && result != null) {
+                val cr = AutoEntryExtractor.extractAutoBankRows(input, result, isDebit = false).map { r ->
+                    LiteAutoBankDto(r.id, isDebit = false, bankHeadId = r.bankHeadId.orEmpty(), sourceLabel = r.sourceScreenLabelEn, label = r.headNameEn, amount = f(r.amount))
+                }
+                val dr = AutoEntryExtractor.extractAutoBankRows(input, result, isDebit = true).map { r ->
+                    LiteAutoBankDto(r.id, isDebit = true, bankHeadId = r.bankHeadId.orEmpty(), sourceLabel = r.sourceScreenLabelEn, label = r.headNameEn, amount = f(r.amount))
+                }
+                cr + dr
+            } else emptyList(),
+            bankAccounts = result?.bankAccounts?.map { acct ->
+                val bName = headsById[acct.bankHeadId]?.nameEn ?: acct.bankHeadId
+                LiteBankAccountDto(
+                    bankHeadId = acct.bankHeadId,
+                    name = bName,
+                    ob = f(acct.openingBalance),
+                    credits = f(acct.creditsTotal),
+                    debits = f(acct.debitsTotal),
+                    cb = f(acct.closingBalance),
+                )
+            }.orEmpty(),
+            bankOb = f(result?.bankOb),
+            bankCredits = f(result?.bankCreditsTotal),
+            bankDebits = f(result?.bankDebitsTotal),
+            bankCb = f(result?.bankCb),
             milkPurchases = input?.milkPurchases?.map { mp ->
                 val lbl = headsById[mp.headId]?.nameEn ?: mp.headId
                 LiteMilkPurchaseDto(
@@ -758,6 +964,9 @@ class LiteServer(
                     rawLitres = ms.litres.toBigDecimal().toPlainString(),
                     amount = f(ms.amount),
                     rawAmount = ms.amount.toBigDecimal().toPlainString(),
+                    customCounterTarget = ms.customCounterTarget?.name,
+                    customCounterHeadId = ms.customCounterHeadId,
+                    bankHeadId = ms.bankHeadId,
                 )
             } ?: emptyList(),
             milkPurchaseHeads = input?.heads?.filter { it.schedule == ScheduleId.MILK_PURCHASE }?.map {
@@ -831,6 +1040,9 @@ class LiteServer(
                 )
             } ?: emptyList(),
             unionSummary = result?.unionReconciliation?.let { u ->
+                val within5 = !u.receiptDifference.isZero &&
+                    u.receiptDifference.abs() <= Money.ofRupees(5) &&
+                    result.unionPaymentDifferencePosted == u.receiptDifference
                 LiteUnionSummaryDto(
                     lastA = f(u.netLastYearReceivableA),
                     curB = f(u.netCurrentYearReceivableB),
@@ -838,6 +1050,8 @@ class LiteServer(
                     calcReceipt = f(u.calculatedUnionReceipt),
                     bankReceipt = f(u.bankEnteredUnionReceipt),
                     diff = f(u.receiptDifference),
+                    diffAbs = f(u.receiptDifference.abs()),
+                    within5Accepted = within5,
                 )
             },
             fixedDeposits = input?.fixedDeposits?.map { fd ->
@@ -929,7 +1143,8 @@ class LiteServer(
             ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
             ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
             ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
-            ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
+            ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS, ScheduleId.FURNITURES, ScheduleId.SHARE_INVESTMENTS -> HeadKind.CAPITAL_OR_ASSET
+            ScheduleId.BANK_ACCOUNT -> HeadKind.BANK_ACCOUNT
             ScheduleId.STOCK_ITEM -> HeadKind.STOCK
         }
         val created = Head(

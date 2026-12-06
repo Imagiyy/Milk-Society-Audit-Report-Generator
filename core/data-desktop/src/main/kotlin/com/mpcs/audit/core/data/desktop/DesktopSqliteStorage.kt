@@ -245,7 +245,8 @@ class DesktopSqliteStorage(
                 customCounterTarget TEXT,
                 customCounterHeadId TEXT,
                 litresMilli INTEGER NOT NULL,
-                amountPaise INTEGER NOT NULL
+                amountPaise INTEGER NOT NULL,
+                bankHeadId TEXT
             )
         """.trimIndent())
         st.executeUpdate("""
@@ -271,7 +272,8 @@ class DesktopSqliteStorage(
                 customTargetSchedule TEXT,
                 customTargetColumn TEXT,
                 amountPaise INTEGER NOT NULL,
-                note TEXT NOT NULL DEFAULT ''
+                note TEXT NOT NULL DEFAULT '',
+                bankHeadId TEXT
             )
         """.trimIndent())
         st.executeUpdate("""
@@ -377,17 +379,22 @@ class DesktopSqliteStorage(
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_stock_year ON stock_items(yearId, isOpening)")
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_fd_year ON fixed_deposits(yearId)")
         st.executeUpdate("CREATE INDEX IF NOT EXISTS idx_conf_year ON validation_confirmations(yearId, checkId, targetKey)")
-        // Incremental column upgrade for pre-v1.4.0 desktop databases
-        val hasObNote = st.executeQuery("PRAGMA table_info(opening_balances)").use { rs ->
-            var found = false
-            while (rs.next()) {
-                if (rs.getString("name") == "note") found = true
+        // Incremental column upgrades for pre-v1.6.0 desktop databases
+        fun ensureColumn(table: String, col: String, ddlType: String) {
+            val found = st.executeQuery("PRAGMA table_info($table)").use { rs ->
+                var has = false
+                while (rs.next()) {
+                    if (rs.getString("name") == col) has = true
+                }
+                has
             }
-            found
+            if (!found) {
+                st.executeUpdate("ALTER TABLE $table ADD COLUMN $col $ddlType")
+            }
         }
-        if (!hasObNote) {
-            st.executeUpdate("ALTER TABLE opening_balances ADD COLUMN note TEXT NOT NULL DEFAULT ''")
-        }
+        ensureColumn("opening_balances", "note", "TEXT NOT NULL DEFAULT ''")
+        ensureColumn("milk_sales", "bankHeadId", "TEXT")
+        ensureColumn("bank_entries", "bankHeadId", "TEXT")
         // Seed any new system heads (e.g. Schedule 9 Non-Statutory Reserves) into existing societies
         val existingSocIds = mutableListOf<String>()
         st.executeQuery("SELECT DISTINCT societyId FROM heads WHERE isSystem = 1").use { rs ->
@@ -759,6 +766,7 @@ class DesktopSqliteStorage(
                 customCounterHeadId = getString("customCounterHeadId"),
                 litres = Litres(getLong("litresMilli")),
                 amount = Money(getLong("amountPaise")),
+                bankHeadId = getString("bankHeadId"),
             )
         }
         val dayBook = query("SELECT * FROM day_book_entries WHERE yearId=?", year.id) {
@@ -785,6 +793,7 @@ class DesktopSqliteStorage(
                 customTargetColumn = getString("customTargetColumn")?.let { ScheduleColumn.valueOf(it) },
                 amount = Money(getLong("amountPaise")),
                 note = getString("note"),
+                bankHeadId = getString("bankHeadId"),
             )
         }
         val pendingDue = query("SELECT pendingDuePaise FROM union_calc_config WHERE yearId=?", year.id) {
@@ -929,7 +938,7 @@ class DesktopSqliteStorage(
     }
 
     private fun saveMilkSaleSync(yearId: String, sale: MilkSale) {
-        conn.prepareStatement("INSERT OR REPLACE INTO milk_sales VALUES(?,?,?,?,?,?,?,?)").use { ps ->
+        conn.prepareStatement("INSERT OR REPLACE INTO milk_sales VALUES(?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, sale.id)
             ps.setString(2, yearId)
             ps.setString(3, sale.saleType.name)
@@ -938,6 +947,7 @@ class DesktopSqliteStorage(
             ps.setString(6, sale.customCounterHeadId)
             ps.setLong(7, sale.litres.centiLitres)
             ps.setLong(8, sale.amount.paise)
+            ps.setString(9, sale.bankHeadId)
             ps.executeUpdate()
         }
     }
@@ -972,7 +982,7 @@ class DesktopSqliteStorage(
     }
 
     private fun saveBankEntrySync(yearId: String, entry: BankEntry) {
-        conn.prepareStatement("INSERT OR REPLACE INTO bank_entries VALUES(?,?,?,?,?,?,?,?,?)").use { ps ->
+        conn.prepareStatement("INSERT OR REPLACE INTO bank_entries VALUES(?,?,?,?,?,?,?,?,?,?)").use { ps ->
             ps.setString(1, entry.id)
             ps.setString(2, yearId)
             ps.setString(3, entry.side.name)
@@ -982,6 +992,7 @@ class DesktopSqliteStorage(
             ps.setString(7, entry.customTargetColumn?.name)
             ps.setLong(8, entry.amount.paise)
             ps.setString(9, entry.note)
+            ps.setString(10, entry.bankHeadId)
             ps.executeUpdate()
         }
     }

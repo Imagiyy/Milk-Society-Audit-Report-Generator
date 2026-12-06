@@ -2,7 +2,9 @@ package com.mpcs.audit.core.engine
 
 import com.mpcs.audit.core.model.domain.AuditInput
 import com.mpcs.audit.core.model.domain.AuditResult
+import com.mpcs.audit.core.model.domain.BankAccountSummary
 import com.mpcs.audit.core.model.domain.CheckReport
+import com.mpcs.audit.core.model.domain.HeadKind
 import com.mpcs.audit.core.model.domain.OpeningKind
 import com.mpcs.audit.core.model.domain.PostingLine
 import com.mpcs.audit.core.model.domain.PostingTargetArea
@@ -11,6 +13,7 @@ import com.mpcs.audit.core.model.domain.ScheduleColumn
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.StatementLineKeys
 import com.mpcs.audit.core.model.domain.StatementLineResult
+import com.mpcs.audit.core.model.domain.SystemHeadKeys
 import com.mpcs.audit.core.model.glossary.GeneratedGlossary
 import com.mpcs.audit.core.model.types.Money
 
@@ -69,6 +72,7 @@ internal object StatementBuilder {
         val dbPaymentsTotal = dbPaymentLines.sumSigned()
         val cashCb = cashOb + dbReceiptsTotal - dbPaymentsTotal
 
+        val defaultBankHeadId = PostingRuleTable.resolveDefaultBankHeadId(input)
         val bankOb = openingTotal(OpeningKind.BANK_OB)
         val bankDebitLines = lines(PostingTargetArea.BANK_DEBIT_TOTAL)
         val bankCreditLines = lines(PostingTargetArea.BANK_CREDIT_TOTAL)
@@ -76,7 +80,40 @@ internal object StatementBuilder {
         val bankCreditsTotal = bankCreditLines.sumSigned()
         val bankCb = bankOb + bankCreditsTotal - bankDebitsTotal
 
-        // Share Capital & Fixed Assets
+        val bankObByHead = input.openingBalances
+            .filter { it.kind == OpeningKind.BANK_OB }
+            .groupBy { it.headId?.takeIf { h -> h.isNotBlank() } ?: defaultBankHeadId }
+            .mapValues { (_, list) -> list.fold(Money.ZERO) { acc, item -> acc + item.amount } }
+        val bankDebitByHead = bankDebitLines.groupBy { it.bankHeadId?.takeIf { h -> h.isNotBlank() } ?: defaultBankHeadId }
+        val bankCreditByHead = bankCreditLines.groupBy { it.bankHeadId?.takeIf { h -> h.isNotBlank() } ?: defaultBankHeadId }
+        val orderedBankIds = buildList {
+            input.heads
+                .filter { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }
+                .sortedWith(compareBy({ it.sortOrder }, { it.nameEn }))
+                .forEach { add(it.id) }
+            (bankObByHead.keys + bankDebitByHead.keys + bankCreditByHead.keys).forEach { id ->
+                if (id !in this) add(id)
+            }
+        }
+        val activeBankAccounts = orderedBankIds.mapNotNull { hid ->
+            val ob = bankObByHead[hid] ?: Money.ZERO
+            val dLines = bankDebitByHead[hid].orEmpty()
+            val cLines = bankCreditByHead[hid].orEmpty()
+            if (ob.isZero && dLines.isEmpty() && cLines.isEmpty()) return@mapNotNull null
+            val dTotal = dLines.sumSigned()
+            val cTotal = cLines.sumSigned()
+            BankAccountSummary(
+                bankHeadId = hid,
+                openingBalance = ob,
+                debitsTotal = dTotal,
+                creditsTotal = cTotal,
+                closingBalance = ob + cTotal - dTotal,
+                debitEntryIds = dLines.map { it.id },
+                creditEntryIds = cLines.map { it.id },
+            )
+        }
+
+        // Share Capital, Fixed Assets, Furnitures & Share Investments
         val scRecLines = lines(PostingTargetArea.BS_SHARE_CAPITAL, ScheduleColumn.DIRECT_RECEIPT)
         val scRetLines = lines(PostingTargetArea.BS_SHARE_CAPITAL, ScheduleColumn.DIRECT_PAYMENT)
         val shareCapitalRec = scRecLines.sumSigned()
@@ -84,10 +121,26 @@ internal object StatementBuilder {
         val shareCapitalOb = openingTotal(OpeningKind.SHARE_CAPITAL_OB)
         val shareCapitalCb = shareCapitalOb + shareCapitalRec - shareCapitalRet
 
-        val faPurchLines = lines(PostingTargetArea.BS_FIXED_ASSETS)
+        val faSoldLines = lines(PostingTargetArea.BS_FIXED_ASSETS, ScheduleColumn.DIRECT_RECEIPT)
+        val faPurchLines = lines(PostingTargetArea.BS_FIXED_ASSETS, ScheduleColumn.DIRECT_PAYMENT)
+        val faSold = faSoldLines.sumSigned()
         val faPurchased = faPurchLines.sumSigned()
         val faOb = openingTotal(OpeningKind.FIXED_ASSETS_OB)
-        val faCb = faOb + faPurchased - input.manualAdjustments.depreciation
+        val faCb = faOb + faPurchased - faSold - input.manualAdjustments.depreciation
+
+        val furnSoldLines = lines(PostingTargetArea.BS_FURNITURES, ScheduleColumn.DIRECT_RECEIPT)
+        val furnPurchLines = lines(PostingTargetArea.BS_FURNITURES, ScheduleColumn.DIRECT_PAYMENT)
+        val furnSold = furnSoldLines.sumSigned()
+        val furnPurchased = furnPurchLines.sumSigned()
+        val furnOb = openingTotal(OpeningKind.FURNITURES_OB)
+        val furnCb = furnOb + furnPurchased - furnSold
+
+        val shareInvRetLines = lines(PostingTargetArea.BS_SHARE_INVESTMENTS, ScheduleColumn.DIRECT_RECEIPT)
+        val shareInvPaidLines = lines(PostingTargetArea.BS_SHARE_INVESTMENTS, ScheduleColumn.DIRECT_PAYMENT)
+        val shareInvReturned = shareInvRetLines.sumSigned()
+        val shareInvPaid = shareInvPaidLines.sumSigned()
+        val shareInvOb = openingTotal(OpeningKind.SHARE_INVESTMENT_OB)
+        val shareInvCb = shareInvOb + shareInvPaid - shareInvReturned
 
         // Sales & Purchases (head-wise from posting lines)
         fun aggregateByHead(area: PostingTargetArea, prefix: String, prior: Map<String, Money>): List<StatementLineResult> {
@@ -160,16 +213,85 @@ internal object StatementBuilder {
                     tracePostingLineIds = lines(PostingTargetArea.SCH_5, ScheduleColumn.COL_5C_RECEIVED).map { it.id },
                 ),
             )
-            add(
-                StatementLineResult(
-                    "rc_rec_from_bank",
-                    gEn("sec_amount_received_from_bank"),
-                    gTa("sec_amount_received_from_bank"),
-                    bankDebitsTotal,
-                    priorRcRec["rc_rec_from_bank"] ?: Money.ZERO,
-                    tracePostingLineIds = bankDebitLines.map { it.id },
-                ),
-            )
+            if (activeBankAccounts.size <= 1) {
+                val single = activeBankAccounts.firstOrNull()
+                val singleHead = single?.bankHeadId?.let { headsById[it] }
+                val suffixEn = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameEn}" else ""
+                val suffixTa = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameTa}" else ""
+                val priorBankRec = (priorRcRec["rc_rec_from_bank"] ?: Money.ZERO) +
+                    (single?.let { priorRcRec["rc_rec_from_bank_${it.bankHeadId}"] } ?: Money.ZERO)
+                add(
+                    StatementLineResult(
+                        "rc_rec_from_bank",
+                        "${gEn("sec_amount_received_from_bank")}$suffixEn",
+                        "${gTa("sec_amount_received_from_bank")}$suffixTa",
+                        bankDebitsTotal,
+                        priorBankRec,
+                        headId = singleHead?.id,
+                        tracePostingLineIds = bankDebitLines.map { it.id },
+                    ),
+                )
+            } else {
+                activeBankAccounts.forEach { acct ->
+                    val bHead = headsById[acct.bankHeadId]
+                    val nameEn = bHead?.nameEn ?: acct.bankHeadId
+                    val nameTa = bHead?.nameTa ?: acct.bankHeadId
+                    val key = "rc_rec_from_bank_${acct.bankHeadId}"
+                    val prior = priorRcRec[key] ?: Money.ZERO
+                    if (!acct.debitsTotal.isZero || !prior.isZero) {
+                        add(
+                            StatementLineResult(
+                                key,
+                                "${gEn("sec_amount_received_from_bank")} – $nameEn",
+                                "${gTa("sec_amount_received_from_bank")} – $nameTa",
+                                acct.debitsTotal,
+                                prior,
+                                headId = acct.bankHeadId,
+                                tracePostingLineIds = acct.debitEntryIds,
+                            ),
+                        )
+                    }
+                }
+            }
+            val priorFaSold = priorRcRec["rc_rec_fixed_assets"] ?: Money.ZERO
+            if (!faSold.isZero || !priorFaSold.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_fixed_assets",
+                        "${gEn("line_fixed_assets_net")} (Realized)",
+                        "${gTa("line_fixed_assets_net")} (திரும்பியது)",
+                        faSold,
+                        priorFaSold,
+                        tracePostingLineIds = faSoldLines.map { it.id },
+                    ),
+                )
+            }
+            val priorFurnSold = priorRcRec["rc_rec_furnitures"] ?: Money.ZERO
+            if (!furnSold.isZero || !priorFurnSold.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_furnitures",
+                        "${gEn("head_furnitures")} (Realized)",
+                        "${gTa("head_furnitures")} (திரும்பியது)",
+                        furnSold,
+                        priorFurnSold,
+                        tracePostingLineIds = furnSoldLines.map { it.id },
+                    ),
+                )
+            }
+            val priorShareInvRet = priorRcRec["rc_rec_share_investments"] ?: Money.ZERO
+            if (!shareInvReturned.isZero || !priorShareInvRet.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_rec_share_investments",
+                        gEn("line_share_investments_returned"),
+                        gTa("line_share_investments_returned"),
+                        shareInvReturned,
+                        priorShareInvRet,
+                        tracePostingLineIds = shareInvRetLines.map { it.id },
+                    ),
+                )
+            }
             if (!sch8.totalC.isZero) {
                 add(
                     StatementLineResult(
@@ -270,16 +392,46 @@ internal object StatementBuilder {
                     tracePostingLineIds = lines(PostingTargetArea.SCH_5, ScheduleColumn.COL_5B_PAID).map { it.id },
                 ),
             )
-            add(
-                StatementLineResult(
-                    "rc_chg_to_bank",
-                    gEn("sec_amount_deposited_in_bank"),
-                    gTa("sec_amount_deposited_in_bank"),
-                    bankCreditsTotal,
-                    priorRcChg["rc_chg_to_bank"] ?: Money.ZERO,
-                    tracePostingLineIds = bankCreditLines.map { it.id },
-                ),
-            )
+            if (activeBankAccounts.size <= 1) {
+                val single = activeBankAccounts.firstOrNull()
+                val singleHead = single?.bankHeadId?.let { headsById[it] }
+                val suffixEn = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameEn}" else ""
+                val suffixTa = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameTa}" else ""
+                val priorBankChg = (priorRcChg["rc_chg_to_bank"] ?: Money.ZERO) +
+                    (single?.let { priorRcChg["rc_chg_to_bank_${it.bankHeadId}"] } ?: Money.ZERO)
+                add(
+                    StatementLineResult(
+                        "rc_chg_to_bank",
+                        "${gEn("sec_amount_deposited_in_bank")}$suffixEn",
+                        "${gTa("sec_amount_deposited_in_bank")}$suffixTa",
+                        bankCreditsTotal,
+                        priorBankChg,
+                        headId = singleHead?.id,
+                        tracePostingLineIds = bankCreditLines.map { it.id },
+                    ),
+                )
+            } else {
+                activeBankAccounts.forEach { acct ->
+                    val bHead = headsById[acct.bankHeadId]
+                    val nameEn = bHead?.nameEn ?: acct.bankHeadId
+                    val nameTa = bHead?.nameTa ?: acct.bankHeadId
+                    val key = "rc_chg_to_bank_${acct.bankHeadId}"
+                    val prior = priorRcChg[key] ?: Money.ZERO
+                    if (!acct.creditsTotal.isZero || !prior.isZero) {
+                        add(
+                            StatementLineResult(
+                                key,
+                                "${gEn("sec_amount_deposited_in_bank")} – $nameEn",
+                                "${gTa("sec_amount_deposited_in_bank")} – $nameTa",
+                                acct.creditsTotal,
+                                prior,
+                                headId = acct.bankHeadId,
+                                tracePostingLineIds = acct.creditEntryIds,
+                            ),
+                        )
+                    }
+                }
+            }
             if (!sch8.totalB.isZero) {
                 add(
                     StatementLineResult(
@@ -327,6 +479,19 @@ internal object StatementBuilder {
                     ),
                 )
             }
+            val priorShareInvPaid = priorRcChg["rc_chg_share_investments"] ?: Money.ZERO
+            if (!shareInvPaid.isZero || !priorShareInvPaid.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_share_investments",
+                        gEn("line_share_investments_paid"),
+                        gTa("line_share_investments_paid"),
+                        shareInvPaid,
+                        priorShareInvPaid,
+                        tracePostingLineIds = shareInvPaidLines.map { it.id },
+                    ),
+                )
+            }
             if (!faPurchased.isZero) {
                 add(
                     StatementLineResult(
@@ -336,6 +501,19 @@ internal object StatementBuilder {
                         faPurchased,
                         priorRcChg["rc_chg_fixed_assets"] ?: Money.ZERO,
                         tracePostingLineIds = faPurchLines.map { it.id },
+                    ),
+                )
+            }
+            val priorFurnPurch = priorRcChg["rc_chg_furnitures"] ?: Money.ZERO
+            if (!furnPurchased.isZero || !priorFurnPurch.isZero) {
+                add(
+                    StatementLineResult(
+                        "rc_chg_furnitures",
+                        gEn("line_furnitures_purchased"),
+                        gTa("line_furnitures_purchased"),
+                        furnPurchased,
+                        priorFurnPurch,
+                        tracePostingLineIds = furnPurchLines.map { it.id },
                     ),
                 )
             }
@@ -506,8 +684,59 @@ internal object StatementBuilder {
 
         val bsAssets = buildList {
             add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_IN_HAND, gEn("line_cash_in_hand"), gTa("line_cash_in_hand"), cashCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_IN_HAND] ?: Money.ZERO))
-            add(StatementLineResult(StatementLineKeys.BS_ASSET_CASH_AT_BANK, gEn("line_cash_at_bank"), gTa("line_cash_at_bank"), bankCb, priorBsAsset[StatementLineKeys.BS_ASSET_CASH_AT_BANK] ?: Money.ZERO))
+            if (activeBankAccounts.size <= 1) {
+                val single = activeBankAccounts.firstOrNull()
+                val singleHead = single?.bankHeadId?.let { headsById[it] }
+                val suffixEn = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameEn}" else ""
+                val suffixTa = if (singleHead != null && singleHead.systemKey != SystemHeadKeys.BANK_PRIMARY) " – ${singleHead.nameTa}" else ""
+                val priorBankTotal = (priorBsAsset[StatementLineKeys.BS_ASSET_CASH_AT_BANK] ?: Money.ZERO) +
+                    priorBsAsset.entries
+                        .filter { it.key.startsWith(StatementLineKeys.BS_ASSET_BANK_PREFIX) }
+                        .fold(Money.ZERO) { acc, (_, v) -> acc + v }
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.BS_ASSET_CASH_AT_BANK,
+                        "${gEn("line_cash_at_bank")}$suffixEn",
+                        "${gTa("line_cash_at_bank")}$suffixTa",
+                        bankCb,
+                        priorBankTotal,
+                        headId = singleHead?.id,
+                        tracePostingLineIds = bankDebitLines.map { it.id } + bankCreditLines.map { it.id },
+                    ),
+                )
+            } else {
+                activeBankAccounts.forEach { acct ->
+                    val bHead = headsById[acct.bankHeadId]
+                    val nameEn = bHead?.nameEn ?: acct.bankHeadId
+                    val nameTa = bHead?.nameTa ?: acct.bankHeadId
+                    val key = StatementLineKeys.BS_ASSET_BANK_PREFIX + acct.bankHeadId
+                    add(
+                        StatementLineResult(
+                            key,
+                            "${gEn("line_cash_at_bank")} – $nameEn",
+                            "${gTa("line_cash_at_bank")} – $nameTa",
+                            acct.closingBalance,
+                            priorBsAsset[key] ?: Money.ZERO,
+                            headId = acct.bankHeadId,
+                            tracePostingLineIds = acct.debitEntryIds + acct.creditEntryIds,
+                        ),
+                    )
+                }
+            }
             add(StatementLineResult(StatementLineKeys.BS_ASSET_FIXED_DEPOSITS, gEn("sch_8_title"), gTa("sch_8_title"), sch8.totalClosingOrTotal, priorBsAsset[StatementLineKeys.BS_ASSET_FIXED_DEPOSITS] ?: Money.ZERO))
+            val priorShareInv = priorBsAsset[StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS] ?: Money.ZERO
+            if (!shareInvCb.isZero || !priorShareInv.isZero) {
+                add(
+                    StatementLineResult(
+                        StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS,
+                        gEn("line_share_investments"),
+                        gTa("line_share_investments"),
+                        shareInvCb,
+                        priorShareInv,
+                        tracePostingLineIds = shareInvPaidLines.map { it.id } + shareInvRetLines.map { it.id },
+                    ),
+                )
+            }
             val priorDebtorsTotal = priorBsAsset.entries
                 .filter { it.key.startsWith(StatementLineKeys.BS_ASSET_DEBTOR_PREFIX) }
                 .fold(Money.ZERO) { acc, (_, v) -> acc + v }
@@ -534,6 +763,10 @@ internal object StatementBuilder {
             val priorFaNet = priorBsAsset[StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET] ?: Money.ZERO
             if (!faCb.isZero || !priorFaNet.isZero) {
                 add(StatementLineResult(StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET, gEn("line_fixed_assets_net"), gTa("line_fixed_assets_net"), faCb, priorFaNet))
+            }
+            val priorFurnNet = priorBsAsset[StatementLineKeys.BS_ASSET_FURNITURES_NET] ?: Money.ZERO
+            if (!furnCb.isZero || !priorFurnNet.isZero) {
+                add(StatementLineResult(StatementLineKeys.BS_ASSET_FURNITURES_NET, gEn("line_furnitures_net"), gTa("line_furnitures_net"), furnCb, priorFurnNet))
             }
             val priorAccLoss = priorBsAsset[StatementLineKeys.BS_ASSET_ACCUMULATED_LOSS] ?: Money.ZERO
             if (!accumulatedLossOb.isZero || !priorAccLoss.isZero) {
@@ -577,7 +810,9 @@ internal object StatementBuilder {
             bankDebitsTotal = bankDebitsTotal,
             bankCreditsTotal = bankCreditsTotal,
             bankCb = bankCb,
+            bankAccounts = activeBankAccounts,
             unionReconciliation = built.unionReconciliation,
+            unionPaymentDifferencePosted = postingLines.filter { it.ruleId == "UNION_PAYMENT_DIFF" }.fold(Money.ZERO) { a, l -> a + l.signedAmount },
             checkReport = CheckReport(emptyList()),
         )
 

@@ -270,6 +270,7 @@ fun MilkSaleEntity.toDomain() = MilkSale(
     customCounterHeadId = customCounterHeadId,
     litres = Litres(centiLitres),
     amount = Money(amountPaise),
+    bankHeadId = bankHeadId,
 )
 
 fun MilkSale.toEntity() = MilkSaleEntity(
@@ -281,6 +282,7 @@ fun MilkSale.toEntity() = MilkSaleEntity(
     customCounterHeadId = customCounterHeadId,
     centiLitres = litres.centiLitres,
     amountPaise = amount.paise,
+    bankHeadId = bankHeadId,
 )
 
 fun DayBookEntryEntity.toDomain() = DayBookEntry(
@@ -320,6 +322,7 @@ fun BankEntryEntity.toDomain() = BankEntry(
     customTargetColumn = customTargetColumn?.let(ScheduleColumn::valueOf),
     amount = Money(amountPaise),
     note = note,
+    bankHeadId = bankHeadId,
 )
 
 fun BankEntry.toEntity(): BankEntryEntity {
@@ -336,6 +339,7 @@ fun BankEntry.toEntity(): BankEntryEntity {
         customTargetColumn = if (needsExplicitMapping) customTargetColumn?.name else null,
         amountPaise = amount.paise,
         note = BilingualText.normalizeNfc(note),
+        bankHeadId = bankHeadId,
     )
 }
 

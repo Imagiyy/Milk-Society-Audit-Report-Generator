@@ -8,6 +8,7 @@ import com.mpcs.audit.core.model.domain.DayBookCategory
 import com.mpcs.audit.core.model.domain.DayBookEntry
 import com.mpcs.audit.core.model.domain.FixedDeposit
 import com.mpcs.audit.core.model.domain.Head
+import com.mpcs.audit.core.model.domain.HeadKind
 import com.mpcs.audit.core.model.domain.MilkPurchase
 import com.mpcs.audit.core.model.domain.MilkSale
 import com.mpcs.audit.core.model.domain.MilkSaleType
@@ -17,8 +18,10 @@ import com.mpcs.audit.core.model.domain.ScheduleColumn
 import com.mpcs.audit.core.model.domain.ScheduleId
 import com.mpcs.audit.core.model.domain.SourceScreen
 import com.mpcs.audit.core.model.domain.SystemHeadKeys
+import com.mpcs.audit.core.model.domain.UnionDirection
 import com.mpcs.audit.core.model.domain.UnionLine
 import com.mpcs.audit.core.model.domain.UnionLineCategory
+import com.mpcs.audit.core.model.domain.UnionReconciliationResult
 import com.mpcs.audit.core.model.domain.UnionSection
 import com.mpcs.audit.core.model.types.Money
 
@@ -88,7 +91,12 @@ object PostingRuleTable {
         (ScheduleId.SCH_8_FIXED_DEPOSITS to ScheduleColumn.COL_8_MATURED) to PostingTargetArea.SCH_8,
         (ScheduleId.SHARE_CAPITAL to ScheduleColumn.DIRECT_RECEIPT) to PostingTargetArea.BS_SHARE_CAPITAL,
         (ScheduleId.SHARE_CAPITAL to ScheduleColumn.DIRECT_PAYMENT) to PostingTargetArea.BS_SHARE_CAPITAL,
+        (ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT) to PostingTargetArea.BS_FIXED_ASSETS,
         (ScheduleId.FIXED_ASSETS to ScheduleColumn.DIRECT_PAYMENT) to PostingTargetArea.BS_FIXED_ASSETS,
+        (ScheduleId.FURNITURES to ScheduleColumn.DIRECT_RECEIPT) to PostingTargetArea.BS_FURNITURES,
+        (ScheduleId.FURNITURES to ScheduleColumn.DIRECT_PAYMENT) to PostingTargetArea.BS_FURNITURES,
+        (ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT) to PostingTargetArea.BS_SHARE_INVESTMENTS,
+        (ScheduleId.SHARE_INVESTMENTS to ScheduleColumn.DIRECT_PAYMENT) to PostingTargetArea.BS_SHARE_INVESTMENTS,
     )
 
     private val receiptInflowTargets: Set<Pair<PostingTargetArea, ScheduleColumn?>> = setOf(
@@ -97,6 +105,9 @@ object PostingRuleTable {
         PostingTargetArea.SCH_5 to ScheduleColumn.COL_5C_RECEIVED,
         PostingTargetArea.SCH_8 to ScheduleColumn.COL_8_MATURED,
         PostingTargetArea.BS_SHARE_CAPITAL to ScheduleColumn.DIRECT_RECEIPT,
+        PostingTargetArea.BS_FIXED_ASSETS to ScheduleColumn.DIRECT_RECEIPT,
+        PostingTargetArea.BS_FURNITURES to ScheduleColumn.DIRECT_RECEIPT,
+        PostingTargetArea.BS_SHARE_INVESTMENTS to ScheduleColumn.DIRECT_RECEIPT,
     )
 
     val milkPurchaseRule = PostingRule(
@@ -259,6 +270,17 @@ object PostingRuleTable {
                 PostingLegSpec(PostingTargetArea.SCH_4, ScheduleColumn.COL_4B_RECEIVED, +1, HeadResolution.ENTRY_HEAD),
             ),
         ),
+        DayBookCategory.R1E_BANK_WITHDRAWN to PostingRule(
+            ruleId = "DB_1E_BANK_WITHDRAWN",
+            sourceCategoryLabel = "Day Book Part 1 e – Bank withdrawn",
+            sectionRef = "7.4.1e / 7.6",
+            descriptionEn = "Posts to Day Book Receipt and maps to the selected Bank's Cash Withdrawn (Debit a)",
+            descriptionTa = "நாள் புத்தகம் வரவு மற்றும் தேர்ந்தெடுத்த வங்கியின் ரொக்கம் எடுத்தது (பற்று a)",
+            legs = listOf(
+                PostingLegSpec(PostingTargetArea.DAYBOOK_RECEIPT, null, +1, HeadResolution.ENTRY_HEAD),
+                PostingLegSpec(PostingTargetArea.BANK_DEBIT_TOTAL, null, +1, HeadResolution.ENTRY_HEAD),
+            ),
+        ),
         DayBookCategory.R1_OTHER to PostingRule(
             ruleId = "DB_1_OTHER",
             sourceCategoryLabel = "Day Book Part 1 – Others (explicit mapping)",
@@ -356,6 +378,39 @@ object PostingRuleTable {
             legs = listOf(
                 PostingLegSpec(PostingTargetArea.DAYBOOK_PAYMENT, null, +1, HeadResolution.ENTRY_HEAD),
                 PostingLegSpec(PostingTargetArea.BS_FIXED_ASSETS, ScheduleColumn.DIRECT_PAYMENT, +1, HeadResolution.ENTRY_HEAD),
+            ),
+        ),
+        DayBookCategory.P2K_BANK_CASH_DEPOSIT to PostingRule(
+            ruleId = "DB_2K_BANK_CASH_DEPOSIT",
+            sourceCategoryLabel = "Day Book Part 2 k – Bank cash deposit",
+            sectionRef = "7.4.2e / 7.6",
+            descriptionEn = "Posts to Day Book Payment and maps to the selected Bank's Cash Deposit (Credit d)",
+            descriptionTa = "நாள் புத்தகம் செலவு மற்றும் தேர்ந்தெடுத்த வங்கியில் ரொக்கம் செலுத்தியது (வரவு d)",
+            legs = listOf(
+                PostingLegSpec(PostingTargetArea.DAYBOOK_PAYMENT, null, +1, HeadResolution.ENTRY_HEAD),
+                PostingLegSpec(PostingTargetArea.BANK_CREDIT_TOTAL, null, +1, HeadResolution.ENTRY_HEAD),
+            ),
+        ),
+        DayBookCategory.P2L_FURNITURE_PURCHASED to PostingRule(
+            ruleId = "DB_2L_FURNITURE_PURCH",
+            sourceCategoryLabel = "Day Book Part 2 l – Furniture purchased",
+            sectionRef = "7.4.2l",
+            descriptionEn = "Posts to Day Book Payment and adds to Balance Sheet Furnitures (+)",
+            descriptionTa = "நாள் புத்தகம் செலவு மற்றும் தளவாடங்கள் (+)",
+            legs = listOf(
+                PostingLegSpec(PostingTargetArea.DAYBOOK_PAYMENT, null, +1, HeadResolution.ENTRY_HEAD),
+                PostingLegSpec(PostingTargetArea.BS_FURNITURES, ScheduleColumn.DIRECT_PAYMENT, +1, HeadResolution.ENTRY_HEAD),
+            ),
+        ),
+        DayBookCategory.P2M_SHARE_INVESTMENT_PAID to PostingRule(
+            ruleId = "DB_2M_SHARE_INV_PAID",
+            sourceCategoryLabel = "Day Book Part 2 m – Share invested in institutions",
+            sectionRef = "7.4.2m",
+            descriptionEn = "Posts to Day Book Payment and adds to Balance Sheet Share Invested in Institutions (+)",
+            descriptionTa = "நாள் புத்தகம் செலவு மற்றும் நிறுவனங்களில் பங்கு முதலீடு (+)",
+            legs = listOf(
+                PostingLegSpec(PostingTargetArea.DAYBOOK_PAYMENT, null, +1, HeadResolution.ENTRY_HEAD),
+                PostingLegSpec(PostingTargetArea.BS_SHARE_INVESTMENTS, ScheduleColumn.DIRECT_PAYMENT, +1, HeadResolution.ENTRY_HEAD),
             ),
         ),
         DayBookCategory.P2_OTHER to PostingRule(
@@ -640,9 +695,15 @@ object PostingRuleTable {
         add(fdMaturedRule)
     }
 
+    fun resolveDefaultBankHeadId(input: AuditInput): String =
+        input.heads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+            ?: input.heads.firstOrNull { it.schedule == ScheduleId.BANK_ACCOUNT || it.kind == HeadKind.BANK_ACCOUNT }?.id
+            ?: "__primary_bank__"
+
     fun expand(input: AuditInput): List<PostingLine> {
         val headsById = input.heads.associateBy { it.id }
         val systemHeadsByKey = input.heads.filter { it.systemKey != null }.associateBy { it.systemKey!! }
+        val defaultBankHeadId = resolveDefaultBankHeadId(input)
         val lines = mutableListOf<PostingLine>()
         var seq = 0
         fun nextId(ruleId: String): String = "$ruleId-${++seq}"
@@ -716,6 +777,7 @@ object PostingRuleTable {
             isBankDebitOther: Boolean = false,
             isBankCreditOther: Boolean = false,
             isBankReversal: Boolean = false,
+            bankHeadId: String? = null,
         ) {
             if (amount.isZero || sectionSign == 0) return
             val srcHead = headsById[entryHeadId]
@@ -769,6 +831,9 @@ object PostingRuleTable {
                         headId = resolvedHeadId,
                         amount = sliceAmount,
                         sign = legSign,
+                        bankHeadId = if (area == PostingTargetArea.BANK_DEBIT_TOTAL || area == PostingTargetArea.BANK_CREDIT_TOTAL) {
+                            bankHeadId ?: defaultBankHeadId
+                        } else null,
                     ),
                 )
             }
@@ -801,12 +866,16 @@ object PostingRuleTable {
                 entryHeadId = ms.headId,
                 amount = ms.amount,
                 customTargetHeadId = ms.customCounterHeadId,
+                bankHeadId = ms.bankHeadId,
             )
         }
 
         // 3. Day Book manual entries
         input.dayBookEntries.forEach { db: DayBookEntry ->
             val rule = dayBookRules.getValue(db.category)
+            val dbBankHeadId = if (db.category == DayBookCategory.R1E_BANK_WITHDRAWN || db.category == DayBookCategory.P2K_BANK_CASH_DEPOSIT) {
+                db.headId.ifBlank { defaultBankHeadId }
+            } else null
             emitLegs(
                 rule = rule,
                 sourceId = db.id,
@@ -815,6 +884,7 @@ object PostingRuleTable {
                 amount = db.amount,
                 customTargetSched = db.customTargetSchedule,
                 customTargetCol = db.customTargetColumn,
+                bankHeadId = dbBankHeadId,
             )
         }
 
@@ -832,6 +902,7 @@ object PostingRuleTable {
                 isBankDebitOther = bk.category == BankCategory.D_OTHER,
                 isBankCreditOther = bk.category == BankCategory.C_OTHER,
                 isBankReversal = bk.category == BankCategory.C_PAYMENT_RETURNED_ERROR,
+                bankHeadId = bk.bankHeadId,
             )
         }
 
@@ -882,7 +953,103 @@ object PostingRuleTable {
             }
         }
 
+        // 5b. Auto-post negligible Union rounding difference (<= Rs 5) into Schedule 1 Trade Expenses
+        val unionHeadId = systemHeadsByKey[SystemHeadKeys.SCH5_UNION_MILK_SALES]?.id
+        val postedSch5UnionSales = if (unionHeadId == null) {
+            Money.ZERO
+        } else {
+            lines
+                .filter { it.targetArea == PostingTargetArea.SCH_5 && it.targetColumn == ScheduleColumn.COL_5B_PAID && it.headId == unionHeadId }
+                .fold(Money.ZERO) { acc, l -> acc + l.signedAmount }
+        }
+        val unionRecon = computeUnionReconciliation(input, postedSch5UnionSales)
+        val unionDiff = unionRecon.receiptDifference
+        if (!unionDiff.isZero && unionDiff.abs() <= UNION_NEGLIGIBLE_DIFF_LIMIT) {
+            val unionDiffHeadId = (
+                systemHeadsByKey[SystemHeadKeys.SCH1_UNION_PAYMENT_DIFF]
+                    ?: systemHeadsByKey[SystemHeadKeys.SCH1_OTHER_EXPENSES]
+                )?.id ?: input.heads.firstOrNull { it.schedule == ScheduleId.SCH_1_TRADING_EXPENSES }?.id
+            if (unionDiffHeadId != null) {
+                lines.add(
+                    PostingLine(
+                        id = nextId("UNION_PAYMENT_DIFF"),
+                        ruleId = "UNION_PAYMENT_DIFF",
+                        sourceEntryId = "union_diff",
+                        sourceScreen = SourceScreen.UNION,
+                        sourceDescriptionEn = "Union payment difference",
+                        sourceDescriptionTa = "ஒன்றிய பில் வேறுபாடு",
+                        targetArea = PostingTargetArea.SCH_1,
+                        targetColumn = ScheduleColumn.COL_A_PAID_OR_RECEIVED,
+                        headId = unionDiffHeadId,
+                        amount = unionDiff.abs(),
+                        sign = if (unionDiff.paise > 0) +1 else -1,
+                    ),
+                )
+            }
+        }
+
         return lines
+    }
+
+    val UNION_NEGLIGIBLE_DIFF_LIMIT: Money = Money.ofRupees(5)
+
+    fun computeUnionReconciliation(
+        input: AuditInput,
+        unionSalesTotal: Money,
+    ): UnionReconciliationResult {
+        val unionHeadId = input.heads.firstOrNull { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }?.id
+        val unionOb = if (unionHeadId == null) {
+            Money.ZERO
+        } else {
+            input.openingBalances
+                .filter { it.kind == com.mpcs.audit.core.model.domain.OpeningKind.SCH5_DEBTOR_OB && it.headId == unionHeadId }
+                .fold(Money.ZERO) { acc, item -> acc + item.amount }
+        }
+
+        fun sumUnionLines(section: UnionSection, dir: UnionDirection): Money =
+            input.unionLines
+                .filter { it.section == section && it.direction == dir }
+                .fold(Money.ZERO) { acc, ul -> acc + ul.amount }
+
+        val dLy = sumUnionLines(UnionSection.LAST_YEAR, UnionDirection.DEDUCTION)
+        val aLy = sumUnionLines(UnionSection.LAST_YEAR, UnionDirection.ADDITION)
+        val dCy = sumUnionLines(UnionSection.CURRENT_YEAR, UnionDirection.DEDUCTION)
+        val aCy = sumUnionLines(UnionSection.CURRENT_YEAR, UnionDirection.ADDITION)
+        val dPd = sumUnionLines(UnionSection.PENDING, UnionDirection.DEDUCTION)
+        val aPd = sumUnionLines(UnionSection.PENDING, UnionDirection.ADDITION)
+
+        val netLastYearA = unionOb - dLy + aLy
+        val netCurrentYearB = unionSalesTotal - dCy + aCy
+        val netPendingC = input.unionPendingDue - dPd + aPd
+        val calculatedUnionReceipt = netLastYearA + netCurrentYearB - netPendingC
+
+        val bankEnteredUnionReceipt = input.bankEntries
+            .filter { it.category == BankCategory.C_UNION_BILL_PAYMENT }
+            .fold(Money.ZERO) { acc, bk -> acc + bk.amount }
+
+        val netSettledDed = dLy + dCy - dPd
+        val netSettledAdd = aLy + aCy - aPd
+        val grossUnionDueCleared = calculatedUnionReceipt + netSettledDed - netSettledAdd
+        return UnionReconciliationResult(
+            lastYearOb = unionOb,
+            lastYearDeductions = dLy,
+            lastYearAdditions = aLy,
+            netLastYearReceivableA = netLastYearA,
+            currentYearUnionSales = unionSalesTotal,
+            currentYearDeductions = dCy,
+            currentYearAdditions = aCy,
+            netCurrentYearReceivableB = netCurrentYearB,
+            pendingDueGross = input.unionPendingDue,
+            pendingDeductions = dPd,
+            pendingAdditions = aPd,
+            netPendingDueC = netPendingC,
+            calculatedUnionReceipt = calculatedUnionReceipt,
+            bankEnteredUnionReceipt = bankEnteredUnionReceipt,
+            receiptDifference = calculatedUnionReceipt - bankEnteredUnionReceipt,
+            netSettledDeductions = netSettledDed,
+            netSettledAdditions = netSettledAdd,
+            grossUnionDueCleared = grossUnionDueCleared,
+        )
     }
 
     /**

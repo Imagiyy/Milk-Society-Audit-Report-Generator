@@ -191,7 +191,7 @@ class DesktopPocVerificationTest {
         assertTrue(xlsxOut.file.exists() && xlsxOut.file.length() > 4_000L)
 
         // Verify frozen headers, Tamil conjunct content, and recompute every Excel formula
-        val formulaCount = verifyXlsxFormulas(xlsxOut.file, expectedSheetCount = 6)
+        val formulaCount = verifyXlsxFormulas(xlsxOut.file, expectedSheetCount = 7)
         assertTrue(formulaCount > 20, "Expected live Excel formulas, found $formulaCount")
         ZipFile(xlsxOut.file).use { zip ->
             val sheetsXml = zip.entries().asSequence()

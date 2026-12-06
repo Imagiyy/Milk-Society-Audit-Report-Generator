@@ -26,12 +26,15 @@ object StatementLineKeys {
     // Balance Sheet Assets
     const val BS_ASSET_CASH_IN_HAND = "bs_asset_cash_in_hand"
     const val BS_ASSET_CASH_AT_BANK = "bs_asset_cash_at_bank"
+    const val BS_ASSET_BANK_PREFIX = "bs_asset_bank_"
     const val BS_ASSET_FIXED_DEPOSITS = "bs_asset_fixed_deposits"
     const val BS_ASSET_DEBTOR_PREFIX = "bs_asset_sch5_"
     const val BS_ASSET_SUNDRY_DEBTORS = "bs_asset_sch5_total"
     const val BS_ASSET_INCOME_RECEIVABLE = "bs_asset_income_receivable"
     const val BS_ASSET_CLOSING_STOCK = "bs_asset_closing_stock"
     const val BS_ASSET_FIXED_ASSETS_NET = "bs_asset_fixed_assets_net"
+    const val BS_ASSET_FURNITURES_NET = "bs_asset_furnitures_net"
+    const val BS_ASSET_SHARE_INVESTMENTS = "bs_asset_share_investments"
     const val BS_ASSET_ACCUMULATED_LOSS = "bs_asset_accumulated_loss"
     const val BS_ASSET_NET_LOSS_YEAR = "bs_asset_net_loss_year"
 }

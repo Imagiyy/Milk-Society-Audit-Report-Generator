@@ -208,3 +208,9 @@
 | Bank Entered Union Receipt | ₹14,30,400.00 |
 | Difference | ₹0.00 |
 | Gross Union Due Cleared (Sch 5 Union C) | ₹15,65,400.00 |
+
+## 6. Bank Accounts Statement Summary
+| Bank Account | Opening Balance (₹) | Bank Credits / Deposits (₹) | Bank Debits / Withdrawals (₹) | Closing Balance (₹) |
+|---|---:|---:|---:|---:|
+| Primary Bank Account | ₹1,90,000.00 | ₹15,64,400.00 | ₹16,35,600.00 | ₹1,18,800.00 |
+| **Total All Banks** | **₹1,90,000.00** | **₹15,64,400.00** | **₹16,35,600.00** | **₹1,18,800.00** |

@@ -61,6 +61,7 @@ class BankViewModel @Inject constructor(
         customTargetColumn: ScheduleColumn?,
         amount: Money,
         note: String,
+        bankHeadId: String? = null,
     ) {
         val yearId = yearIdFlow.value ?: return
         viewModelScope.launch {
@@ -75,9 +76,20 @@ class BankViewModel @Inject constructor(
                     customTargetColumn = customTargetColumn,
                     amount = amount,
                     note = note,
+                    bankHeadId = bankHeadId,
                 ),
             )
         }
+    }
+
+    fun autoRows(isDebit: Boolean, bankHeadId: String? = null): List<com.mpcs.audit.core.data.usecase.AutoDayBookRow> {
+        val s = liveState.value ?: return emptyList()
+        return useCases.extractAutoBankRows(s.input, s.result, isDebit, bankHeadId)
+    }
+
+    suspend fun createBankAccount(nameEn: String, nameTa: String): com.mpcs.audit.core.model.domain.Head? {
+        val socId = liveState.value?.input?.society?.id ?: return null
+        return useCases.createBankAccount(socId, nameEn, nameTa)
     }
 
     fun deleteEntry(id: String, label: String) {

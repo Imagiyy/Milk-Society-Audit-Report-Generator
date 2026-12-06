@@ -211,12 +211,17 @@ fun UnionCalculationScreen(
         }
 
         val summaryPanel: @Composable (Modifier) -> Unit = { mod ->
+            val unionDiffNegligibleAccepted = !union.receiptDifference.isZero &&
+                union.receiptDifference.abs() <= Money.ofRupees(5) &&
+                result.unionPaymentDifferencePosted == union.receiptDifference
+            val unionDiffOk = union.receiptDifference.isZero || unionDiffNegligibleAccepted
+
             Column(
                 modifier = mod.padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
-                    color = if (union.receiptDifference.isZero) AuditPalette.StatusPassGreen else AuditPalette.StatusFailRed,
+                    color = if (unionDiffOk) AuditPalette.StatusPassGreen else AuditPalette.StatusFailRed,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -271,7 +276,14 @@ fun UnionCalculationScreen(
                                 )
                             }
                         }
-                        if (!union.receiptDifference.isZero) {
+                        if (unionDiffNegligibleAccepted) {
+                            Text(
+                                text = stringResource(R.string.union_diff_within_5_ok, IndianNumberFormatter.formatMoney(union.receiptDifference.abs())),
+                                color = Color.White,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (!unionDiffOk) {
                             Button(
                                 onClick = { onNavigateSection(WorkspaceSection.BANK) },
                                 colors = ButtonDefaults.buttonColors(

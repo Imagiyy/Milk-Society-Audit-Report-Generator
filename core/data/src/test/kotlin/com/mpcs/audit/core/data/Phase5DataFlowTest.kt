@@ -664,12 +664,13 @@ class Phase5DataFlowTest {
 
         helper.runMigrationsAndValidate(
             dbName,
-            5,
+            6,
             true,
             AuditDatabase.MIGRATION_1_2,
             AuditDatabase.MIGRATION_2_3,
             AuditDatabase.MIGRATION_3_4,
             AuditDatabase.MIGRATION_4_5,
+            AuditDatabase.MIGRATION_5_6,
         ).close()
 
         val migratedDb = Room.databaseBuilder(context, AuditDatabase::class.java, dbName)
@@ -678,6 +679,7 @@ class Phase5DataFlowTest {
                 AuditDatabase.MIGRATION_2_3,
                 AuditDatabase.MIGRATION_3_4,
                 AuditDatabase.MIGRATION_4_5,
+                AuditDatabase.MIGRATION_5_6,
             )
             .allowMainThreadQueries()
             .build()

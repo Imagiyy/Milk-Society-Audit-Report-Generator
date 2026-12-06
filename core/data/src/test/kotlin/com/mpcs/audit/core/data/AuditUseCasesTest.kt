@@ -340,5 +340,45 @@ class AuditUseCasesTest {
         }
         assertEquals(5, lockedCount)
     }
+
+    @Test
+    fun `room useCases createBankAccount, DayBook bank withdrawal, and extractAutoBankRows roundtrip`() = runBlocking {
+        val soc = repository.createSociety("MB88", "Room MultiBank", "பல வங்கி")
+        val year = repository.createAuditYear(soc.id, "2024-25", "2024-04-01", "2025-03-31")
+        val bank2 = useCases.createBankAccount(soc.id, "IOB Branch", "ஐஓபி கிளை")
+        useCases.saveScalarOpeningBalance(year.id, OpeningKind.BANK_OB, Money.ofRupees(10_000), headId = bank2.id)
+        useCases.saveDayBookEntry(
+            DayBookEntry(
+                id = UUID.randomUUID().toString(),
+                yearId = year.id,
+                part = DayBookPart.RECEIPT,
+                category = DayBookCategory.R1E_BANK_WITHDRAWN,
+                headId = bank2.id,
+                amount = Money.ofRupees(2_500),
+            ),
+        )
+        val interestHeadId = SystemHeadSeeds.deterministicHeadId(soc.id, SystemHeadKeys.SCH3_BANK_INTEREST)
+        useCases.saveBankEntry(
+            com.mpcs.audit.core.model.domain.BankEntry(
+                id = UUID.randomUUID().toString(),
+                yearId = year.id,
+                side = com.mpcs.audit.core.model.domain.BankSide.CREDIT,
+                category = com.mpcs.audit.core.model.domain.BankCategory.C_MISC_INCOME,
+                headId = interestHeadId,
+                amount = Money.ofRupees(400),
+                bankHeadId = bank2.id,
+            ),
+        )
+        val live = useCases.observeLiveAudit(year.id).first { it.input.dayBookEntries.isNotEmpty() && it.input.bankEntries.isNotEmpty() }
+        assertEquals(bank2.id, live.input.bankEntries.single().bankHeadId)
+        val b2Summary = live.result.bankAccounts.single { it.bankHeadId == bank2.id }
+        assertEquals(Money.ofRupees(10_000), b2Summary.openingBalance)
+        assertEquals(Money.ofRupees(400), b2Summary.creditsTotal)
+        assertEquals(Money.ofRupees(2_500), b2Summary.debitsTotal)
+        assertEquals(Money.ofRupees(7_900), b2Summary.closingBalance)
+        val autoDr = com.mpcs.audit.core.engine.AutoEntryExtractor.extractAutoBankRows(live.input, live.result, isDebit = true, bankHeadId = bank2.id)
+        assertEquals(1, autoDr.size)
+        assertEquals(Money.ofRupees(2_500), autoDr.single().amount)
+    }
 }
 

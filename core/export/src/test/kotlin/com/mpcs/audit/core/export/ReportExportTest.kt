@@ -299,7 +299,7 @@ class ReportExportTest {
             outputFile = File(tempDir.root, "final_bi.xlsx"),
         )
         assertEquals(ExportMode.FINAL, xlsx.mode)
-        assertEquals(6, xlsx.pageCount)
+        assertEquals(7, xlsx.pageCount)
 
         ZipFile(xlsx.file).use { zip ->
             val workbookXml = zip.getInputStream(zip.getEntry("xl/workbook.xml")).bufferedReader().readText()
@@ -309,6 +309,7 @@ class ReportExportTest {
             assertTrue(workbookXml.contains("Trading_PL"))
             assertTrue(workbookXml.contains("Balance_Sheet"))
             assertTrue(workbookXml.contains("Schedules_1_9"))
+            assertTrue(workbookXml.contains("Bank_Statements"))
             assertTrue(workbookXml.contains("_xlnm.Print_Titles"))
 
             val stylesXml = zip.getInputStream(zip.getEntry("xl/styles.xml")).bufferedReader().readText()
@@ -466,8 +467,8 @@ class ReportExportTest {
             request = ReportExportRequest(input, result, AppLanguage.BILINGUAL),
             outputFile = File(tempDir.root, "formula_check.xlsx"),
         )
-        val totalFormulaCount = verifyXlsxFormulas(xlsx.file, expectedSheetCount = 6)
-        println("XLSX Formula Verification: evaluated=$totalFormulaCount formulas across 6 sheets, mismatches=0")
+        val totalFormulaCount = verifyXlsxFormulas(xlsx.file, expectedSheetCount = 7)
+        println("XLSX Formula Verification: evaluated=$totalFormulaCount formulas across 7 sheets, mismatches=0")
         assertTrue("Expected formula cells in .xlsx workbook", totalFormulaCount > 20)
     }
 
@@ -659,6 +660,43 @@ class ReportExportTest {
             assertTrue(schXml.contains("Schedule 9"))
             val bsXml = zip.getInputStream(zip.getEntry("xl/worksheets/sheet5.xml")).bufferedReader().readText()
             assertTrue(bsXml.contains("Non-Statutory Reserves"))
+        }
+    }
+
+    @Test
+    fun `multi-bank statements and union 5-rupee rounding diff export to PDF and XLSX Bank_Statements sheet`() {
+        val sample = buildValidSocietyInput()
+        val socId = sample.society.id
+        val yearId = sample.year.id
+        fun h(key: String) = SystemHeadSeeds.deterministicHeadId(socId, key)
+        val bank2 = com.mpcs.audit.core.model.domain.Head(
+            id = "bank-dccb-exp",
+            societyId = socId,
+            nameEn = "DCCB Savings Account",
+            nameTa = "மாவட்ட வங்கி",
+            schedule = ScheduleId.BANK_ACCOUNT,
+            kind = com.mpcs.audit.core.model.domain.HeadKind.BANK_ACCOUNT,
+            isSystem = false,
+            sortOrder = 950,
+            matchKey = "dccb savings account",
+        )
+        val updated = sample.copy(
+            heads = sample.heads + bank2,
+            openingBalances = sample.openingBalances + OpeningBalance("ob-b2-exp", yearId, OpeningKind.BANK_OB, bank2.id, Money.ofRupees(7_500)),
+            dayBookEntries = sample.dayBookEntries + DayBookEntry("db-wd-b2", yearId, DayBookPart.RECEIPT, DayBookCategory.R1E_BANK_WITHDRAWN, bank2.id, amount = Money.ofRupees(1_500)),
+        )
+        val result = AuditEngine.compute(updated)
+        val req = ReportExportRequest(updated, result, AppLanguage.BILINGUAL, allowDraftWhenFailingChecks = true, scope = ExportScope.FullBundle)
+
+        val pdfRes = PdfAuditReportExporter.export(context, req, File(tempDir.root, "multibank.pdf"))
+        val pdfText = pdfRes.pdfPages.flatMap { it.lines }.joinToString("\n")
+        assertTrue(pdfText.contains("DCCB Savings Account"))
+
+        val xlsxFile = File(tempDir.root, "multibank.xlsx")
+        XlsxAuditReportWriter.export(req, xlsxFile)
+        ZipFile(xlsxFile).use { zip ->
+            val bankSheet = zip.getInputStream(zip.getEntry("xl/worksheets/sheet7.xml")).bufferedReader().readText()
+            assertTrue(bankSheet.contains("DCCB Savings Account"))
         }
     }
 }

@@ -51,7 +51,11 @@ class PostingRuleCoverageTest {
 
         val extraDayBook = listOf(
             DayBookEntry("cov-db-1", yearId, DayBookPart.RECEIPT, DayBookCategory.R1_OTHER, h(SystemHeadKeys.SCH3_PAISA_VARAVU), ScheduleId.SCH_3_MISC_INCOME, ScheduleColumn.COL_A_PAID_OR_RECEIVED, Money.ofRupees(50)),
+            DayBookEntry("cov-db-1e", yearId, DayBookPart.RECEIPT, DayBookCategory.R1E_BANK_WITHDRAWN, h(SystemHeadKeys.BANK_PRIMARY), amount = Money.ofRupees(50)),
             DayBookEntry("cov-db-2", yearId, DayBookPart.PAYMENT, DayBookCategory.P2_OTHER, h(SystemHeadKeys.SCH2_STATIONERY), ScheduleId.SCH_2_EC_EXPENSES, ScheduleColumn.COL_A_PAID_OR_RECEIVED, Money.ofRupees(50)),
+            DayBookEntry("cov-db-2k", yearId, DayBookPart.PAYMENT, DayBookCategory.P2K_BANK_CASH_DEPOSIT, h(SystemHeadKeys.BANK_PRIMARY), amount = Money.ofRupees(50)),
+            DayBookEntry("cov-db-2l", yearId, DayBookPart.PAYMENT, DayBookCategory.P2L_FURNITURE_PURCHASED, h(SystemHeadKeys.FURNITURES), amount = Money.ofRupees(50)),
+            DayBookEntry("cov-db-2m", yearId, DayBookPart.PAYMENT, DayBookCategory.P2M_SHARE_INVESTMENT_PAID, h(SystemHeadKeys.SHARE_INVESTMENTS), amount = Money.ofRupees(50)),
         )
 
         val extraBank = listOf(

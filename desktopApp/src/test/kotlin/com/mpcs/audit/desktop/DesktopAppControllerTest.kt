@@ -211,5 +211,48 @@ class DesktopAppControllerTest {
         assertEquals(Money.ofRupees(12_500), bsNsr.currentAmount)
         assertEquals(Money.ofRupees(10_000), bsNsr.priorAmount)
     }
+
+    @Test
+    fun `multi-bank accounts, furnitures, share investments, daybook bank links, and union 5 rupee tolerance`() = runBlocking {
+        controller.createSociety("MBK1", "MultiBank Co-op", "பல வங்கி")
+        delay(60)
+        val socId = controller.state.value.selectedSocietyId!!
+        controller.createYear(socId, "2024-25", "2024-04-01", "2025-03-31")
+        delay(60)
+
+        controller.addBankAccount("Indian Bank Branch 2", "இந்தியன் வங்கி 2")
+        delay(60)
+        val bank2Head = controller.state.value.auditInput!!.heads.first { it.nameEn == "Indian Bank Branch 2" }
+
+        // Separate Asset O/Bs + Multi-Bank O/Bs
+        controller.saveOpeningBalance(OpeningKind.BANK_OB, bank2Head.id, "12000")
+        controller.saveOpeningBalance(OpeningKind.FURNITURES_OB, null, "8000")
+        controller.saveOpeningBalance(OpeningKind.SHARE_INVESTMENT_OB, null, "5000")
+        controller.saveOpeningBalance(OpeningKind.FIXED_ASSETS_OB, null, "15000")
+        delay(60)
+
+        // DayBook Bank Withdrawn & Cash Deposit automatically targeting Bank 2
+        controller.addDayBookEntry(DayBookPart.RECEIPT, DayBookCategory.R1E_BANK_WITHDRAWN, bank2Head.id, "2000", "wd")
+        controller.addDayBookEntry(DayBookPart.PAYMENT, DayBookCategory.P2K_BANK_CASH_DEPOSIT, bank2Head.id, "1000", "dep")
+        // Union receipt within 5 rupees (10,000 vs 9,996 = Rs.4 diff)
+        val unionSaleHead = controller.state.value.auditInput!!.heads.first { it.systemKey == SystemHeadKeys.MILK_SALE_UNION_COW }.id
+        val unionDebtorHead = controller.state.value.auditInput!!.heads.first { it.systemKey == SystemHeadKeys.SCH5_UNION_MILK_SALES }.id
+        val bank1Id = controller.state.value.auditInput!!.heads.first { it.systemKey == SystemHeadKeys.BANK_PRIMARY }.id
+        controller.saveMilkSale(MilkSaleType.UNION_COW, unionSaleHead, "200", "10000")
+        controller.addBankEntry(BankSide.CREDIT, BankCategory.C_UNION_BILL_PAYMENT, unionDebtorHead, "9996", "Union Chq", bankHeadId = bank1Id)
+        delay(80)
+
+        val res = controller.state.value.auditResult!!
+        assertEquals(2, res.bankAccounts.size)
+        val b2 = res.bankAccounts.single { it.bankHeadId == bank2Head.id }
+        assertEquals(Money.ofRupees(12_000), b2.openingBalance)
+        assertEquals(Money.ofRupees(1_000), b2.creditsTotal)
+        assertEquals(Money.ofRupees(2_000), b2.debitsTotal)
+        assertEquals(Money.ofRupees(11_000), b2.closingBalance)
+        assertEquals(Money.ofRupees(8_000), res.bsAssets.single { it.lineKey == StatementLineKeys.BS_ASSET_FURNITURES_NET }.currentAmount)
+        assertEquals(Money.ofRupees(5_000), res.bsAssets.single { it.lineKey == StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS }.currentAmount)
+        assertEquals(Money.ofRupees(4), res.unionPaymentDifferencePosted)
+        assertEquals(CheckStatus.PASS, res.checkReport.items.first { it.checkId == com.mpcs.audit.core.engine.CheckIds.CHK_5_UNION_RECEIPT }.status)
+    }
 }
 

@@ -1,5 +1,5 @@
 @echo off
-title MPCS Audit Report Generator (Desktop v1.5.0)
+title MPCS Audit Report Generator (Desktop v1.6.0)
 where java >nul 2>nul
 if %errorlevel% neq 0 (
     echo Java 17 or newer is required to run MPCS Audit Desktop.
@@ -7,4 +7,4 @@ if %errorlevel% neq 0 (
     pause
     exit /b 1
 )
-start "" javaw -jar "%~dp0milk-audit-desktop-1.5.0.jar"
+start "" javaw -jar "%~dp0milk-audit-desktop-1.6.0.jar"

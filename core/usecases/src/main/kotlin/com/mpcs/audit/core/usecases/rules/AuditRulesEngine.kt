@@ -201,9 +201,9 @@ class AuditRulesEngine(private val storage: AuditStoragePort) {
         val deps = mutableListOf<String>()
         if (input.openingBalances.any { it.headId == headId }) deps += "Opening Balance"
         if (input.milkPurchases.any { it.headId == headId || it.targetCreditorHeadId == headId }) deps += "Milk Purchase"
-        if (input.milkSales.any { it.headId == headId || it.customCounterHeadId == headId }) deps += "Milk Sale"
+        if (input.milkSales.any { it.headId == headId || it.customCounterHeadId == headId || it.bankHeadId == headId }) deps += "Milk Sale"
         if (input.dayBookEntries.any { it.headId == headId }) deps += "Day Book"
-        if (input.bankEntries.any { it.headId == headId }) deps += "Bank Entry"
+        if (input.bankEntries.any { it.headId == headId || it.bankHeadId == headId }) deps += "Bank Entry"
         if (input.scheduleInputs.any { it.headId == headId }) deps += "Schedule Input"
         if (input.schedule6Rows.any { it.headId == headId }) deps += "Schedule 6"
         return deps

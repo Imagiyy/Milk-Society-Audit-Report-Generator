@@ -150,6 +150,7 @@ data class AutoDayBookRow(
     val headNameTa: String,
     val amount: Money,
     val tracePostingLineIds: List<String>,
+    val bankHeadId: String? = null,
 )
 
 /**
@@ -298,39 +299,38 @@ class AuditWorkspaceUseCases @Inject constructor(
             }
         }
 
-    fun extractAutoDayBookRows(input: AuditInput, result: AuditResult, isReceipt: Boolean): List<AutoDayBookRow> {
-        val targetArea = if (isReceipt) PostingTargetArea.DAYBOOK_RECEIPT else PostingTargetArea.DAYBOOK_PAYMENT
-        val manualIds = input.dayBookEntries.map { it.id }.toSet()
-        val headsById = input.heads.associateBy { it.id }
+    fun extractAutoDayBookRows(input: AuditInput, result: AuditResult, isReceipt: Boolean): List<AutoDayBookRow> =
+        com.mpcs.audit.core.engine.AutoEntryExtractor.extractAutoDayBookRows(input, result, isReceipt).map { r ->
+            AutoDayBookRow(
+                id = r.id,
+                sourceScreenLabelEn = r.sourceScreenLabelEn,
+                sourceScreenLabelTa = r.sourceScreenLabelTa,
+                headNameEn = r.headNameEn,
+                headNameTa = r.headNameTa,
+                amount = r.amount,
+                tracePostingLineIds = r.tracePostingLineIds,
+                bankHeadId = r.bankHeadId,
+            )
+        }
 
-        return result.postingLines
-            .filter { it.targetArea == targetArea && it.sourceEntryId !in manualIds }
-            .map { line ->
-                val head = line.headId?.let { headsById[it] }
-                val (srcEn, srcTa) = when {
-                    line.ruleId.startsWith("MILK_SALE") -> "Auto from Milk Sales" to "பால் விற்பனையிலிருந்து தானியங்கி"
-                    line.ruleId.startsWith("BANK_") -> "Auto from Bank" to "வங்கியிலிருந்து தானியங்கி"
-                    line.ruleId.startsWith("SCH8_") -> "Auto from Schedule 8 (FD)" to "அட்டவணை 8-லிருந்து தானியங்கி"
-                    else -> "Auto" to "தானியங்கி"
-                }
-                val (hEn, hTa) = when {
-                    line.ruleId == "BANK_D_CASH_WITHDRAWN" -> "Cash withdrawn from Bank" to "வங்கியிலிருந்து எடுத்த ரொக்கம்"
-                    line.ruleId == "BANK_C_CASH_DEPOSIT" -> "Cash deposited in Bank" to "வங்கியில் செலுத்திய ரொக்கம்"
-                    line.ruleId == "SCH8_FD_MATURED" -> "Fixed Deposit matured" to "நிரந்தர வைப்பு முதிர்வு"
-                    line.ruleId == "SCH8_FD_PLACED" -> "Fixed Deposit placed" to "நிரந்தர வைப்பு செலுத்தியது"
-                    else -> (head?.nameEn ?: line.sourceDescriptionEn) to (head?.nameTa ?: line.sourceDescriptionTa)
-                }
-                AutoDayBookRow(
-                    id = line.id,
-                    sourceScreenLabelEn = srcEn,
-                    sourceScreenLabelTa = srcTa,
-                    headNameEn = hEn,
-                    headNameTa = hTa,
-                    amount = line.signedAmount,
-                    tracePostingLineIds = listOf(line.id),
-                )
-            }
-    }
+    fun extractAutoBankRows(
+        input: AuditInput,
+        result: AuditResult,
+        isDebit: Boolean,
+        bankHeadId: String? = null,
+    ): List<AutoDayBookRow> =
+        com.mpcs.audit.core.engine.AutoEntryExtractor.extractAutoBankRows(input, result, isDebit, bankHeadId).map { r ->
+            AutoDayBookRow(
+                id = r.id,
+                sourceScreenLabelEn = r.sourceScreenLabelEn,
+                sourceScreenLabelTa = r.sourceScreenLabelTa,
+                headNameEn = r.headNameEn,
+                headNameTa = r.headNameTa,
+                amount = r.amount,
+                tracePostingLineIds = r.tracePostingLineIds,
+                bankHeadId = r.bankHeadId,
+            )
+        }
 
     fun resolveTraces(traceIds: List<String>, result: AuditResult): List<PostingLine> {
         if (traceIds.isEmpty()) return emptyList()
@@ -418,17 +418,34 @@ class AuditWorkspaceUseCases @Inject constructor(
 
     suspend fun deleteHeadSafely(headId: String) = repository.deleteHeadSafely(headId)
 
+    suspend fun createBankAccount(
+        societyId: String,
+        nameEn: String,
+        nameTa: String = nameEn,
+    ): Head = createManualHead(
+        societyId = societyId,
+        nameEn = nameEn,
+        nameTa = nameTa.ifBlank { nameEn },
+        primarySchedule = ScheduleId.BANK_ACCOUNT,
+    )
+
     // ---- Opening Wizard Use-Cases ----
 
-    suspend fun saveScalarOpeningBalance(yearId: String, kind: OpeningKind, amount: Money, note: String = "") {
+    suspend fun saveScalarOpeningBalance(
+        yearId: String,
+        kind: OpeningKind,
+        amount: Money,
+        note: String = "",
+        headId: String? = null,
+    ) {
         requireUnlockedYear(yearId)
         require(kind !in scheduleOpeningKinds) { "$kind requires a headId" }
         val cleanNote = note.trim()
         db.withTransaction {
-            dataDao.deleteOpeningBalanceByKey(yearId, kind.name, null)
+            dataDao.deleteOpeningBalanceByKey(yearId, kind.name, headId)
             if (!amount.isZero || cleanNote.isNotBlank()) {
                 dataDao.upsertOpeningBalances(
-                    listOf(OpeningBalance(UUID.randomUUID().toString(), yearId, kind, null, amount, cleanNote).toEntity()),
+                    listOf(OpeningBalance(UUID.randomUUID().toString(), yearId, kind, headId, amount, cleanNote).toEntity()),
                 )
             }
         }
@@ -444,7 +461,7 @@ class AuditWorkspaceUseCases @Inject constructor(
     ) {
         requireUnlockedYear(yearId)
         require(headId.isNotBlank()) { "Mapping headId is required" }
-        require(kind in scheduleOpeningKinds) { "$kind does not take a headId" }
+        require(kind in scheduleOpeningKinds || kind in headOptionalOpeningKinds) { "$kind does not take a headId" }
         val row = OpeningBalance(id ?: UUID.randomUUID().toString(), yearId, kind, headId, amount, note.trim())
         db.withTransaction {
             if (id != null) {
@@ -532,13 +549,33 @@ class AuditWorkspaceUseCases @Inject constructor(
             }
         }
 
-        // Scalars
+        // Scalars & multi-bank O/B
         openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.CASH_OB, null, sourceResult.dayBookCashCb))
-        openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.BANK_OB, null, sourceResult.bankCb))
+        if (sourceResult.bankAccounts.size > 1) {
+            sourceResult.bankAccounts.forEach { acct ->
+                val matchedBankId = targetHeads.firstOrNull { it.id == acct.bankHeadId }?.id
+                    ?: targetHeads.firstOrNull { it.systemKey == SystemHeadKeys.BANK_PRIMARY }?.id
+                openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.BANK_OB, matchedBankId, acct.closingBalance))
+            }
+        } else {
+            val single = sourceResult.bankAccounts.firstOrNull()
+            val singleBankHeadId = if (single != null && !single.bankHeadId.startsWith("__")) {
+                targetHeads.firstOrNull { it.id == single.bankHeadId }?.id
+            } else null
+            openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.BANK_OB, singleBankHeadId, sourceResult.bankCb))
+        }
         val scCb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_SHARE_CAPITAL }?.currentAmount ?: Money.ZERO
         val faCb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET }?.currentAmount ?: Money.ZERO
+        val furnCb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FURNITURES_NET }?.currentAmount ?: Money.ZERO
+        val shareInvCb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS }?.currentAmount ?: Money.ZERO
         openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.SHARE_CAPITAL_OB, null, scCb))
         openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.FIXED_ASSETS_OB, null, faCb))
+        if (!furnCb.isZero) {
+            openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.FURNITURES_OB, targetHeads.firstOrNull { it.systemKey == SystemHeadKeys.FURNITURES }?.id, furnCb))
+        }
+        if (!shareInvCb.isZero) {
+            openingsToSave.add(OpeningBalance(UUID.randomUUID().toString(), targetYearId, OpeningKind.SHARE_INVESTMENT_OB, targetHeads.firstOrNull { it.systemKey == SystemHeadKeys.SHARE_INVESTMENTS }?.id, shareInvCb))
+        }
 
         // Equity with netPriorProfitAndLossOnCarryForward option
         val upEarlier = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_UNDIVIDED_PROFIT_EARLIER }?.currentAmount ?: Money.ZERO
@@ -823,6 +860,8 @@ class AuditWorkspaceUseCases @Inject constructor(
 
         val newScOb = sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_SHARE_CAPITAL }?.currentAmount ?: Money.ZERO
         val newFaOb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FIXED_ASSETS_NET }?.currentAmount ?: Money.ZERO
+        val newFurnOb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_FURNITURES_NET }?.currentAmount ?: Money.ZERO
+        val newShareInvOb = sourceResult.bsAssets.firstOrNull { it.lineKey == StatementLineKeys.BS_ASSET_SHARE_INVESTMENTS }?.currentAmount ?: Money.ZERO
         val newProvOb = if (targetYear.assumptions.carryForwardExtendedBsItems) {
             sourceResult.bsLiabilities.firstOrNull { it.lineKey == StatementLineKeys.BS_LIAB_PROVISIONS }?.currentAmount ?: Money.ZERO
         } else {
@@ -858,6 +897,8 @@ class AuditWorkspaceUseCases @Inject constructor(
             CarryForwardDiffItem("bank", "Cash at bank O/B", "வங்கி இருப்பு", oldOb(OpeningKind.BANK_OB), sourceResult.bankCb),
             CarryForwardDiffItem("sc", "Share Capital O/B", "பங்கு மூலதனம்", oldOb(OpeningKind.SHARE_CAPITAL_OB), newScOb),
             CarryForwardDiffItem("fa", "Fixed Assets O/B", "நிலையான சொத்துக்கள்", oldOb(OpeningKind.FIXED_ASSETS_OB), newFaOb),
+            CarryForwardDiffItem("furn", "Furnitures O/B", "தளவாடங்கள்", oldOb(OpeningKind.FURNITURES_OB), newFurnOb),
+            CarryForwardDiffItem("share_inv", "Share Invested in Institutions O/B", "நிறுவனங்களில் பங்கு முதலீடு", oldOb(OpeningKind.SHARE_INVESTMENT_OB), newShareInvOb),
             CarryForwardDiffItem("up", "Undivided Profit O/B", "பிரிக்கப்படாத இலாபம்", oldOb(OpeningKind.UNDIVIDED_PROFIT_OB), newUpOb),
             CarryForwardDiffItem("loss", "Accumulated Loss O/B", "திரண்ட நட்டம்", oldOb(OpeningKind.ACCUMULATED_LOSS_OB), newLossOb),
             CarryForwardDiffItem("prov", "Provisions O/B", "ஒதுக்கீடுகள்", oldOb(OpeningKind.PROVISIONS_OB), newProvOb),
@@ -1437,12 +1478,21 @@ class AuditWorkspaceUseCases @Inject constructor(
         ScheduleId.SCH_9_NON_STATUTORY_RESERVES -> HeadKind.NON_STATUTORY_RESERVE
         ScheduleId.MILK_PURCHASE -> HeadKind.MILK_PURCHASE
         ScheduleId.MILK_SALE -> HeadKind.MILK_SALE
-        ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS -> HeadKind.CAPITAL_OR_ASSET
+        ScheduleId.SHARE_CAPITAL, ScheduleId.FIXED_ASSETS, ScheduleId.FURNITURES, ScheduleId.SHARE_INVESTMENTS -> HeadKind.CAPITAL_OR_ASSET
+        ScheduleId.BANK_ACCOUNT -> HeadKind.BANK_ACCOUNT
         ScheduleId.STOCK_ITEM -> HeadKind.STOCK
     }
 
     companion object {
         const val DEFAULT_DEBOUNCE_MS = 60L
+
+        private val headOptionalOpeningKinds = setOf(
+            OpeningKind.BANK_OB,
+            OpeningKind.FIXED_ASSETS_OB,
+            OpeningKind.FURNITURES_OB,
+            OpeningKind.SHARE_INVESTMENT_OB,
+            OpeningKind.SHARE_CAPITAL_OB,
+        )
 
         private val scheduleOpeningKinds = setOf(
             OpeningKind.SCH1_LAST_YEAR_DUE_C,

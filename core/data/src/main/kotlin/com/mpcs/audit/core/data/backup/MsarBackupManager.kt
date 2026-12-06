@@ -358,6 +358,7 @@ class MsarBackupManager @Inject constructor(
                         yearId = resolvedYearId,
                         headId = remapHead(it.headId),
                         customCounterHeadId = remapNullableHead(it.customCounterHeadId),
+                        bankHeadId = remapNullableHead(it.bankHeadId),
                     ).toEntity()
                 }
             )
@@ -368,7 +369,12 @@ class MsarBackupManager @Inject constructor(
             )
             dataDao.upsertBankEntries(
                 source.bankEntries.map {
-                    it.copy(id = UUID.randomUUID().toString(), yearId = resolvedYearId, headId = remapHead(it.headId)).toEntity()
+                    it.copy(
+                        id = UUID.randomUUID().toString(),
+                        yearId = resolvedYearId,
+                        headId = remapHead(it.headId),
+                        bankHeadId = remapNullableHead(it.bankHeadId),
+                    ).toEntity()
                 }
             )
             dataDao.upsertUnionCalcConfig(UnionCalcConfigEntity(yearId = resolvedYearId, pendingDuePaise = source.unionPendingDue.paise))
