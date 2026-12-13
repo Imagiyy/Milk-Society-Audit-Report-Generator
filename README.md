@@ -2,6 +2,8 @@
 
 Offline-first, fully bilingual (Tamil + English) Android app that generates the complete annual audit report of a Tamil Nadu Primary Milk Producers' Cooperative Society (MPCS) from year-total inputs.
 
+> **Latest Release (`v1.6.0`):** Download Android APKs, Windows `.exe` Setup Wizards, and Linux `.deb`/`.tar.gz` builds from [GitHub Releases](https://github.com/Imagiyy/Milk-Society-Audit-Report-Generator/releases/tag/v1.6.0).
+
 ## Architecture & Module Layout
 
 - `:core:model` — Pure Kotlin JVM module (`Money`, `Litres`, `BasisPoints`, `BilingualText`, `AccountingAssumptions`, `GeneratedGlossary`, domain & result types). Zero Android dependencies.
